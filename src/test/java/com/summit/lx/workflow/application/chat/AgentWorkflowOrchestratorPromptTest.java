@@ -15,6 +15,7 @@ import com.summit.lx.personalization.domain.repository.PersonalizationRepository
 import com.summit.lx.shared.local.LocalInstance;
 import com.summit.lx.shared.vo.SessionVO;
 import com.summit.lx.team.application.service.TeamService;
+import com.summit.lx.team.application.vo.TeamAgentVO;
 import com.summit.lx.team.application.vo.TeamVO;
 import com.summit.lx.tools.ToolListProcessorTestSupport;
 import com.summit.lx.tools.application.port.ToolCatalog;
@@ -164,7 +165,7 @@ class AgentWorkflowOrchestratorPromptTest {
         member.setName("测试成员");
         member.setDescription("验证回归用例");
         TeamVO team = TeamVO.builder().id(8L).commanderAgentId(5L).description("开发团队")
-                .agents(List.of(commander, member)).build();
+                .teamAgents(List.of(TeamAgentVO.of(commander), TeamAgentVO.of(member))).build();
         when(teamService.findById(8L)).thenReturn(Result.success(team));
         when(agentService.findById(5L)).thenReturn(Result.success(commander));
         RuntimeContext context = context(5L, 8L, "修复这个问题");

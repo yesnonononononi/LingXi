@@ -6,6 +6,7 @@ import com.summit.ddd.application.vo.Result;
 import com.summit.lx.agent.application.command.AgentBatchDeleteCommand;
 import com.summit.lx.agent.application.command.AgentBatchModelCommand;
 import com.summit.lx.agent.application.command.AgentCommand;
+import com.summit.lx.agent.application.port.TeamMembershipQuery;
 import com.summit.lx.agent.application.service.AgentService;
 import com.summit.lx.agent.application.vo.AgentVO;
 import com.summit.lx.agent.domain.model.Agent;
@@ -38,6 +39,8 @@ public class AgentServiceImpl implements AgentService {
     private final AgentValidator validator;
     /** 会话行：删除 Agent 前按执行体列校验引用，避免会话指到一个不存在的执行身份。 */
     private final SessionRepository sessionRepository;
+    /** 团队归属：团队成员也是引用方，删除后团队里会留下悬空成员。 */
+    private final TeamMembershipQuery teamMembershipQuery;
 
         @Override
     public Result<AgentVO> findById(Long id) {
@@ -225,7 +228,7 @@ public class AgentServiceImpl implements AgentService {
     }
 
     /**
-     * 删除前的统一判据：内置、通用子代理与仍被会话引用为执行体的智能体都不可删。
+     * 删除前的统一判据：内置、通用子代理、仍被会话引用为执行体、仍是某个团队成员的智能体都不可删。
      *
      * <p>单条与批量共用这一份判定，不给任何入口开豁免 —— 否则界面藏了按钮、绕过界面打接口
      * 却能删掉，判据等于没立。拒绝文案逐条点名是谁挡住的（只带名字：内置主键等内部标识不上屏），
@@ -264,13 +267,19 @@ public class AgentServiceImpl implements AgentService {
         }
         if (!candidates.isEmpty()) {
             // 引用计数一次查全批：勾选 N 个就查 N 次，批量删除会退化成 N 次往返。
-            Map<Long, Long> boundSessions = sessionRepository.countByExecutorAgents(
-                    candidates.stream().map(Agent::getId).toList());
+            List<Long> candidateIds = candidates.stream().map(Agent::getId).toList();
+            Map<Long, Long> boundSessions = sessionRepository.countByExecutorAgents(candidateIds);
+            Map<Long, List<String>> boundTeams = teamMembershipQuery.teamNamesByAgentIds(candidateIds);
             for (Agent agent : candidates) {
                 long bound = boundSessions.getOrDefault(agent.getId(), 0L);
                 if (bound > 0) {
                     blockers.add("「" + agent.getName() + "」被 " + bound
                             + " 个会话用作执行体，请先在这些会话里换掉执行设置再删除");
+                }
+                List<String> teams = boundTeams.get(agent.getId());
+                if (teams != null && !teams.isEmpty()) {
+                    blockers.add("「" + agent.getName() + "」仍是团队「" + String.join("、", teams)
+                            + "」的成员，请先在「团队」设置里把它移出团队再删除");
                 }
             }
         }

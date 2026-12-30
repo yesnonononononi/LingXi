@@ -25,6 +25,7 @@ import com.summit.lx.session.application.service.ModelContextService;
 import com.summit.lx.session.domain.repo.SessionRepository;
 import com.summit.lx.shared.support.InputTestSupport;
 import com.summit.lx.team.application.service.TeamService;
+import com.summit.lx.team.application.vo.TeamAgentVO;
 import com.summit.lx.team.application.vo.TeamVO;
 import com.summit.lx.toolcall.domain.repo.ToolCallRepository;
 import com.summit.lx.workflow.application.input.InputWakeupService;
@@ -200,7 +201,7 @@ class QaIndependentDelegationLifecycleTest {
         when(agentService.findById(5L)).thenReturn(Result.success(childAgent));
         when(teamService.findById(42L)).thenReturn(Result.success(
                 TeamVO.builder().id(42L).commanderAgentId(ROOT_AGENT_ID)
-                        .agents(List.of(childAgent, commander)).build()));
+                        .teamAgents(List.of(TeamAgentVO.of(childAgent), TeamAgentVO.of(commander))).build()));
         when(sessionRepository.findById(ROOT_SESSION_ID)).thenReturn(Optional.empty());
         when(subSessionResolver.resolve(ROOT_SESSION_ID, childAgent, false, true)).thenReturn(SubSessionTarget.fresh("660"));
         when(requestFactory.build(any(SubAgentRequestFactory.BuildRequest.class)))

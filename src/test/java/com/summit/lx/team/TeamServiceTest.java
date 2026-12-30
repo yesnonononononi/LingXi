@@ -8,11 +8,13 @@ import com.summit.lx.agent.application.service.AgentService;
 import com.summit.lx.agent.application.vo.AgentVO;
 import com.summit.lx.agent.domain.model.Agent;
 import com.summit.lx.team.api.controller.TeamController;
+import com.summit.lx.team.application.command.TeamAgentCommand;
 import com.summit.lx.team.application.command.TeamCommand;
 import com.summit.lx.team.application.service.impl.TeamServiceImpl;
 import com.summit.lx.team.application.service.impl.TeamValidator;
 import com.summit.lx.team.application.vo.TeamVO;
 import com.summit.lx.team.domain.model.Team;
+import com.summit.lx.team.domain.model.TeamMember;
 import com.summit.lx.team.domain.repository.TeamRepository;
 import com.summit.lx.user_configs.application.service.SettingsProvider;
 import com.summit.lx.user_configs.application.vo.SettingsView;
@@ -31,7 +33,7 @@ import static org.mockito.Mockito.*;
 
 /**
  * Team 模块核心能力单测：
- * 验证对齐后团队描述字段的入参拷贝、业务校验、模型更新、视图对象映射与删除功能。
+ * 验证成员关联记录（含责任分工）的入参拷贝、业务校验、模型更新、视图对象映射与删除功能。
  */
 class TeamServiceTest {
 
@@ -57,6 +59,17 @@ class TeamServiceTest {
         return SettingsView.builder().teamSize(teamSize).build();
     }
 
+    private static TeamAgentCommand member(Long agentId, String responsibility) {
+        TeamAgentCommand command = new TeamAgentCommand();
+        command.setAgentId(agentId);
+        command.setResponsibility(responsibility);
+        return command;
+    }
+
+    private static List<TeamMember> members(Long... agentIds) {
+        return java.util.Arrays.stream(agentIds).map(id -> new TeamMember(id, null)).toList();
+    }
+
     private AgentVO createAgent(Long id, String name) {
         AgentVO agent = new AgentVO();
         agent.setId(id);
@@ -77,7 +90,7 @@ class TeamServiceTest {
         TeamCommand command = new TeamCommand();
         command.setName("研发协同团队");
         command.setCommanderAgentId(1L);
-        command.setAgentIds(List.of(1L, 2L));
+        command.setTeamAgents(List.of(member(1L, null), member(2L, null)));
         command.setDescription("a".repeat(Team.MAX_DESCRIPTION_LENGTH + 1));
 
         String error = validator.validateForCreate(command);
@@ -92,6 +105,28 @@ class TeamServiceTest {
         String rulesError = validator.validateForCreate(command);
         assertNotNull(rulesError);
         assertTrue(rulesError.contains("团队规则长度不能超过"));
+    }
+
+    @Test
+    @DisplayName("校验器校验：成员责任分工超长被拒，正常责任通过")
+    void testValidatorResponsibilityLength() {
+        when(agentService.queryIn(anyList())).thenReturn(Result.success(List.of(
+                createAgent(1L, "Leader"),
+                createAgent(2L, "Worker")
+        )));
+
+        TeamCommand command = new TeamCommand();
+        command.setName("研发协同团队");
+        command.setCommanderAgentId(1L);
+        command.setTeamAgents(List.of(member(1L, null),
+                member(2L, "责".repeat(Team.MAX_RESPONSIBILITY_LENGTH + 1))));
+
+        String error = validator.validateForCreate(command);
+        assertNotNull(error);
+        assertTrue(error.contains("成员责任分工长度不能超过"));
+
+        command.setTeamAgents(List.of(member(1L, "交付总监"), member(2L, "责".repeat(Team.MAX_RESPONSIBILITY_LENGTH))));
+        assertNull(validator.validateForCreate(command));
     }
 
     @Test
@@ -111,7 +146,7 @@ class TeamServiceTest {
     }
 
     @Test
-    @DisplayName("新增团队时描述与成员一路落到模型")
+    @DisplayName("新增团队时描述与成员关联记录一路落到模型")
     void testControllerAddWithDescription() {
         when(agentService.queryIn(anyList())).thenReturn(Result.success(List.of(
                 createAgent(1L, "Leader"),
@@ -123,7 +158,7 @@ class TeamServiceTest {
         request.setDescription("负责微服务设计与重构");
         request.setRules("提交前必须编译通过");
         request.setCommanderAgentId(1L);
-        request.setAgentIds(List.of(1L, 2L));
+        request.setTeamAgents(List.of(member(1L, "交付总监"), member(2L, "架构师")));
 
         Result<Void> result = controller.add(request);
         assertEquals(1, result.getCode());
@@ -135,7 +170,7 @@ class TeamServiceTest {
         assertEquals("负责微服务设计与重构", saved.getDescription());
         assertEquals("提交前必须编译通过", saved.getRules());
         assertEquals(1L, saved.getCommanderAgentId());
-        assertEquals(List.of(1L, 2L), saved.getAgentIds());
+        assertEquals(List.of(new TeamMember(1L, "交付总监"), new TeamMember(2L, "架构师")), saved.getMembers());
     }
 
     @Test
@@ -147,7 +182,7 @@ class TeamServiceTest {
                 .description("旧描述")
                 .rules("旧规则")
                 .commanderAgentId(1L)
-                .agentIds(List.of(1L, 2L))
+                .members(members(1L, 2L))
                 .build();
         when(repository.findById(10L)).thenReturn(Optional.of(existing));
 
@@ -169,14 +204,14 @@ class TeamServiceTest {
     }
 
     @Test
-    @DisplayName("查询团队详情时，TeamVO 正确包含团队描述与管理者名称")
+    @DisplayName("查询团队详情时，TeamVO 正确包含团队描述、管理者名称与成员责任")
     void testFindByIdWithDescription() {
         Team existing = Team.builder()
                 .id(10L)
                 .name("前端开发组")
                 .description("负责灵犀界面开发")
                 .commanderAgentId(1L)
-                .agentIds(List.of(1L, 2L))
+                .members(List.of(new TeamMember(1L, "交付总监"), new TeamMember(2L, "架构师")))
                 .build();
         when(repository.findById(10L)).thenReturn(Optional.of(existing));
         when(agentService.queryIn(anyList())).thenReturn(Result.success(List.of(
@@ -192,6 +227,9 @@ class TeamServiceTest {
         assertEquals("负责灵犀界面开发", vo.getDescription());
         assertEquals(1L, vo.getCommanderAgentId());
         assertEquals("LeaderAgent", vo.getCommanderName());
+        assertEquals(2, vo.getTeamAgents().size());
+        assertEquals("架构师", vo.getTeamAgents().get(1).getResponsibility());
+        assertEquals("WorkerAgent", vo.getTeamAgents().get(1).getAgent().getName());
         assertEquals(2, vo.getAgents().size());
     }
 
@@ -203,7 +241,7 @@ class TeamServiceTest {
                 .name("算法组")
                 .description("负责推荐系统优化")
                 .commanderAgentId(10L)
-                .agentIds(List.of(10L))
+                .members(members(10L))
                 .build();
         IPage<Team> pageMock = new Page<>(1, 10, 1);
         pageMock.setRecords(List.of(team1));

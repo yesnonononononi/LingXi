@@ -6,10 +6,13 @@ import com.summit.ddd.application.vo.Result;
 import com.summit.lx.agent.application.service.AgentService;
 import com.summit.lx.agent.application.vo.AgentVO;
 import com.summit.lx.shared.exception.ClientException;
+import com.summit.lx.team.application.command.TeamAgentCommand;
 import com.summit.lx.team.application.command.TeamCommand;
 import com.summit.lx.team.application.service.TeamService;
+import com.summit.lx.team.application.vo.TeamAgentVO;
 import com.summit.lx.team.application.vo.TeamVO;
 import com.summit.lx.team.domain.model.Team;
+import com.summit.lx.team.domain.model.TeamMember;
 import com.summit.lx.team.domain.repository.TeamRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -21,7 +24,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 /** Team 应用层服务实现 */
 @Service
@@ -96,7 +98,8 @@ public class TeamServiceImpl implements TeamService {
 
 
     public Team update(TeamCommand command,Team team){
-        if(command.getAgentIds() != null && !command.getAgentIds().isEmpty()) team.changeAgentIds(command.getAgentIds(), validator.resolveMaxMemberSize());
+        if(command.getTeamAgents() != null && !command.getTeamAgents().isEmpty())
+            team.changeMembers(toMembers(command.getTeamAgents()), validator.resolveMaxMemberSize());
         if(command.getCommanderAgentId() != null) team.changeCommanderAgentId(command.getCommanderAgentId());
         if(command.getName() != null) team.changeName(command.getName());
         if(command.getDescription() != null) team.changeDescription(command.getDescription());
@@ -108,12 +111,15 @@ public class TeamServiceImpl implements TeamService {
 
 
 
-
     /** 一次性批量拉取涉及的 Agent，避免按团队逐个查询 */
     private Map<Long, AgentVO> agentMapOf(Collection<Team> teams) {
         List<Long> ids = teams.stream()
                 .filter(Objects::nonNull)
-                .flatMap(team -> team.getAgentIds() == null ? Stream.empty() : team.getAgentIds().stream())
+                .map(Team::getMembers)
+                .filter(Objects::nonNull)
+                .flatMap(Collection::stream)
+                .filter(Objects::nonNull)
+                .map(TeamMember::agentId)
                 .filter(Objects::nonNull)
                 .distinct()
                 .toList();
@@ -131,14 +137,33 @@ public class TeamServiceImpl implements TeamService {
                 .name(model.getName())
                 .commanderName(model.getCommanderAgentId() == null ? null : agentMap.get(model.getCommanderAgentId()) == null ? null : agentMap.get(model.getCommanderAgentId()).getName())
                 .commanderAgentId(model.getCommanderAgentId())
-                .agents(model.getAgentIds() == null ? List.of() : model.getAgentIds().stream()
-                        .map(agentMap::get)
-                        .filter(Objects::nonNull)
-                        .toList())
+                .teamAgents(toTeamAgents(model.getMembers(), agentMap))
                 .description(model.getDescription())
                 .rules(model.getRules())
                 .avatar(model.getAvatar())
                 .build();
+    }
+
+    /** 关联记录 → 视图：Agent 已被删除的记录整条剔除，界面看不到也改不了这条悬空关系。 */
+    private List<TeamAgentVO> toTeamAgents(List<TeamMember> members, Map<Long, AgentVO> agentMap) {
+        if (members == null) return List.of();
+        return members.stream()
+                .filter(Objects::nonNull)
+                .map(member -> TeamAgentVO.builder()
+                        .agentId(member.agentId())
+                        .responsibility(member.responsibility())
+                        .agent(agentMap.get(member.agentId()))
+                        .build())
+                .filter(agent -> agent.getAgent() != null)
+                .toList();
+    }
+
+    private List<TeamMember> toMembers(List<TeamAgentCommand> teamAgents) {
+        if (teamAgents == null) return List.of();
+        return teamAgents.stream()
+                .filter(Objects::nonNull)
+                .map(agent -> new TeamMember(agent.getAgentId(), agent.getResponsibility()))
+                .toList();
     }
 
     private Team toModel(TeamCommand command) {
@@ -149,7 +174,7 @@ public class TeamServiceImpl implements TeamService {
                  .rules(command.getRules())
                  .avatar(command.getAvatar())
                 .commanderAgentId(command.getCommanderAgentId())
-                .agentIds(command.getAgentIds())
+                .members(toMembers(command.getTeamAgents()))
                 .build();
     }
 }

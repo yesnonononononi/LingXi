@@ -14,6 +14,7 @@ import com.summit.lx.model.application.config.CompactionProperties;
 import com.summit.lx.model.application.service.ModelService;
 import com.summit.lx.model.application.vo.RuntimeModel;
 import com.summit.lx.shared.model.WorkspaceType;
+import com.summit.lx.team.application.vo.TeamAgentVO;
 import com.summit.lx.team.application.vo.TeamVO;
 import com.summit.lx.tools.ToolListProcessorTestSupport;
 import com.summit.lx.tools.application.port.ToolCatalog;
@@ -183,7 +184,7 @@ class SubAgentWorkspaceResolutionTest {
                 .build();
 
         AgentRequest request = factory.build(argument, member, TeamVO.builder().id(3L).commanderAgentId(5L)
-                .agents(List.of(member)).build(), toolExecution, workDir, "1234", parentCwd, List.of());
+                .teamAgents(List.of(TeamAgentVO.of(member))).build(), toolExecution, workDir, "1234", parentCwd, List.of());
         lastRequest = request;
         assertEquals(accessMode, AgentPermissionMode.from(request.runtimeParametersOrDefault().getAttributes()));
         return request.getWorkspaceSpec();

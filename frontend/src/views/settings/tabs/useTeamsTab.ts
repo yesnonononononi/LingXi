@@ -26,6 +26,15 @@ export const TEAM_SIZE_MAX = 50;
 /** 头像长度上限，与后端 `Team.MAX_AVATAR_LENGTH` 一致 */
 const TEAM_AVATAR_MAX_LENGTH = 255;
 
+/** 成员责任分工上限，与后端 `Team.MAX_RESPONSIBILITY_LENGTH` 一致 */
+const TEAM_RESPONSIBILITY_MAX_LENGTH = 100;
+
+/** 团队成员关联记录的表单形态：成员身份 + 责任分工（输入框绑定的空串即未填） */
+export interface TeamMemberForm {
+  agentId: number | string;
+  responsibility: string;
+}
+
 export function useTeamsTab(emit: (e: 'modelUpdated') => void) {
   const { t } = useI18n();
   const userConfig = useUserConfigStore();
@@ -40,7 +49,7 @@ export function useTeamsTab(emit: (e: 'modelUpdated') => void) {
     rules: '',
     avatar: '',
     commanderAgentId: '' as number | string,
-    agentIds: [] as (number | string)[],
+    teamAgents: [] as TeamMemberForm[],
   });
   const isSubmittingTeam = ref(false);
 
@@ -92,22 +101,29 @@ export function useTeamsTab(emit: (e: 'modelUpdated') => void) {
       rules: '',
       avatar: '',
       commanderAgentId: '',
-      agentIds: [],
+      teamAgents: [],
     };
     isEditingOrAddingTeam.value = true;
   };
 
   const startEditTeam = (team: TeamVO) => {
     editingTeamId.value = team.id;
-    const memberIds = team.agents?.map(a => a.id) || [];
-    const allIds = Array.from(new Set([...memberIds, ...(team.commanderAgentId ? [team.commanderAgentId] : [])]));
+    const members = (team.teamAgents ?? []).map(member => ({
+      agentId: member.agentId,
+      responsibility: member.responsibility ?? '',
+    }));
+    const commanderAgentId = team.commanderAgentId ?? members[0]?.agentId ?? '';
+    // 指挥者必须在成员里：后端已校验，但历史数据可能缺上，这里补一条避免保存时才报错。
+    const teamAgents = members.some(member => String(member.agentId) === String(commanderAgentId))
+      ? members
+      : [{agentId: commanderAgentId, responsibility: ''}, ...members];
     teamForm.value = {
       name: team.name || '',
       description: team.description || '',
       rules: team.rules || '',
       avatar: team.avatar || '',
-      commanderAgentId: team.commanderAgentId ?? (allIds[0] ?? ''),
-      agentIds: allIds,
+      commanderAgentId,
+      teamAgents,
     };
     isEditingOrAddingTeam.value = true;
   };
@@ -117,24 +133,48 @@ export function useTeamsTab(emit: (e: 'modelUpdated') => void) {
     editingTeamId.value = null;
   };
 
+  /** 成员是否已在团队里：按字符串比，穿越接口的雪花 id 不被当成数字。 */
+  const isTeamMember = (agentId: number | string) =>
+    teamForm.value.teamAgents.some(member => String(member.agentId) === String(agentId));
+
   const toggleTeamMember = (agentId: number | string) => {
-    const index = teamForm.value.agentIds.indexOf(agentId);
+    const index = teamForm.value.teamAgents.findIndex(member => String(member.agentId) === String(agentId));
     if (index >= 0) {
-      teamForm.value.agentIds.splice(index, 1);
-      if (teamForm.value.commanderAgentId === agentId) {
-        teamForm.value.commanderAgentId = teamForm.value.agentIds[0] || '';
+      teamForm.value.teamAgents.splice(index, 1);
+      if (String(teamForm.value.commanderAgentId) === String(agentId)) {
+        teamForm.value.commanderAgentId = teamForm.value.teamAgents[0]?.agentId || '';
       }
     } else {
-      teamForm.value.agentIds.push(agentId);
+      teamForm.value.teamAgents.push({agentId, responsibility: ''});
       if (!teamForm.value.commanderAgentId) {
         teamForm.value.commanderAgentId = agentId;
       }
     }
   };
 
+  /** 写回某个成员的责任分工（成员被移除后写不进去，由行内输入框自己消失）。 */
+  const setTeamMemberResponsibility = (agentId: number | string, responsibility: string) => {
+    const member = teamForm.value.teamAgents
+      .find(item => String(item.agentId) === String(agentId));
+    if (member) member.responsibility = responsibility;
+  };
+
+  /** 已选成员行：Agent 本体 + 它在本团队的责任分工 */
   const selectedTeamAgents = computed(() => {
-    return agentsList.value.filter(a => teamForm.value.agentIds.includes(a.id));
+    return teamForm.value.teamAgents
+      .map(member => ({
+        agent: agentsList.value.find(a => String(a.id) === String(member.agentId)),
+        agentId: member.agentId,
+        responsibility: member.responsibility,
+      }))
+      .filter((row): row is {agent: AgentVO; agentId: number | string; responsibility: string} => !!row.agent);
   });
+
+  /** 提交用的关联记录：责任分工去空白，空串即未填。 */
+  const submittedTeamAgents = () => teamForm.value.teamAgents.map(member => ({
+    agentId: member.agentId,
+    responsibility: member.responsibility.trim(),
+  }));
 
   const handleSaveTeam = async () => {
     const trimmedName = teamForm.value.name.trim();
@@ -161,19 +201,24 @@ export function useTeamsTab(emit: (e: 'modelUpdated') => void) {
       toast(t('settings.teams.errAvatarTooLong', { max: TEAM_AVATAR_MAX_LENGTH }), 'danger');
       return;
     }
-    if (teamForm.value.agentIds.length === 0) {
+    if (teamForm.value.teamAgents.length === 0) {
       toast(t('settings.teams.errMembersRequired'), 'danger');
       return;
     }
-    if (teamForm.value.agentIds.length > maxMemberSize.value) {
+    if (teamForm.value.teamAgents.length > maxMemberSize.value) {
       toast(t('settings.teams.errTooManyMembers', { max: maxMemberSize.value }), 'danger');
+      return;
+    }
+    if (teamForm.value.teamAgents
+      .some(member => member.responsibility.trim().length > TEAM_RESPONSIBILITY_MAX_LENGTH)) {
+      toast(t('settings.teams.errResponsibilityTooLong', { max: TEAM_RESPONSIBILITY_MAX_LENGTH }), 'danger');
       return;
     }
     if (!teamForm.value.commanderAgentId) {
       toast(t('settings.teams.errCommanderRequired'), 'danger');
       return;
     }
-    if (!teamForm.value.agentIds.includes(teamForm.value.commanderAgentId)) {
+    if (!isTeamMember(teamForm.value.commanderAgentId)) {
       toast(t('settings.teams.errCommanderNotMember'), 'danger');
       return;
     }
@@ -190,7 +235,7 @@ export function useTeamsTab(emit: (e: 'modelUpdated') => void) {
           // 更新时始终传字符串：空串 = 清除头像；不传 = 不修改
           avatar: teamForm.value.avatar.trim(),
           commanderAgentId: teamForm.value.commanderAgentId,
-          agentIds: [...teamForm.value.agentIds],
+          teamAgents: submittedTeamAgents(),
         });
                 if (isOk(res.code)) {
           toast(t('settings.teams.toastUpdated'), 'success');
@@ -207,7 +252,7 @@ export function useTeamsTab(emit: (e: 'modelUpdated') => void) {
           rules: teamForm.value.rules.trim() || undefined,
           avatar: teamForm.value.avatar.trim() || undefined,
           commanderAgentId: teamForm.value.commanderAgentId,
-          agentIds: [...teamForm.value.agentIds],
+          teamAgents: submittedTeamAgents(),
         });
                 if (isOk(res.code)) {
           toast(t('settings.teams.toastCreated'), 'success');
@@ -275,6 +320,8 @@ export function useTeamsTab(emit: (e: 'modelUpdated') => void) {
     startEditTeam,
     cancelTeamForm,
     toggleTeamMember,
+    isTeamMember,
+    setTeamMemberResponsibility,
     selectedTeamAgents,
     handleSaveTeam,
     handleDeleteTeam,

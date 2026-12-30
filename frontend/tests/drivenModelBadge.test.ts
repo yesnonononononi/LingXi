@@ -91,7 +91,12 @@ test.after(() => {
 const DEFAULT_MODEL = {id: '9007199254740993', name: 'deepseek-v3'};
 /** 出厂内置 Agent：`modelId = null`（跟随默认模型）。 */
 const BUILTIN_AGENT = {id: '2133756539641675777', name: '浏览器操控', modelId: null};
-const TEAM = {id: '7', name: '小队', commanderAgentId: BUILTIN_AGENT.id, agents: [BUILTIN_AGENT]};
+const TEAM = {
+  id: '7',
+  name: '小队',
+  commanderAgentId: BUILTIN_AGENT.id,
+  teamAgents: [{agentId: BUILTIN_AGENT.id, responsibility: null, agent: BUILTIN_AGENT}],
+};
 
 /** 挂载真实 ChatInputArea：服务层走桩，只读模型徽标。 */
 function mountInputArea(t: unknown, props: Record<string, unknown> = {}): MemoryNode {

@@ -5,6 +5,7 @@ import com.summit.ddd.application.vo.Result;
 import com.summit.lx.agent.application.command.AgentBatchDeleteCommand;
 import com.summit.lx.agent.application.command.AgentBatchModelCommand;
 import com.summit.lx.agent.application.command.AgentCommand;
+import com.summit.lx.agent.application.port.TeamMembershipQuery;
 import com.summit.lx.agent.application.vo.AgentVO;
 import com.summit.lx.agent.domain.model.Agent;
 import com.summit.lx.agent.domain.model.AgentKind;
@@ -42,8 +43,10 @@ class AgentServiceTest {
     private final ToolCatalog toolCatalog = mock(ToolCatalog.class);
     private final SkillQueryService skillQueryService = mock(SkillQueryService.class);
     private final SessionRepository sessionRepository = mock(SessionRepository.class);
+    private final TeamMembershipQuery teamMembershipQuery = mock(TeamMembershipQuery.class);
     private final AgentServiceImpl service =
-            new AgentServiceImpl(repository, new AgentValidator(modelService, toolCatalog, skillQueryService), sessionRepository);
+            new AgentServiceImpl(repository, new AgentValidator(modelService, toolCatalog, skillQueryService),
+                    sessionRepository, teamMembershipQuery);
 
     private AgentCommand validCreate() {
         AgentCommand command = new AgentCommand();
@@ -291,6 +294,19 @@ class AgentServiceTest {
 
         ClientException error = assertThrows(ClientException.class, () -> service.delById(1L));
         assertTrue(error.getMessage().contains("3 个会话"), "要求带上引用条数，否则用户不知道从哪查：" + error.getMessage());
+        verify(repository, never()).delete(any());
+    }
+
+    @Test
+    @DisplayName("删除：仍是团队成员的智能体不可删，拒绝文案点名团队")
+    void delByIdRejectsTeamMember() {
+        when(repository.findById(1L)).thenReturn(Optional.of(plainAgent(1L, "客服")));
+        when(teamMembershipQuery.teamNamesByAgentIds(anyCollection()))
+                .thenReturn(Map.of(1L, List.of("软件开发团队")));
+
+        ClientException error = assertThrows(ClientException.class, () -> service.delById(1L));
+        assertTrue(error.getMessage().contains("软件开发团队"),
+                "要求点名是哪个团队挡住的，否则用户不知道从哪查：" + error.getMessage());
         verify(repository, never()).delete(any());
     }
 

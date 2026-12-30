@@ -15,5 +15,6 @@ public class TeamCommand {
     /** 头像（Emoji 或图片 URL），可空 */
     private String avatar;
     private Long commanderAgentId;
-    private List<Long> agentIds;
+    /** 成员关联记录（成员身份 + 责任分工） */
+    private List<TeamAgentCommand> teamAgents;
 }

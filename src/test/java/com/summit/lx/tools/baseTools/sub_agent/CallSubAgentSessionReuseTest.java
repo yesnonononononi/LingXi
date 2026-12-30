@@ -22,6 +22,7 @@ import com.summit.lx.skill.application.service.RequiredSkillPreloader;
 import com.summit.lx.skill.application.service.SkillBlockRenderer;
 import com.summit.lx.skill.application.service.SkillQueryService;
 import com.summit.lx.team.application.service.TeamService;
+import com.summit.lx.team.application.vo.TeamAgentVO;
 import com.summit.lx.team.application.vo.TeamVO;
 import com.summit.lx.tools.ToolListProcessorTestSupport;
 import com.summit.lx.user_configs.application.service.SettingsProvider;
@@ -136,7 +137,7 @@ class CallSubAgentSessionReuseTest {
     private void stubDelegation() {
         when(agentService.findById(CHILD_AGENT_ID)).thenReturn(Result.success(childAgent()));
         when(teamService.findById(TEAM_ID)).thenReturn(Result.success(
-                TeamVO.builder().id(TEAM_ID).commanderAgentId(5L).agents(List.of(childAgent())).build()));
+                TeamVO.builder().id(TEAM_ID).commanderAgentId(5L).teamAgents(List.of(TeamAgentVO.of(childAgent()))).build()));
         when(sessionRepository.findById(ROOT_SESSION_ID))
                 .thenReturn(Optional.of(Session.builder().id(ROOT_SESSION_ID).build()));
         when(registry.registerPendingChild(anyLong(), anyLong(), any(), any())).thenReturn(true);

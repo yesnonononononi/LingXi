@@ -4,6 +4,7 @@ import com.summit.lx.acp.application.AcpPeerRegistryService;
 import com.summit.lx.agent.application.service.AgentService;
 import com.summit.lx.agent.application.vo.AgentVO;
 import com.summit.lx.agent.domain.model.Agent;
+import com.summit.lx.team.application.command.TeamAgentCommand;
 import com.summit.lx.team.application.command.TeamCommand;
 import com.summit.lx.team.domain.model.Team;
 import com.summit.lx.tools.application.port.ToolCatalog;
@@ -59,7 +60,7 @@ public class TeamValidator {
         String avatarError = checkAvatar(command.getAvatar());
         if (avatarError != null) return avatarError;
 
-        return checkMembers(command.getCommanderAgentId(), command.getAgentIds());
+        return checkMembers(command.getCommanderAgentId(), command.getTeamAgents());
     }
 
     /** @return null 表示校验通过，否则为错误提示 */
@@ -83,8 +84,8 @@ public class TeamValidator {
             String avatarError = checkAvatar(command.getAvatar());
             if (avatarError != null) return avatarError;
         }
-        if (command.getCommanderAgentId() != null || command.getAgentIds() != null) {
-            return checkMembers(command.getCommanderAgentId(), command.getAgentIds());
+        if (command.getCommanderAgentId() != null || command.getTeamAgents() != null) {
+            return checkMembers(command.getCommanderAgentId(), command.getTeamAgents());
         }
         return null;
     }
@@ -118,11 +119,16 @@ public class TeamValidator {
         return null;
     }
 
-    /** 校验团队组成：指挥者必填且属于成员、成员数量受容量限制、成员 Agent 必须存在且可用、 除指挥者外任何成员都不允许持有委派工具。 */
-    private String checkMembers(Long commanderAgentId, List<Long> agentIds) {
+    /** 校验团队组成：指挥者必填且属于成员、成员数量受容量限制、成员 Agent 必须存在且可用、责任分工不超长、除指挥者外任何成员都不允许持有委派工具。 */
+    private String checkMembers(Long commanderAgentId, List<TeamAgentCommand> teamAgents) {
         if (commanderAgentId == null) return "团队必须指定指挥者 Agent";
-        if (agentIds == null || agentIds.isEmpty()) return "团队必须指定成员 Agent";
+        if (teamAgents == null || teamAgents.isEmpty()) return "团队必须指定成员 Agent";
 
+        String responsibilityError = checkResponsibilities(teamAgents);
+        if (responsibilityError != null) return responsibilityError;
+
+        List<Long> agentIds = teamAgents.stream().filter(Objects::nonNull)
+                .map(TeamAgentCommand::getAgentId).toList();
         List<Long> distinct = agentIds.stream().filter(Objects::nonNull).distinct().toList();
         if (distinct.size() != agentIds.size()) return "团队成员不允许重复";
         if (distinct.isEmpty()) return "团队必须指定成员 Agent";
@@ -156,6 +162,17 @@ public class TeamValidator {
             }
             String delegationError = checkNoDelegationTool(agent);
             if (delegationError != null) return delegationError;
+        }
+        return null;
+    }
+
+    /** 责任分工长度与 {@code Team.MAX_RESPONSIBILITY_LENGTH} 对齐；空白视为未填。 */
+    private String checkResponsibilities(List<TeamAgentCommand> teamAgents) {
+        for (TeamAgentCommand agent : teamAgents) {
+            String responsibility = agent == null ? null : agent.getResponsibility();
+            if (responsibility != null && responsibility.trim().length() > Team.MAX_RESPONSIBILITY_LENGTH) {
+                return "成员责任分工长度不能超过 " + Team.MAX_RESPONSIBILITY_LENGTH;
+            }
         }
         return null;
     }

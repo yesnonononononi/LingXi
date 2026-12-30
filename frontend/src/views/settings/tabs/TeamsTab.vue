@@ -48,6 +48,8 @@ const {
   startEditTeam,
   cancelTeamForm,
   toggleTeamMember,
+  isTeamMember,
+  setTeamMemberResponsibility,
   selectedTeamAgents,
   handleSaveTeam,
   handleDeleteTeam,
@@ -84,12 +86,17 @@ const switchMemberSubTab = (tab: MemberSubTab) => {
   }
 };
 
+/** 行内输入框回传的模型值：空值统一当成空串（= 未填责任）。 */
+const updateResponsibility = (agentId: number | string, value: string | number | null | undefined) => {
+  setTeamMemberResponsibility(agentId, String(value ?? ''));
+};
+
 /** 已选成员：管理者固定置顶，其余按原序展示。 */
 const orderedSelectedAgents = computed(() => {
   const cmdId = teamForm.value.commanderAgentId;
   return [...selectedTeamAgents.value].sort((a, b) => {
-    if (a.id === cmdId) return -1;
-    if (b.id === cmdId) return 1;
+    if (String(a.agent.id) === String(cmdId)) return -1;
+    if (String(b.agent.id) === String(cmdId)) return 1;
     return 0;
   });
 });
@@ -102,18 +109,18 @@ const candidateAgents = computed(() => {
       agent.name?.toLowerCase().includes(keyword)
       || agent.description?.toLowerCase().includes(keyword))
     : agentsList.value;
-  const selected = teamForm.value.agentIds;
+  const selected = teamForm.value.teamAgents.map(member => String(member.agentId));
   return [...base].sort((a, b) => {
-    const aj = selected.includes(a.id) ? 1 : 0;
-    const bj = selected.includes(b.id) ? 1 : 0;
+    const aj = selected.includes(String(a.id)) ? 1 : 0;
+    const bj = selected.includes(String(b.id)) ? 1 : 0;
     return aj - bj;
   });
 });
 
-const isMemberLimitReached = computed(() => teamForm.value.agentIds.length >= maxMemberSize.value);
+const isMemberLimitReached = computed(() => teamForm.value.teamAgents.length >= maxMemberSize.value);
 
 const handleAddMember = (agentId: number | string) => {
-  if (teamForm.value.agentIds.includes(agentId)) return;
+  if (isTeamMember(agentId)) return;
   if (isMemberLimitReached.value) {
     toast(t('settings.teams.errTooManyMembers', { max: maxMemberSize.value }), 'danger');
     return;
@@ -234,7 +241,7 @@ const teamAvatarInitial = computed(() => {
                       : 'bg-lx-accent-soft border-lx-accent-soft text-lx-accent'
                   ]"
                 >
-                  {{ t('settings.teams.memberCount', { count: team.agents?.length || 0 }) }}
+                  {{ t('settings.teams.memberCount', { count: team.teamAgents?.length || 0 }) }}
                 </span>
               </template>
 
@@ -248,31 +255,33 @@ const teamAvatarInitial = computed(() => {
                 <div class="text-lx-fs-sm font-medium text-lx-tertiary dark:text-lx-muted mb-1 flex items-center gap-1.5">
                   <span>{{ t('settings.teams.membersLabel') }}</span>
                 </div>
-                <div v-if="team.agents && team.agents.length > 0" class="flex flex-wrap gap-1.5">
+                <div v-if="team.teamAgents && team.teamAgents.length > 0" class="flex flex-wrap gap-1.5">
                   <span
-                    v-for="agent in team.agents"
-                    :key="agent.id"
+                    v-for="member in team.teamAgents"
+                    :key="member.agentId"
                     class="px-2 py-0.5 rounded-md text-lx-fs-xs border flex items-center gap-1"
                     :class="[
-                      agent.id === team.commanderAgentId
+                      String(member.agent.id) === String(team.commanderAgentId)
                         ? (isDark ? 'bg-lx-info/20 border-lx-info/40 text-lx-info font-medium' : 'bg-lx-accent-soft border-lx-accent-soft text-lx-accent font-medium')
                         : (isDark ? 'bg-lx-surface-hover border-lx-border-subtle text-lx-tertiary' : 'bg-lx-surface border-lx-border text-lx-secondary shadow-2xs')
                     ]"
                   >
                     <!-- 成员小头像：URL 走 <img>，其余按 Emoji 文本渲染 -->
                     <img
-                      v-if="isImageAvatar(agent.avatar)"
-                      :src="agent.avatar"
-                      :alt="agent.name"
+                      v-if="isImageAvatar(member.agent.avatar)"
+                      :src="member.agent.avatar"
+                      :alt="member.agent.name"
                       class="w-3.5 h-3.5 rounded-full object-cover shrink-0"
                     />
-                    <span v-else-if="agent.avatar" class="leading-none shrink-0 select-none">{{ agent.avatar }}</span>
-                    <span>{{ agent.name }}</span>
-                                        <span v-if="agent.id === team.commanderAgentId" class="text-lx-fs-2xs px-1 py-0.2 rounded bg-lx-info/20 text-lx-info font-normal">
+                    <span v-else-if="member.agent.avatar" class="leading-none shrink-0 select-none">{{ member.agent.avatar }}</span>
+                    <span>{{ member.agent.name }}</span>
+                    <!-- 责任分工：团队内分工，未填不占位 -->
+                    <span v-if="member.responsibility" class="text-lx-fs-2xs text-lx-muted">{{ member.responsibility }}</span>
+                    <span v-if="String(member.agent.id) === String(team.commanderAgentId)" class="text-lx-fs-2xs px-1 py-0.2 rounded bg-lx-info/20 text-lx-info font-normal">
                       {{ t('settings.teams.commander') }}
                     </span>
-                    <span v-if="agent.toolList?.length" class="text-lx-fs-2xs text-lx-muted">
-                      {{ t('settings.teams.toolCount', { count: agent.toolList.length }) }}
+                    <span v-if="member.agent.toolList?.length" class="text-lx-fs-2xs text-lx-muted">
+                      {{ t('settings.teams.toolCount', { count: member.agent.toolList.length }) }}
                     </span>
                   </span>
                 </div>
@@ -468,9 +477,10 @@ const teamAvatarInitial = computed(() => {
           <!-- 已选成员视图 -->
           <template v-if="memberSubTab === 'selected'">
             <div
-              class="shrink-0 grid grid-cols-[minmax(0,1fr)_104px_56px] items-center gap-3 px-4 h-9 border-b border-lx-border-faint bg-lx-surface-sunken/60 text-[11px] font-medium text-lx-muted select-none"
+              class="shrink-0 grid grid-cols-[minmax(0,1fr)_minmax(0,160px)_104px_56px] items-center gap-3 px-4 h-9 border-b border-lx-border-faint bg-lx-surface-sunken/60 text-[11px] font-medium text-lx-muted select-none"
             >
               <span>成员</span>
+              <span>责任</span>
               <span>角色</span>
               <span class="text-right">操作</span>
             </div>
@@ -488,37 +498,48 @@ const teamAvatarInitial = computed(() => {
               </div>
 
               <div
-                v-for="agent in orderedSelectedAgents"
-                :key="agent.id"
-                class="grid grid-cols-[minmax(0,1fr)_104px_56px] items-center gap-3 px-4 py-2.5 hover:bg-lx-surface-hover/70 transition-colors"
+                v-for="row in orderedSelectedAgents"
+                :key="row.agent.id"
+                class="grid grid-cols-[minmax(0,1fr)_minmax(0,160px)_104px_56px] items-center gap-3 px-4 py-2.5 hover:bg-lx-surface-hover/70 transition-colors"
               >
                 <div class="flex items-center gap-3 min-w-0">
                   <div
                     class="w-7 h-7 rounded-full shrink-0 overflow-hidden flex items-center justify-center text-[11px] font-medium select-none"
-                    :class="teamForm.commanderAgentId === agent.id
+                    :class="teamForm.commanderAgentId === row.agent.id
                       ? 'bg-lx-accent text-lx-on-accent'
                       : 'bg-lx-surface-sunken text-lx-secondary border border-lx-border-faint'"
                   >
                     <img
-                      v-if="isImageAvatar(agent.avatar)"
-                      :src="agent.avatar"
-                      :alt="agent.name"
+                      v-if="isImageAvatar(row.agent.avatar)"
+                      :src="row.agent.avatar"
+                      :alt="row.agent.name"
                       class="w-full h-full object-cover"
                     />
-                    <span v-else-if="agent.avatar" class="leading-none">{{ agent.avatar }}</span>
-                    <span v-else>{{ agentAvatarLetter(agent.name) }}</span>
+                    <span v-else-if="row.agent.avatar" class="leading-none">{{ row.agent.avatar }}</span>
+                    <span v-else>{{ agentAvatarLetter(row.agent.name) }}</span>
                   </div>
                   <div class="min-w-0 flex-1">
-                    <div class="text-[13px] font-medium text-lx-primary truncate">{{ agent.name }}</div>
+                    <div class="text-[13px] font-medium text-lx-primary truncate">{{ row.agent.name }}</div>
                     <div class="text-[11px] text-lx-muted truncate mt-0.5">
-                      {{ agent.description || t('settings.agents.noDescription') }}
+                      {{ row.agent.description || t('settings.agents.noDescription') }}
                     </div>
                   </div>
                 </div>
 
+                <!-- 责任分工：团队内分工，可空；只存不注入提示词 -->
+                <LxInput
+                  :model-value="row.responsibility"
+                  size="sm"
+                  class="w-full h-7 !rounded-md !border !border-lx-border-subtle focus:!border-lx-border-strong !outline-none !ring-0"
+                  :placeholder="t('settings.teams.responsibilityPlaceholder')"
+                  :label="t('settings.teams.responsibilityLabel')"
+                  maxlength="100"
+                  @update:model-value="updateResponsibility(row.agent.id, $event)"
+                />
+
                 <div class="flex items-center">
                   <span
-                    v-if="teamForm.commanderAgentId === agent.id"
+                    v-if="teamForm.commanderAgentId === row.agent.id"
                     class="inline-flex items-center gap-1.5 text-xs font-medium text-lx-primary"
                   >
                     <span class="w-1.5 h-1.5 rounded-full bg-lx-accent shrink-0" />
@@ -527,7 +548,7 @@ const teamAvatarInitial = computed(() => {
                   <button
                     v-else
                     type="button"
-                    @click="teamForm.commanderAgentId = agent.id"
+                    @click="teamForm.commanderAgentId = row.agent.id"
                     class="text-xs text-lx-muted hover:text-lx-primary transition-colors cursor-pointer bg-transparent border-0 p-0 text-left"
                   >
                     {{ t('settings.teams.setAsCommander') }}
@@ -537,7 +558,7 @@ const teamAvatarInitial = computed(() => {
                 <div class="text-right">
                   <button
                     type="button"
-                    @click="toggleTeamMember(agent.id)"
+                    @click="toggleTeamMember(row.agent.id)"
                     class="text-xs text-lx-faint hover:text-lx-danger transition-colors cursor-pointer bg-transparent border-0 p-0"
                   >
                     移除
@@ -569,7 +590,7 @@ const teamAvatarInitial = computed(() => {
                 v-for="agent in candidateAgents"
                 :key="agent.id"
                 class="grid grid-cols-[minmax(0,1fr)_72px_72px] items-center gap-3 px-4 py-2.5 hover:bg-lx-surface-hover/70 transition-colors"
-                :class="teamForm.agentIds.includes(agent.id) ? 'opacity-60' : ''"
+                :class="isTeamMember(agent.id) ? 'opacity-60' : ''"
               >
                 <div class="flex items-center gap-3 min-w-0">
                   <div class="w-7 h-7 rounded-full bg-lx-surface-sunken border border-lx-border-faint shrink-0 overflow-hidden flex items-center justify-center text-[11px] font-medium text-lx-secondary select-none">
@@ -596,7 +617,7 @@ const teamAvatarInitial = computed(() => {
 
                 <div class="text-right">
                   <button
-                    v-if="teamForm.agentIds.includes(agent.id)"
+                    v-if="isTeamMember(agent.id)"
                     type="button"
                     @click="toggleTeamMember(agent.id)"
                     class="text-xs text-lx-faint hover:text-lx-danger transition-colors cursor-pointer bg-transparent border-0 p-0"

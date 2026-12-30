@@ -35,6 +35,7 @@ import com.summit.lx.model.application.config.CompactionProperties;
 import com.summit.lx.model.application.service.ModelService;
 import com.summit.lx.model.application.vo.RuntimeModel;
 import com.summit.lx.model.domain.model.ModelCapability;
+import com.summit.lx.team.application.vo.TeamAgentVO;
 import com.summit.lx.team.application.vo.TeamVO;
 import com.summit.lx.toolcall.application.convert.ToolCallConverter;
 import com.summit.lx.tools.ToolListProcessorTestSupport;
@@ -383,7 +384,7 @@ class SubAgentRequestFactoryTest {
         AgentVO member = agent(6L, "架构师", "你是架构师");
         AgentVO commander = agent(5L, "产品经理", "你是产品经理");
         TeamVO team = TeamVO.builder().id(3L).name("summit软件开发组").commanderAgentId(5L)
-                .agents(List.of(commander, member)).build();
+                .teamAgents(List.of(TeamAgentVO.of(commander), TeamAgentVO.of(member))).build();
         ToolExecution toolExecution = ToolExecution.builder()
                 .executionId("900")
                 .attributes(Map.of(ExecutionAttributes.AGENT_ID, "5", ExecutionAttributes.TEAM_ID, "3",
@@ -429,7 +430,7 @@ class SubAgentRequestFactoryTest {
                 .build();
 
         AgentRequest request = build(member, TeamVO.builder().id(3L).commanderAgentId(5L)
-                .agents(List.of(member)).build(), toolExecution);
+                .teamAgents(List.of(TeamAgentVO.of(member))).build(), toolExecution);
 
         assertNull(request.runtimeParametersOrDefault().getAttributes().get(ExecutionAttributes.TEAM_ID));
         assertNull(request.runtimeParametersOrDefault().getAttributes().get(ExecutionAttributes.ROOT_SESSION_ID),
@@ -445,7 +446,7 @@ class SubAgentRequestFactoryTest {
         member.setToolList(null);
 
         AgentRequest request = build(member, TeamVO.builder().id(3L).commanderAgentId(5L)
-                .agents(List.of(member)).build(), ToolExecution.builder()
+                .teamAgents(List.of(TeamAgentVO.of(member))).build(), ToolExecution.builder()
                 .executionId("900")
                 .attributes(Map.of(ExecutionAttributes.AGENT_ID, "5", ExecutionAttributes.TEAM_ID, "3"))
                 .build());
@@ -716,7 +717,7 @@ class SubAgentRequestFactoryTest {
     }
 
     private static TeamVO buildTeam(AgentVO member) {
-        return TeamVO.builder().id(3L).commanderAgentId(5L).agents(List.of(member)).build();
+        return TeamVO.builder().id(3L).commanderAgentId(5L).teamAgents(List.of(TeamAgentVO.of(member))).build();
     }
 
     private static ToolExecution parentToolExecution() {

@@ -2,6 +2,7 @@ package com.summit.lx.workflow.application.chat;
 
 import com.summit.core.agent.ToolSpec;
 import com.summit.lx.agent.application.vo.AgentVO;
+import com.summit.lx.team.application.vo.TeamAgentVO;
 import com.summit.lx.team.application.vo.TeamVO;
 import com.summit.lx.tools.application.port.ToolCatalog;
 import org.junit.jupiter.api.Test;
@@ -33,13 +34,14 @@ class LocalMemberPromptComposerTest {
         AgentVO commander = new AgentVO();
         commander.setId(5L);
         commander.setName("主理人");
-        TeamVO team = TeamVO.builder().commanderAgentId(5L).description("团队描述")
-                .agents(List.of(member, commander)).build();
+        TeamVO team = TeamVO.builder().commanderAgentId(5L).rules("团队规则文本").description("团队描述")
+                .teamAgents(List.of(TeamAgentVO.of(member), TeamAgentVO.of(commander))).build();
 
         String prompt = composer().compose(request(member, team, WRITABLE_SPEC));
 
         assertTrue(prompt.startsWith("成员人设\n"));
-        assertTrue(prompt.contains("团队描述"));
+        assertTrue(prompt.contains("团队规则文本"), "团队规则是唯一被注入提示词的团队列");
+        assertFalse(prompt.contains("团队描述"), "团队描述只作展示，不进提示词");
         assertTrue(prompt.contains("- id: 5"));
         assertFalse(prompt.contains("- id: 6"));
         assertFalse(prompt.contains("任务上下文"), "委派上下文每次委派都不同，不属于系统提示词: " + prompt);
@@ -69,7 +71,7 @@ class LocalMemberPromptComposerTest {
         commander.setId(5L);
         commander.setName("主理人");
         TeamVO team = TeamVO.builder().commanderAgentId(5L).description("团队描述")
-                .agents(List.of(member, commander)).build();
+                .teamAgents(List.of(TeamAgentVO.of(member), TeamAgentVO.of(commander))).build();
         ToolSpec readOnlySpec = ToolSpec.builder()
                 .toolList(List.of(ToolCatalog.READ_FILE, ToolCatalog.SEARCH_FILES,
                         ToolCatalog.LOAD_MEMORY, ToolCatalog.SEARCH_WIKI))

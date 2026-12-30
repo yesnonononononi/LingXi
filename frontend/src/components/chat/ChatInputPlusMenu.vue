@@ -88,7 +88,7 @@ const props = defineProps<{
 }>();
 
 const isExternalCommanderTeam = (team: TeamVO): boolean => {
-  const commander = (team.agents ?? []).find(a => String(a.id) === String(team.commanderAgentId));
+  const commander = (team.teamAgents ?? []).find(member => String(member.agentId) === String(team.commanderAgentId))?.agent;
   return commander?.kind === 'EXTERNAL';
 };
 

@@ -1270,6 +1270,22 @@ export interface AgentVO {
   externalPeerKey?: string | null;
 }
 
+/** 团队成员关联记录 (对应后端 TeamAgentVO)：成员身份 + 责任分工 + 已解析的 Agent */
+export interface TeamAgentVO {
+  agentId: number | string;
+  /** 责任分工，未填为空 */
+  responsibility?: string | null;
+  /** 成员 Agent 本体（后端已剔除 Agent 不存在的关联记录） */
+  agent: AgentVO;
+}
+
+/** 团队成员关联记录入参 */
+export interface TeamAgentRequest {
+  agentId: number | string;
+  /** 责任分工；空串 = 不填 */
+  responsibility?: string;
+}
+
 /** Team 视图对象 (对应后端 TeamVO) */
 export interface TeamVO {
   id: number | string;
@@ -1281,14 +1297,15 @@ export interface TeamVO {
   rules?: string;
   /** 头像（Emoji 或图片 URL），可空 */
   avatar?: string;
-  agents?: AgentVO[];
+  /** 成员关联记录（含指挥者），顺序即成员顺序 */
+  teamAgents?: TeamAgentVO[];
 }
 
 /** Team 创建请求 */
 export interface CreateTeamRequest {
   name: string;
   commanderAgentId: number | string;
-  agentIds: (number | string)[];
+  teamAgents: TeamAgentRequest[];
   description?: string;
   /** 团队规则：全员提示词注入列 */
   rules?: string;
@@ -1301,7 +1318,7 @@ export interface UpdateTeamRequest {
   id: number | string;
   name?: string;
   commanderAgentId?: number | string;
-  agentIds?: (number | string)[];
+  teamAgents?: TeamAgentRequest[];
   description?: string;
   /** 团队规则：全员提示词注入列 */
   rules?: string;

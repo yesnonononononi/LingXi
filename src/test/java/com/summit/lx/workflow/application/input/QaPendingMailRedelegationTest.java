@@ -47,6 +47,7 @@ import com.summit.lx.shared.support.H2TestDatabase;
 import com.summit.lx.skill.application.service.RequiredSkillPreloader;
 import com.summit.lx.skill.application.service.SkillBlockRenderer;
 import com.summit.lx.skill.application.service.SkillQueryService;
+import com.summit.lx.team.application.vo.TeamAgentVO;
 import com.summit.lx.team.application.vo.TeamVO;
 import com.summit.lx.tools.ToolListProcessorTestSupport;
 import com.summit.lx.tools.application.port.ToolCatalog;
@@ -370,7 +371,7 @@ class QaPendingMailRedelegationTest {
                     new LocalMemberPromptComposer((workspace, toolSpec) -> ""),
                     ToolListProcessorTestSupport.create(), RuntimeConfigurationTestSupport.create(), List.of(),
                     mock(McpService.class), new CompactionProperties(0.95, 9))
-                    .build(argument, member, TeamVO.builder().id(3L).commanderAgentId(7L).agents(List.of(member)).build(),
+                    .build(argument, member, TeamVO.builder().id(3L).commanderAgentId(7L).teamAgents(List.of(TeamAgentVO.of(member))).build(),
                             ToolExecution.builder().executionId("900").attributes(Map.of(
                                     ExecutionAttributes.SESSION_ID, "10", ExecutionAttributes.AGENT_ID, "7", ExecutionAttributes.TEAM_ID, "3")).build(),
                             null, target.subSessionId(), null, target.priorMessages());

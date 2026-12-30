@@ -19,6 +19,7 @@ import com.summit.lx.personalization.infrastructure.repository.PersonalizationRe
 import com.summit.lx.shared.exception.ClientException;
 import com.summit.lx.shared.support.H2TestDatabase;
 import com.summit.lx.team.domain.model.Team;
+import com.summit.lx.team.domain.model.TeamMember;
 import com.summit.lx.team.infrastructure.repository.TeamRepositoryImpl;
 import com.summit.lx.user_configs.domain.model.UserConfig;
 import com.summit.lx.user_configs.infrastructure.persistence.po.UserConfigPO;
@@ -489,11 +490,14 @@ class JsonRepositoriesTest {
     @Test
     void teamMembersAndTimestampsSurviveReload() {
         TeamRepositoryImpl teams = new TeamRepositoryImpl(path("teams").toString());
-        teams.save(Team.builder().name("核心团队").commanderAgentId(1L).agentIds(List.of(1L, 2L, 3L))
+        teams.save(Team.builder().name("核心团队").commanderAgentId(1L)
+                .members(List.of(new TeamMember(1L, "交付总监"), new TeamMember(2L, null), new TeamMember(3L, "QA 工程师")))
                 .description("desc").build());
         TeamRepositoryImpl reopened = new TeamRepositoryImpl(path("teams").toString());
         Team reloaded = reopened.findById(teams.queryByPage(1, 10).getRecords().getFirst().getId()).orElseThrow();
-        assertEquals(List.of(1L, 2L, 3L), reloaded.getAgentIds());
+        assertEquals(List.of(1L, 2L, 3L), reloaded.getMembers().stream().map(TeamMember::agentId).toList());
+        assertEquals("QA 工程师", reloaded.getMembers().get(2).responsibility());
+        assertNull(reloaded.getMembers().get(1).responsibility(), "空白责任归一为 null，不落成空串");
         assertEquals(1L, reloaded.getCommanderAgentId());
         assertNotNull(reloaded.getCreateAt());
     }

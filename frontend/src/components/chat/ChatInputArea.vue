@@ -877,7 +877,7 @@ const selectedExternalAgent = computed<AgentVO | null>(() => {
   if (teamId != null && teamId !== '') {
     const teamList = props.teams && props.teams.length > 0 ? props.teams : localTeams.value;
     const team = teamList.find(item => String(item.id) === String(teamId));
-    const commander = (team?.agents ?? []).find(a => String(a.id) === String(team?.commanderAgentId));
+    const commander = (team?.teamAgents ?? []).find(member => String(member.agentId) === String(team?.commanderAgentId))?.agent;
     return commander?.kind === 'EXTERNAL' ? commander : null;
   }
   const agentId = props.selectedAgentId;
@@ -1161,7 +1161,7 @@ const drivenModel = computed<{ text: string; tip: string; missing: boolean; sett
   const teamList = props.teams && props.teams.length > 0 ? props.teams : localTeams.value;
   const team = teamList.find(item => String(item.id) === String(props.selectedTeamId ?? ''));
   if (team && String(props.selectedTeamId ?? '') !== '') {
-    const commander = (team.agents ?? []).find(a => String(a.id) === String(team.commanderAgentId));
+    const commander = (team.teamAgents ?? []).find(member => String(member.agentId) === String(team.commanderAgentId))?.agent;
     const commanderName = commander?.name || t('chat.input.commanderFallback');
     if (commander?.kind === 'EXTERNAL') {
       return {

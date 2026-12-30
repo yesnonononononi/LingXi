@@ -8,6 +8,7 @@ import com.summit.lx.agent.application.service.AgentService;
 import com.summit.lx.agent.application.vo.AgentVO;
 import com.summit.lx.shared.model.AgentPermissionMode;
 import com.summit.lx.team.application.service.TeamService;
+import com.summit.lx.team.application.vo.TeamAgentVO;
 import com.summit.lx.team.application.vo.TeamVO;
 import com.summit.lx.user_configs.application.service.SettingsProvider;
 import com.summit.lx.user_configs.application.vo.SettingsView;
@@ -101,7 +102,7 @@ class ExternalCollaborationBootstrapFactoryTest {
         commander.setPrompt("指挥者人设");
         AgentVO member = agent(301L, "测试成员", "验证回归用例");
         TeamVO team = TeamVO.builder().id(200L).commanderAgentId(300L).description("开发团队")
-                .agents(List.of(commander, member)).build();
+                .teamAgents(List.of(TeamAgentVO.of(commander), TeamAgentVO.of(member))).build();
         when(fixture.teamService.findById(200L)).thenReturn(Result.success(team));
         when(fixture.agentService.findById(300L)).thenReturn(Result.success(commander));
 
