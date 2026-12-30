@@ -26,9 +26,14 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.mybatis.spring.SqlSessionTemplate;
 import org.springframework.context.ApplicationEventPublisher;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -40,19 +45,17 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * 草稿会话转正的 H2 真库回归：首条消息之后 {@code draft_key} **必须**是 NULL。
+ * 草稿会话转正的 H2 真库回归：首条消息之后 {@code draftKey} **必须**是 NULL。
  *
  * <p>守护的是 P0 缺陷「草稿标记永久清不掉」：清标记曾与改名绑在同一个条件里，
- * 于是「用户改过名」与「纯图片提问」两条路径都会把 {@code draft_key} 留在库里，
+ * 于是「用户改过名」与「纯图片提问」两条路径都会把 {@code draftKey} 留在库里，
  * 同一工作空间再点「新会话」就永远拿回那条已经聊过的会话。</p>
  *
- * <p>所以每个场景都同时断言两件事：会话行的 {@code draft_key} 已清、以及
+ * <p>所以每个场景都同时断言两件事：会话行的 {@code draftKey} 已清、以及
  * <b>再调一次 {@code ensureDraft} 拿到的是新会话</b> —— 后者才是这个缺陷真正的验收标准。</p>
  */
 class SessionDraftPromotionTest {
 
-    private static final String WORKSPACE_ID = "/tmp/ws-21";
-    private static final String DRAFT_KEY = com.summit.lx.workspace.application.policy.WorkspaceDirResolver.draftKeyForDir(WORKSPACE_ID);
     private static final String EXECUTION_ID = "900001";
     private static final long TURN_ID = 777L;
     private static final String DEFAULT_NAME = "新会话";
@@ -62,6 +65,10 @@ class SessionDraftPromotionTest {
     /** 上面这句的前 {@link SessionNameRules#NAME_MAX_CODE_POINTS} 个 code point。 */
     private static final String LONG_INPUT_HEAD = firstCodePoints(LONG_INPUT, SessionNameRules.NAME_MAX_CODE_POINTS);
 
+    @TempDir
+    Path workspaceRoot;
+    private String workspaceId;
+    private String draftKey;
     private H2TestDatabase database;
     private SessionMapper sessionMapper;
     private SessionServiceImpl sessions;
@@ -70,6 +77,8 @@ class SessionDraftPromotionTest {
 
     @BeforeEach
     void setup() throws Exception {
+        workspaceId = createWorkspace("ws-21");
+        draftKey = com.summit.lx.workspace.application.policy.WorkspaceDirResolver.draftKeyForDir(workspaceId);
         database = H2TestDatabase.create("SessionDraftPromotionTest");
         SqlSessionTemplate sql = H2TestDatabase.sqlSession(database.sessionFactory(SessionMapper.class));
         sessionMapper = sql.getMapper(SessionMapper.class);
@@ -100,8 +109,17 @@ class SessionDraftPromotionTest {
         database.shutdown();
     }
 
+    /** 宿主目录必须是后端视角的绝对路径且真实存在：写死的 /tmp 在 Windows 上不算绝对路径。 */
+    private String createWorkspace(String name) {
+        try {
+            return Files.createDirectories(workspaceRoot.resolve(name)).toRealPath().toString();
+        } catch (IOException error) {
+            throw new UncheckedIOException(error);
+        }
+    }
+
     @Test
-    @DisplayName("带文字的首条消息：按提问前 50 个 code point 改名，draft_key 清空")
+    @DisplayName("带文字的首条消息：按提问前 50 个 code point 改名，draftKey 清空")
     void firstMessageWithTextRenamesDraftAndClearsKey() {
         long sessionId = newDraft();
 
@@ -118,7 +136,7 @@ class SessionDraftPromotionTest {
     }
 
     @Test
-    @DisplayName("用户改过名：保留用户名字，但 draft_key 必须清空（缺陷场景 A）")
+    @DisplayName("用户改过名：保留用户名字，但 draftKey 必须清空（缺陷场景 A）")
     void renamedDraftStillReleasesKeyOnFirstMessage() {
         long sessionId = newDraft();
         sessions.update(new SessionCommand(sessionId, "研究项目"));
@@ -132,11 +150,11 @@ class SessionDraftPromotionTest {
 
         long nextDraftId = newDraft();
         assertNotEquals(sessionId, nextDraftId, "同一工作空间的「新会话」必须是另一条会话");
-        assertEquals(DRAFT_KEY, sessionMapper.selectById(nextDraftId).getDraftKey());
+        assertEquals(draftKey, sessionMapper.selectById(nextDraftId).getDraftKey());
     }
 
     @Test
-    @DisplayName("纯图片提问（无正文）：按图片张数命名，draft_key 必须清空（缺陷场景 B）")
+    @DisplayName("纯图片提问（无正文）：按图片张数命名，draftKey 必须清空（缺陷场景 B）")
     void imageOnlyFirstMessageStillReleasesKey() {
         long singleImage = newDraft();
 
@@ -156,11 +174,11 @@ class SessionDraftPromotionTest {
 
         long nextDraftId = newDraft();
         assertNotEquals(multiImage, nextDraftId, "同一工作空间的「新会话」必须是另一条会话");
-        assertEquals(DRAFT_KEY, sessionMapper.selectById(nextDraftId).getDraftKey());
+        assertEquals(draftKey, sessionMapper.selectById(nextDraftId).getDraftKey());
     }
 
     @Test
-    @DisplayName("转正后再发消息：不再改名、也不重复动 draft_key（幂等）")
+    @DisplayName("转正后再发消息：不再改名、也不重复动 draftKey（幂等）")
     void laterTurnsDoNotTouchName() {
         long sessionId = newDraft();
         preparer.commitUserMessage(context(sessionId, LONG_INPUT));
@@ -182,8 +200,8 @@ class SessionDraftPromotionTest {
 
     /** 预建一个草稿会话，并断言它确实带着草稿键（夹具自检，避免用例在错的前提下变绿）。 */
     private long newDraft() {
-        Long sessionId = sessions.ensureDraft(DEFAULT_NAME, WORKSPACE_ID, null).getData().getId();
-        assertEquals(DRAFT_KEY, sessionMapper.selectById(sessionId).getDraftKey(), "预建的会话必须是草稿");
+        Long sessionId = sessions.ensureDraft(DEFAULT_NAME, workspaceId, null).getData().getId();
+        assertEquals(draftKey, sessionMapper.selectById(sessionId).getDraftKey(), "预建的会话必须是草稿");
         return sessionId;
     }
 
@@ -199,7 +217,7 @@ class SessionDraftPromotionTest {
             images.add(Image.from("Zm9v"));
         }
         return new RuntimeContext(
-                ExecutionContext.root(sessionId, EXECUTION_ID, WORKSPACE_ID, null, AgentPermissionMode.DEFAULT),
+                ExecutionContext.root(sessionId, EXECUTION_ID, workspaceId, null, AgentPermissionMode.DEFAULT),
                 new RuntimeContext.AgentSelection(null, null),
                 RuntimeContext.SessionBinding.beforeAdmission(sessions.findById(sessionId).getData(), null),
                 new RuntimeContext.RunProfile(null, false, AgentPermissionMode.DEFAULT, false),

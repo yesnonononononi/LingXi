@@ -17,6 +17,7 @@ import com.summit.lx.shared.support.H2TestDatabase;
 import com.summit.lx.turn.domain.repo.ChatTurnRepository;
 import com.summit.lx.workflow.infrastructure.lifecycle.RunningExecutionGuard;
 import com.summit.lx.workspace.application.convert.WorkspaceConverter;
+import com.summit.lx.workspace.application.policy.WorkspaceDirResolver;
 import com.summit.lx.workspace.application.service.impl.WorkspaceServiceImpl;
 import com.summit.lx.workspace.domain.model.Workspace;
 import com.summit.lx.workspace.infrastructure.repository.WorkspaceRepositoryImpl;
@@ -169,8 +170,9 @@ class WorkspaceCascadeDeleteTest {
         return id;
     }
 
+    /** 会话与工作空间落库的 cwd 都是规范化后的路径（写入口统一走 normalizeString）。 */
     private static String cwdFor(String name) {
-        return "D:/tmp/" + name;
+        return WorkspaceDirResolver.normalizeString("D:/tmp/" + name);
     }
 
     private void insertRootSession(long id, String cwd) {

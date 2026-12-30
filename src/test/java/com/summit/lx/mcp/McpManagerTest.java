@@ -30,6 +30,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.*;
 
+import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -253,21 +254,24 @@ class McpManagerTest {
             manager.register(2L);
             manager.remove(2L);
 
+            // 首次 + 两次启动重试（异步带退避）：测试连接 1、注册 4、初始化 1、关闭 1。
+            await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> assertEquals(7,
+                    appender.list.stream().filter(event -> event.getLevel() == Level.WARN).count()));
             List<ILoggingEvent> warnings = appender.list.stream()
                     .filter(event -> event.getLevel() == Level.WARN).toList();
-            // 首次 + 两次启动重试：测试连接 1、注册 3、初始化 1、关闭 1。
-            assertEquals(7, warnings.size());
             for (ILoggingEvent event : warnings) {
                 // 必须把 throwable 交给 logback：MCP 专用 appender 靠它渲染「<- 类名: 消息」，
                 // 只拼 getMessage() 会让 SDK 的通用句吞掉 SSL/超时这些真因。
                 assertNotNull(event.getThrowableProxy(), event.getFormattedMessage());
                 assertFalse(event.getFormattedMessage().contains("connection unavailable"), event.getFormattedMessage());
             }
-            assertEquals("测试 MCP 连接失败: name=broken", warnings.getFirst().getFormattedMessage());
-            assertEquals("注册 MCP 连接失败: id=1, name=broken", warnings.get(1).getFormattedMessage());
-            assertTrue(warnings.get(5).getFormattedMessage().startsWith("初始化 MCP 连接失败: id=1, name=broken"));
-            assertEquals("关闭 MCP 连接失败: name=closing",
-                    warnings.getLast().getFormattedMessage());
+            // 启动重试在后台线程，不保证与同步的注册/关闭有固定先后：按内容核对，不锁下单子。
+            List<String> messages = warnings.stream().map(ILoggingEvent::getFormattedMessage).toList();
+            assertTrue(messages.contains("测试 MCP 连接失败: name=broken"), messages.toString());
+            assertTrue(messages.contains("初始化 MCP 连接失败: id=1, name=broken"), messages.toString());
+            assertEquals(4, messages.stream().filter(message -> message.equals("注册 MCP 连接失败: id=1, name=broken")).count(),
+                    messages.toString());
+            assertTrue(messages.contains("关闭 MCP 连接失败: name=closing"), messages.toString());
         } finally {
             logger.detachAppender(appender);
             appender.stop();
@@ -303,10 +307,12 @@ class McpManagerTest {
         session(healthy, "inspect");
         when(repository.findEnabled()).thenReturn(List.of(broken, healthy));
         assertDoesNotThrow(() -> { manager.connect(); });
-        // 启动连接在后台执行。
-        try (McpToolScope scope = manager.openScope(config(broken, healthy))) {
-            assertEquals(List.of("healthy"), scope.serverNames());
-        }
+        // 启动连接在后台执行（带退避重试）。
+        await().atMost(Duration.ofSeconds(15)).untilAsserted(() -> {
+            try (McpToolScope scope = manager.openScope(config(broken, healthy))) {
+                assertEquals(List.of("healthy"), scope.serverNames());
+            }
+        });
         manager.close();
     }
 
@@ -324,9 +330,11 @@ class McpManagerTest {
 
         manager.connect();
 
-        try (McpToolScope scope = manager.openScope(config(model))) {
-            assertNotNull(scope.getTool("mcp_flaky_inspect"));
-        }
+        await().atMost(Duration.ofSeconds(15)).untilAsserted(() -> {
+            try (McpToolScope scope = manager.openScope(config(model))) {
+                assertNotNull(scope.getTool("mcp_flaky_inspect"));
+            }
+        });
         verify(factory, times(2)).openSession(eq(assembler.toServer(model)), isNull(), any(), anyString());
         manager.close();
     }
@@ -341,9 +349,10 @@ class McpManagerTest {
 
         manager.connect();
 
-        assertTrue(manager.openScope(config(model)).isEmpty());
         // 首次 + 两次重试：握手中断这类瞬态失败重试即成功，再多退化成把启动拖成几分钟。
-        verify(factory, times(3)).openSession(eq(assembler.toServer(model)), isNull(), any(), anyString());
+        await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> verify(factory, times(3))
+                .openSession(eq(assembler.toServer(model)), isNull(), any(), anyString()));
+        assertTrue(manager.openScope(config(model)).isEmpty());
         manager.close();
     }
 

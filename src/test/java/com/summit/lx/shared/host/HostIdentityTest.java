@@ -40,13 +40,27 @@ class HostIdentityTest {
 
     @Test
     void producesStableShortFingerprintOnSupportedPlatform() {
-        HostIdentity identity = new HostIdentity();
+        // 平台命令由固定输出注入：受限环境（如安全策略禁止 reg.exe）下也能验证完整解析与缓存链路。
+        HostIdentity identity = new HostIdentity(command -> platformOutput(), System.getProperty("os.name", ""));
         String id = identity.id();
 
         assertNotNull(id, "本机取不到机器标识，同机判定会整体降级为云端模式");
         assertEquals(16, id.length());
         assertTrue(id.matches("[0-9a-f]{16}"), "对外只暴露哈希前缀，不得输出原始机器 GUID");
         assertEquals(id, identity.id(), "同一进程内必须复用缓存值");
+    }
+
+    /** 当前平台命令的固定输出；Linux 直接读 /etc/machine-id，不使用命令输出。 */
+    private static String platformOutput() {
+        String os = System.getProperty("os.name", "").toLowerCase();
+        if (os.contains("win")) {
+            return "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Cryptography\r\n"
+                    + "    MachineGuid    REG_SZ    " + VECTOR_GUID + "\r\n";
+        }
+        if (os.contains("mac")) {
+            return IOREG_SAMPLE;
+        }
+        return null;
     }
 
     @Test

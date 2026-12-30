@@ -23,9 +23,14 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.mybatis.spring.SqlSessionTemplate;
 import org.springframework.context.ApplicationEventPublisher;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -50,10 +55,6 @@ import static org.mockito.Mockito.when;
  */
 class SessionDraftUniquenessTest {
 
-    private static final String WORKSPACE_A = "/tmp/ws-21";
-    private static final String WORKSPACE_B = "/tmp/ws-22";
-    private static final String DRAFT_KEY_A = com.summit.lx.workspace.application.policy.WorkspaceDirResolver.draftKeyForDir(WORKSPACE_A);
-    private static final String DRAFT_KEY_B = com.summit.lx.workspace.application.policy.WorkspaceDirResolver.draftKeyForDir(WORKSPACE_B);
     /** 未选工作目录的哨兵键：必须真的是一个值，不能靠 NULL 去重。 */
     private static final String DRAFT_KEY_NONE = com.summit.lx.workspace.application.policy.WorkspaceDirResolver.draftKeyForDir(null);
     private static final String DEFAULT_NAME = "新会话";
@@ -62,6 +63,12 @@ class SessionDraftUniquenessTest {
     /** 并发打点：5 个请求同时点「新会话」。 */
     private static final int CONCURRENCY = 5;
 
+    @TempDir
+    Path workspaceRoot;
+    private String workspaceA;
+    private String workspaceB;
+    private String draftKeyA;
+    private String draftKeyB;
     private H2TestDatabase database;
     private SqlSessionTemplate sqlSession;
     private SessionMapper sessionMapper;
@@ -70,6 +77,10 @@ class SessionDraftUniquenessTest {
 
     @BeforeEach
     void setup() {
+        workspaceA = createWorkspace("ws-21");
+        workspaceB = createWorkspace("ws-22");
+        draftKeyA = com.summit.lx.workspace.application.policy.WorkspaceDirResolver.draftKeyForDir(workspaceA);
+        draftKeyB = com.summit.lx.workspace.application.policy.WorkspaceDirResolver.draftKeyForDir(workspaceB);
         database = H2TestDatabase.create("SessionDraftUniquenessTest");
         sqlSession = H2TestDatabase.sqlSession(database.sessionFactory(SessionMapper.class));
         sessionMapper = sqlSession.getMapper(SessionMapper.class);
@@ -100,6 +111,15 @@ class SessionDraftUniquenessTest {
         database.shutdown();
     }
 
+    /** 宿主目录必须是后端视角的绝对路径且真实存在：写死的 /tmp 在 Windows 上不算绝对路径。 */
+    private String createWorkspace(String name) {
+        try {
+            return Files.createDirectories(workspaceRoot.resolve(name)).toRealPath().toString();
+        } catch (IOException error) {
+            throw new UncheckedIOException(error);
+        }
+    }
+
     /**
      * 并发 5 次：库里只能有 1 行，且 5 次调用拿到同一个 id。
      *
@@ -109,12 +129,12 @@ class SessionDraftUniquenessTest {
     @Test
     @DisplayName("同一 cwd 并发 5 次 ensureDraft：库里 1 行、5 次同一 id")
     void concurrentEnsureDraftYieldsExactlyOneRow() throws Exception {
-        List<Long> ids = ensureDraftConcurrently(WORKSPACE_A);
+        List<Long> ids = ensureDraftConcurrently(workspaceA);
 
         assertEquals(CONCURRENCY, ids.size(), "每次调用都必须拿到一个会话 id");
         assertEquals(1, new HashSet<>(ids).size(),
                 "5 次并发必须返回同一个会话 id，实际拿到 " + ids);
-        assertEquals("1", countByDraftKey(DRAFT_KEY_A), "库里只能有 1 条草稿会话");
+        assertEquals("1", countByDraftKey(draftKeyA), "库里只能有 1 条草稿会话");
         assertEquals("1", database.queryString("select count(*) from session"),
                 "除这条草稿外不该有别的会话行");
     }
@@ -144,19 +164,19 @@ class SessionDraftUniquenessTest {
     @Test
     @DisplayName("首条消息转正后同一 cwd 再 ensureDraft 得到新的一条")
     void ensureDraftAfterPromotionCreatesANewRow() {
-        long first = sessions.ensureDraft(DEFAULT_NAME, WORKSPACE_A, null).getData().getId();
-        assertEquals(DRAFT_KEY_A, sessionMapper.selectById(first).getDraftKey(), "预建的会话必须是草稿");
+        long first = sessions.ensureDraft(DEFAULT_NAME, workspaceA, null).getData().getId();
+        assertEquals(draftKeyA, sessionMapper.selectById(first).getDraftKey(), "预建的会话必须是草稿");
 
         preparer.commitUserMessage(context(first, "帮我把这个模块的草稿键清掉"));
 
         SessionPO promoted = sessionMapper.selectById(first);
         assertNull(promoted.getDraftKey(), "首条消息落库后草稿键必须清空");
-        assertEquals("0", countByDraftKey(DRAFT_KEY_A), "转正后库里不该再有占着该键的草稿行");
+        assertEquals("0", countByDraftKey(draftKeyA), "转正后库里不该再有占着该键的草稿行");
 
-        long second = sessions.ensureDraft(DEFAULT_NAME, WORKSPACE_A, null).getData().getId();
+        long second = sessions.ensureDraft(DEFAULT_NAME, workspaceA, null).getData().getId();
         assertNotEquals(first, second, "同一 cwd 的新会话必须是另一条会话");
-        assertEquals(DRAFT_KEY_A, sessionMapper.selectById(second).getDraftKey(), "新的那条才是草稿");
-        assertEquals("1", countByDraftKey(DRAFT_KEY_A), "同一时刻只能有一条草稿占着这个键");
+        assertEquals(draftKeyA, sessionMapper.selectById(second).getDraftKey(), "新的那条才是草稿");
+        assertEquals("1", countByDraftKey(draftKeyA), "同一时刻只能有一条草稿占着这个键");
         assertEquals("2", database.queryString("select count(*) from session"), "转正的那条要留着");
     }
 
@@ -164,18 +184,18 @@ class SessionDraftUniquenessTest {
     @Test
     @DisplayName("两个不同 cwd 各自有自己的草稿，互不影响")
     void differentWorkspacesKeepIndependentDrafts() {
-        long draftA = sessions.ensureDraft(DEFAULT_NAME, WORKSPACE_A, null).getData().getId();
-        long draftB = sessions.ensureDraft(DEFAULT_NAME, WORKSPACE_B, null).getData().getId();
+        long draftA = sessions.ensureDraft(DEFAULT_NAME, workspaceA, null).getData().getId();
+        long draftB = sessions.ensureDraft(DEFAULT_NAME, workspaceB, null).getData().getId();
 
         assertNotEquals(draftA, draftB, "不同工作目录必须是两条会话");
-        assertEquals(DRAFT_KEY_A, sessionMapper.selectById(draftA).getDraftKey());
-        assertEquals(DRAFT_KEY_B, sessionMapper.selectById(draftB).getDraftKey());
-        assertEquals(WORKSPACE_A, sessionMapper.selectById(draftA).getCwd());
-        assertEquals(WORKSPACE_B, sessionMapper.selectById(draftB).getCwd());
+        assertEquals(draftKeyA, sessionMapper.selectById(draftA).getDraftKey());
+        assertEquals(draftKeyB, sessionMapper.selectById(draftB).getDraftKey());
+        assertEquals(workspaceA, sessionMapper.selectById(draftA).getCwd());
+        assertEquals(workspaceB, sessionMapper.selectById(draftB).getCwd());
 
         // 再取一次仍然各归各：A 的幂等不能把 B 的草稿抢走。
-        assertEquals(draftA, sessions.ensureDraft(DEFAULT_NAME, WORKSPACE_A, null).getData().getId());
-        assertEquals(draftB, sessions.ensureDraft(DEFAULT_NAME, WORKSPACE_B, null).getData().getId());
+        assertEquals(draftA, sessions.ensureDraft(DEFAULT_NAME, workspaceA, null).getData().getId());
+        assertEquals(draftB, sessions.ensureDraft(DEFAULT_NAME, workspaceB, null).getData().getId());
         assertEquals("2", database.queryString("select count(*) from session"));
     }
 
@@ -217,7 +237,7 @@ class SessionDraftUniquenessTest {
     /** 组装一次受理所需的运行时上下文：只填 commitUserMessage 真正会读的字段。 */
     private RuntimeContext context(long sessionId, String userText) {
         return new RuntimeContext(
-                ExecutionContext.root(sessionId, EXECUTION_ID, WORKSPACE_A, null, AgentPermissionMode.DEFAULT),
+                ExecutionContext.root(sessionId, EXECUTION_ID, workspaceA, null, AgentPermissionMode.DEFAULT),
                 new RuntimeContext.AgentSelection(null, null),
                 RuntimeContext.SessionBinding.beforeAdmission(sessions.findById(sessionId).getData(), null),
                 new RuntimeContext.RunProfile(null, false, AgentPermissionMode.DEFAULT, false),

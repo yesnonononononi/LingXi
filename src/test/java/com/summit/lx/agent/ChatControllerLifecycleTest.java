@@ -80,6 +80,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "lingxi.config.mcp.path=D:/Code/LingXi/.run/chat-controls/mcp.json",
         "lingxi.config.model.path=D:/Code/LingXi/.run/chat-controls/models.json",
         "lingxi.config.personalization.path=D:/Code/LingXi/.run/chat-controls/personalization.json",
+        // 智能体记录已迁到 JSON：不隔离就会读到开发者本机 ~/.lingxi/config/agents.json。
+        "lingxi.config.agent.path=D:/Code/LingXi/.run/chat-controls/agents.json",
         "DEEPSEEK_APIKEY=test-placeholder",
         // 本用例直接打 HTTP，没有配对凭证：关掉接入层，等价于移除远程鉴权过滤器。
         "lingxi.remote.enabled=false"
@@ -316,7 +318,9 @@ class ChatControllerLifecycleTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.code").value(1));
         waitForState(sessionId, 3);
         assertEquals(executionId, latest(sessionId).getId());
-        assertEquals("COMPLETED", turns.findById(turnId).orElseThrow().getStatus().name());
+        // 轮次终态是提交后的投影，不跟检查点同一次事务：状态列可见时投影可能还在写。
+        await().atMost(Duration.ofSeconds(8)).untilAsserted(() ->
+                assertEquals("COMPLETED", turns.findById(turnId).orElseThrow().getStatus().name()));
         assertEquals(1L, messages.findByTurnIds(sessionId, List.of(turnId)).stream()
                 .filter(message -> message.getType() == SessionMessageType.USER).count());
         assertEquals(2, modelCalls.get());

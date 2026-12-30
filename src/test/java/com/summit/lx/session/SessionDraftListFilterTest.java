@@ -24,9 +24,14 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.mybatis.spring.SqlSessionTemplate;
 import org.springframework.context.ApplicationEventPublisher;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 
@@ -48,12 +53,14 @@ import static org.mockito.Mockito.when;
  */
 class SessionDraftListFilterTest {
 
-    private static final String WORKSPACE_A = "/tmp/ws-a";
-    private static final String DRAFT_KEY_A = com.summit.lx.workspace.application.policy.WorkspaceDirResolver.draftKeyForDir(WORKSPACE_A);
     private static final String DEFAULT_NAME = "新会话";
     private static final String EXECUTION_ID = "910001";
     private static final long TURN_ID = 779L;
 
+    @TempDir
+    Path workspaceRoot;
+    private String workspaceA;
+    private String draftKeyA;
     private H2TestDatabase database;
     private SessionMapper sessionMapper;
     private SessionRepositoryImpl repository;
@@ -62,6 +69,8 @@ class SessionDraftListFilterTest {
 
     @BeforeEach
     void setup() {
+        workspaceA = createWorkspace("ws-a");
+        draftKeyA = com.summit.lx.workspace.application.policy.WorkspaceDirResolver.draftKeyForDir(workspaceA);
         database = H2TestDatabase.create("SessionDraftListFilterTest");
         SqlSessionTemplate sqlSession = H2TestDatabase.sqlSession(database.sessionFactory(SessionMapper.class));
         sessionMapper = sqlSession.getMapper(SessionMapper.class);
@@ -92,13 +101,22 @@ class SessionDraftListFilterTest {
         database.shutdown();
     }
 
+    /** 宿主目录必须是后端视角的绝对路径且真实存在：写死的 /tmp 在 Windows 上不算绝对路径。 */
+    private String createWorkspace(String name) {
+        try {
+            return Files.createDirectories(workspaceRoot.resolve(name)).toRealPath().toString();
+        } catch (IOException error) {
+            throw new UncheckedIOException(error);
+        }
+    }
+
     @Test
     @DisplayName("草稿会话不进列表，total 也不把它算进去")
     void draftSessionIsHiddenFromListAndTotal() {
-        long promoted = sessions.ensureDraft(DEFAULT_NAME, WORKSPACE_A, null).getData().getId();
+        long promoted = sessions.ensureDraft(DEFAULT_NAME, workspaceA, null).getData().getId();
         repository.releaseDraftKey(promoted);
-        long draft = sessions.ensureDraft(DEFAULT_NAME, WORKSPACE_A, null).getData().getId();
-        assertEquals(DRAFT_KEY_A, sessionMapper.selectById(draft).getDraftKey(), "后建的这条才是草稿");
+        long draft = sessions.ensureDraft(DEFAULT_NAME, workspaceA, null).getData().getId();
+        assertEquals(draftKeyA, sessionMapper.selectById(draft).getDraftKey(), "后建的这条才是草稿");
 
         PageResult<SessionVO> page = sessions.list(1, 10, null).getData();
 
@@ -110,7 +128,7 @@ class SessionDraftListFilterTest {
     @Test
     @DisplayName("首条消息受理后草稿转正，会话出现在列表里")
     void promotedSessionShowsUpInList() {
-        long draft = sessions.ensureDraft(DEFAULT_NAME, WORKSPACE_A, null).getData().getId();
+        long draft = sessions.ensureDraft(DEFAULT_NAME, workspaceA, null).getData().getId();
         assertTrue(idsOf(sessions.list(1, 10, null).getData()).isEmpty(), "还没发消息时列表应为空");
 
         preparer.commitUserMessage(context(draft, "把这轮会话跑起来"));
@@ -123,12 +141,12 @@ class SessionDraftListFilterTest {
     @Test
     @DisplayName("分页 total 与 records 同谓词：2 条正式 + 1 条草稿，pageSize=1 时两页各一条")
     void pageTotalMatchesFilteredRecords() {
-        long first = sessions.ensureDraft(DEFAULT_NAME, WORKSPACE_A, null).getData().getId();
+        long first = sessions.ensureDraft(DEFAULT_NAME, workspaceA, null).getData().getId();
         repository.releaseDraftKey(first);
-        long second = sessions.ensureDraft(DEFAULT_NAME, WORKSPACE_A, null).getData().getId();
+        long second = sessions.ensureDraft(DEFAULT_NAME, workspaceA, null).getData().getId();
         repository.releaseDraftKey(second);
-        long draft = sessions.ensureDraft(DEFAULT_NAME, WORKSPACE_A, null).getData().getId();
-        assertEquals(DRAFT_KEY_A, sessionMapper.selectById(draft).getDraftKey(), "第三条仍是草稿");
+        long draft = sessions.ensureDraft(DEFAULT_NAME, workspaceA, null).getData().getId();
+        assertEquals(draftKeyA, sessionMapper.selectById(draft).getDraftKey(), "第三条仍是草稿");
 
         PageResult<SessionVO> pageOne = sessions.list(1, 1, null).getData();
         PageResult<SessionVO> pageTwo = sessions.list(2, 1, null).getData();
@@ -148,7 +166,7 @@ class SessionDraftListFilterTest {
     /** 组装一次受理所需的运行时上下文：只填 commitUserMessage 真正会读的字段。 */
     private RuntimeContext context(long sessionId, String userText) {
         return new RuntimeContext(
-                ExecutionContext.root(sessionId, EXECUTION_ID, WORKSPACE_A, null, AgentPermissionMode.DEFAULT),
+                ExecutionContext.root(sessionId, EXECUTION_ID, workspaceA, null, AgentPermissionMode.DEFAULT),
                 new RuntimeContext.AgentSelection(null, null),
                 RuntimeContext.SessionBinding.beforeAdmission(sessions.findById(sessionId).getData(), null),
                 new RuntimeContext.RunProfile(null, false, AgentPermissionMode.DEFAULT, false),

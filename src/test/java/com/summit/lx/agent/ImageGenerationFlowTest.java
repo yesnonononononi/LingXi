@@ -56,7 +56,7 @@ class ImageGenerationFlowTest {
         registry.add("spring.datasource.driver-class-name",()->"org.h2.Driver");
         registry.add("lingxi.data.dir",()->ROOT.resolve("data").toString());
         registry.add("lingxi.skill.dir",()->"");
-        for(String setting:List.of("model","provider","settings","mcp","personalization"))
+        for(String setting:List.of("model","provider","settings","mcp","personalization","agent"))
             registry.add("lingxi.config."+setting+".path",()->ROOT.resolve(setting+".json").toString());
         registry.add("lingxi.config.sandbox-security.directory",()->ROOT.resolve("security").toString());
     }
@@ -98,7 +98,7 @@ class ImageGenerationFlowTest {
                     receipts++;
                     String text=row.path("content").asText();
                     if("image-1".equals(row.path("tool_call_id").asText()))url=mapper.readTree(text).path("previewUrl").asText();
-                    else assertTrue(text.contains("次数上限"),text);
+                    else assertTrue(text.contains("Image generation limit reached for this run"),text);
                 }
                 assertEquals(2,receipts);assertNotNull(url);
                 message=Map.of("role","assistant","content","已生成并保存：![红色帆船]("+url+")");
@@ -119,7 +119,9 @@ class ImageGenerationFlowTest {
             long image=addModel(base+"/images/generations","image-test","IMAGE");
             long chat=addModel(base+"/chat/completions","chat-test","CHAT");
             Path work=Files.createDirectories(ROOT.resolve("workspace"));
-            JsonNode configured=postJson("/config/current/update",Map.of("type","LOCAL","permissionMode","FULL_ACCESS",
+            // 默认智能体「跟随默认模型」：设置里没有默认模型时，请求在解析智能体这一步就被拒。
+            JsonNode configured=postJson("/config/current/update",Map.of("type","LOCAL",
+                    "modelId",Long.toString(chat),
                     "imageModelId",Long.toString(image),"imageGenerationMaxCalls",1));
             assertEquals(1,configured.path("code").asInt(),configured.toString());
             JsonNode settings=mapper.readTree(mvc.perform(get("/config/current")).andReturn().getResponse().getContentAsString()).path("data");
