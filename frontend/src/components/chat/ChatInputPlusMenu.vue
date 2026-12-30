@@ -20,6 +20,7 @@ import type {McpConnectionStateVO, McpVO, SkillVO, TeamVO} from '../../types/cha
 import type {AcpPeerView} from '../../services/acpPeers';
 import type {RegisteredPluginInfo} from '../../plugins/types';
 import {isImageAvatar} from '../../utils/avatar';
+import {BROWSER_CONTROL_SKILL_NAME} from '../../utils/chatCommand';
 import {MUTED} from '../../utils/promptBarStyles';
 import {t} from '../../i18n';
 import LxSkeleton from '../common/LxSkeleton.vue';
@@ -82,7 +83,7 @@ const props = defineProps<{
   acpPeerBusy?: Record<string, boolean>;
   /** 打开时要直接展开的分组（`/team` 之类命令直达协作面板，不必再点一次）。 */
   initialGroup?: string | null;
-  /** 当前会话是否绑定了外部 ACP 智能体（不支持本地技能与本地 MCP）。 */
+  /** 当前会话是否绑定了外部 ACP 智能体（不支持本地 MCP 与内置浏览器技能）。 */
   externalAgent?: boolean;
 }>();
 
@@ -146,7 +147,6 @@ watch(
 /** 外部 ACP 智能体不支持的一级分组禁用原因（非外部或受支持时返回 undefined）。 */
 const disabledReasonFor = (key: string): string | undefined => {
   if (!props.externalAgent) return undefined;
-  if (key === 'skills') return t('chat.input.externalUnsupportedSkills');
   if (key === 'mcp') return t('chat.input.externalUnsupportedMcp');
   return undefined;
 };
@@ -154,11 +154,20 @@ const disabledReasonFor = (key: string): string | undefined => {
 watch(
   () => props.externalAgent,
   (external) => {
-    if (external && (activeGroup.value === 'skills' || activeGroup.value === 'mcp')) {
+    if (external && activeGroup.value === 'mcp') {
       activeGroup.value = null;
     }
   },
 );
+
+/** 内置浏览器技能强依赖本地 lingxi-browser MCP，外部 ACP 下置灰禁选。 */
+const isSkillOptionDisabled = (skill: SkillVO): boolean =>
+  Boolean(props.externalAgent) && skill.name === BROWSER_CONTROL_SKILL_NAME;
+
+const skillOptionTitle = (skill: SkillVO): string =>
+  isSkillOptionDisabled(skill)
+    ? t('chat.input.externalUnsupportedBrowserSkill')
+    : t('chat.input.skillPickTip', {name: skill.name});
 
 const toggleGroup = (key: PlusPanelGroup): void => {
   if (disabledReasonFor(key)) return;
@@ -399,9 +408,11 @@ const runPluginToggle = (plugin: RegisteredPluginInfo): void => {
                 v-for="skill in filteredSkills"
                 :key="skill.name"
                 type="button"
-                :class="ROW"
-                :title="t('chat.input.skillPickTip', {name: skill.name})"
-                @click="emit('selectSkill', skill)"
+                :class="[ROW, isSkillOptionDisabled(skill) ? LOCKED_ROW : '']"
+                :disabled="isSkillOptionDisabled(skill)"
+                :aria-disabled="isSkillOptionDisabled(skill) ? 'true' : undefined"
+                :title="skillOptionTitle(skill)"
+                @click="!isSkillOptionDisabled(skill) && emit('selectSkill', skill)"
               >
                 <span class="shrink-0 max-w-[45%] truncate font-medium text-lx-primary">{{ skill.name }}</span>
                 <span class="flex-1 min-w-0 truncate text-right" :class="MUTED">{{ skill.description }}</span>

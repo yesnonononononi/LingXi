@@ -942,7 +942,9 @@ watch(isExternalAgentSelected, (external) => {
   emit('updateExternalAgent', external);
   if (!external) return;
   isAccessMenuOpen.value = false;
-  selectedSkillName.value = null;
+  if (selectedSkillName.value === BROWSER_CONTROL_SKILL_NAME) {
+    selectedSkillName.value = null;
+  }
   goalDraftMode.value = false;
   if (acpPeers.value.length === 0 && !acpPeersLoading.value) {
     void loadAcpPeers();

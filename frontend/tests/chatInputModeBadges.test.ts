@@ -26,6 +26,7 @@ interface MemoryNode {
   props: Record<string, unknown>;
   children: MemoryNode[];
   __vm?: Record<string, (...args: never[]) => unknown>;
+  __setProps?: (patch: Record<string, unknown>) => void;
 }
 
 interface HarnessOptions {
@@ -75,8 +76,21 @@ test.after(() => {
 
 const TEAM = {id: 7, name: '阿尔法小队', agents: []};
 
+/** 默认技能清单：选中技能的用例共用，需要 browser-control 时单独传入。 */
+const SKILLS = [{name: 'algorithmic-art', description: '生成算法艺术'}];
+
+/** 外部 ACP 技能口径：本地/外部两个执行体并列，切选中项就切驱动。 */
+const AGENTS = [
+  {id: 5, name: '本地智能体', kind: 'SYSTEM'},
+  {id: 9, name: 'OpenAI Codex', kind: 'EXTERNAL', externalPeerKey: 'codex'}
+];
+
 /** 挂载真实 ChatInputArea：子组件与服务层全部走桩，本用例只看徽标。 */
-function mountInputArea(t: unknown, props: Record<string, unknown> = {}): MemoryNode {
+function mountInputArea(
+  t: unknown,
+  props: Record<string, unknown> = {},
+  skills: Array<{name: string; description: string}> = SKILLS
+): MemoryNode {
   const component = harness.componentFromSrc('components/chat/ChatInputArea.vue', {
     compileId: 'chat-input-mode-badges',
     extraStubs: [/ChatInputModelSelector\.vue$/, /ChatInputContextUsage\.vue$/],
@@ -97,7 +111,7 @@ function mountInputArea(t: unknown, props: Record<string, unknown> = {}): Memory
           default: {get: async () => ({code: 0, errMsg: 'stub'}), post: async () => ({code: 0, errMsg: 'stub'})},
           TeamAPI: {list: async () => ({code: 0, errMsg: 'stub'})},
           AgentAPI: {list: async () => ({code: 0, errMsg: 'stub'}), chatLimits: async () => ({code: 0, errMsg: 'stub'})},
-          SkillAPI: {list: async () => ({code: 1, data: [{name: 'algorithmic-art', description: '生成算法艺术'}]})},
+          SkillAPI: {list: async () => ({code: 1, data: skills})},
         },
       },
       {
@@ -160,6 +174,13 @@ test('协作徽标与 /agent、Skill 同一种纯文本形态：蓝字、无背�
   }
   assert.ok(!text(teamBadge!).includes('×'), '团队徽标不应再渲染 × 按钮，点标签本身即退出');
 });
+
+/** 改写根组件 props：父级改绑定就是这条路径，用来驱动「选中项变化」后的行为。 */
+const setProps = (root: MemoryNode, patch: Record<string, unknown>): void => {
+  const setter = root.__setProps;
+  assert.ok(setter, 'harness 未暴露 setProps');
+  setter!(patch);
+};
 
 async function pickSkillFromPlusMenu(root: MemoryNode, skillName: string): Promise<void> {
   const plusBtn = harness.find(root, node => node.tag === 'button' && node.props['aria-label'] === '快捷指令 (/)');
@@ -266,6 +287,31 @@ test('点击 Skill 标签本身可清除已选 Skill（无 × 按钮）', async 
   click(skillBadge!);
   await nextTick();
   assert.equal(byTestId(root, 'chat-input-skill-badge'), undefined, '点击标签后必须清除 Skill 标签');
+});
+
+test('切到外部 ACP 智能体：清掉已选的 browser-control，普通技能继续带着', async t => {
+  const root = mountInputArea(t, {agents: AGENTS, selectedAgentId: 5}, [
+    ...SKILLS,
+    {name: 'browser-control', description: '内置浏览器'}
+  ]);
+  await nextTick();
+
+  await pickSkillFromPlusMenu(root, 'browser-control');
+  assert.ok(byTestId(root, 'chat-input-skill-badge'), '本地驱动下应能选中 browser-control');
+
+  setProps(root, {selectedAgentId: 9});
+  await nextTick();
+  assert.equal(byTestId(root, 'chat-input-skill-badge'), undefined,
+    '切到外部 ACP 后必须清掉 browser-control：本地 lingxi-browser MCP 不在外部进程手上，这一轮注定被拒');
+
+  setProps(root, {selectedAgentId: 5});
+  await nextTick();
+  await pickSkillFromPlusMenu(root, 'algorithmic-art');
+  setProps(root, {selectedAgentId: 9});
+  await nextTick();
+  const kept = byTestId(root, 'chat-input-skill-badge');
+  assert.ok(kept, '切到外部 ACP 不得丢掉普通技能（本轮手选技能向外部开放）');
+  assert.ok(text(kept!).includes('algorithmic-art'), `普通技能应继续带着，实际「${text(kept!)}」`);
 });
 
 test('会话目标徽标：有 activeGoal 才出现，与 /plan 同款样式，点击派发 clearGoal', async t => {

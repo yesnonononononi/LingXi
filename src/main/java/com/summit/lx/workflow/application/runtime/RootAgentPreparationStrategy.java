@@ -45,7 +45,7 @@ public interface RootAgentPreparationStrategy extends AgentKindStrategy {
     default void freezeConfigurations(RuntimeContext context) {
     }
 
-    /** 绑定校验输入。 */
+    /** 绑定校验输入：{@code command} 由调用方非空保证（受理入口先查空再分发到策略）。 */
     record BindingPrepareInput(
             AgentVO executor,
             ChatCommand command,

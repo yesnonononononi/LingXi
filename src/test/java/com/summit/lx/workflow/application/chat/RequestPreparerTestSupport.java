@@ -341,6 +341,11 @@ public final class RequestPreparerTestSupport {
         return this;
     }
 
+    public RequestPreparerTestSupport acpPeerRegistryService(AcpPeerRegistryService value) {
+        this.acpPeerRegistryService = value;
+        return this;
+    }
+
     /**
      * 装配被测对象。
      *

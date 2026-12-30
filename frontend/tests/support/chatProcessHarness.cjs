@@ -339,6 +339,9 @@ function mountComponent(t, componentDefinition, props, options = {}) {
   // `app.mount` 返回根组件的 public 实例代理：需要调用 `defineExpose` 暴露的命令（如
   // `setInputText`）时从这里取，挂在根节点上是为了不改变本函数的返回形状（既有调用方都只吃节点）。
   root.__vm = app.mount(root);
+  // 父级改 props 的那条路：`$.props` 是组件的响应式 props 对象，改写即可触发依赖它的
+  // computed / watch，用来覆盖「prop 变化驱动行为」的用例，不必重挂整棵组件树。
+  root.__setProps = patch => Object.assign(root.__vm.$.props, patch);
   t.after(async () => {
     await require('vue').nextTick();
     app.unmount();

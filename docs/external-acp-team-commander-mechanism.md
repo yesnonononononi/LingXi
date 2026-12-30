@@ -15,7 +15,7 @@
    - 团队保存校验（`TeamValidator#checkMembers`）与聊天受理校验（`RequestPreparer#prepare`）统一调用 `AcpPeerRegistryService#supportsMcpHttp(peerKey)`（优先读运行期快照，未探测时回落持久化声明）。
 3. **前端准入联动**：
    - 团队编辑入口只剩设置页（`TeamsTab.vue`），它不再拉 `AcpPeerAPI` 置灰外部智能体：能否担任指挥者由后端 `TeamValidator#checkMembers` 判定，未通过时保存报错并指向「外部连接」探测。
-   - `ChatInputArea.vue` 对「外部指挥者团队」与「直连外部智能体」采用同一套外部能力口径（展示 `指挥者名 · ACP` 驱动徽标，禁用本地 `/plan`、`/goal`、`/compact`、本地技能、本地 MCP 与本地权限档位）。
+   - `ChatInputArea.vue` 对「外部指挥者团队」与「直连外部智能体」采用同一套外部能力口径（展示 `指挥者名 · ACP` 驱动徽标，开放本轮手选通用技能，禁用本地 `/plan`、`/browser`、`browser-control` 技能、`/goal`、`/compact`、本地 MCP 与本地权限档位）。
 
 ---
 

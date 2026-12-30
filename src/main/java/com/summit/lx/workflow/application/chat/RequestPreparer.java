@@ -11,7 +11,6 @@ import com.summit.core.workspace.WorkspaceSpec;
 import com.summit.runtime.conversation.ContextDynamicAssembler;
 import com.summit.ddd.application.vo.Result;
 import com.summit.lx.agent.application.service.AgentService;
-import com.summit.lx.agent.domain.model.Agent;
 import com.summit.lx.agent.application.vo.AgentVO;
 import com.summit.lx.agent.domain.model.AgentKind;
 import com.summit.lx.execution.ExecutionAttributes;
@@ -1077,7 +1076,7 @@ public class RequestPreparer {
             // 只向发给模型的用户消息追加规划指引，保持展示消息与 systemPrompt 前缀不变。
             modelInput = (modelInput == null ? "" : modelInput) + PLAN_ROUND_GUIDANCE;
         }
-        if (hasBrowserControlSkill(formatted.persistedSchemas())) {
+        if (SkillSchema.containsBrowserControl(formatted.persistedSchemas())) {
             // 浏览器技能轮次把三出口硬约束贴在模型消息末尾，防止长链路下纯文本中途停轮。
             modelInput = (modelInput == null ? "" : modelInput) + BROWSER_ROUND_GUIDANCE;
         }
@@ -1098,20 +1097,6 @@ public class RequestPreparer {
     /** 本轮输入 Schema（非 null）。 */
     private static List<ChatInputSchema> chatInputSchemas(ChatCommand chatCommand) {
         return chatCommand.inputSchemas() == null ? List.of() : chatCommand.inputSchemas();
-    }
-
-    /** 本轮是否显式携带了内置浏览器操控技能（含 `/browser` 快捷指令自动注入）。 */
-    private static boolean hasBrowserControlSkill(List<ChatInputSchema> schemas) {
-        if (schemas == null || schemas.isEmpty()) {
-            return false;
-        }
-        for (ChatInputSchema schema : schemas) {
-            if (schema instanceof SkillSchema skill
-                    && Agent.BUILTIN_KEY_BROWSER_CONTROL.equals(skill.name())) {
-                return true;
-            }
-        }
-        return false;
     }
 
     private record BuiltUserMessage(UserMessageEntity modelEntity, UserMessageEntity displayEntity,

@@ -83,6 +83,38 @@ test('技能分组：同样回传意图，并渲染宿主注入的技能行', as
     '技能面板应渲染宿主注入的技能行');
 });
 
+test('外部 ACP 智能体放开技能分组且普通技能可选，但禁选内置 browser-control 技能并保持 MCP 禁用', async t => {
+  const picked: string[] = [];
+  const {root, opened} = mountMenu(t, {
+    externalAgent: true,
+    skills: [
+      {name: 'code-review', description: '通用评审'},
+      {name: 'browser-control', description: '内置浏览器'}
+    ],
+    onSelectSkill: (skill: {name: string}) => { picked.push(skill.name); }
+  });
+
+  const skillsBtn = groupButton(root, '技能');
+  const mcpBtn = groupButton(root, 'MCP');
+  assert.equal(skillsBtn.props.disabled, false, '外部 ACP 下技能分组必须可点');
+  assert.equal(mcpBtn.props.disabled, true, '外部 ACP 下本地 MCP 分组仍应禁用');
+
+  (skillsBtn.props.onClick as () => void)();
+  await nextTick();
+  assert.deepEqual(opened, ['skills']);
+
+  const generalBtn = harness.find(root, node => node.tag === 'button' && text(node).includes('code-review'));
+  const browserBtn = harness.find(root, node => node.tag === 'button' && text(node).includes('browser-control'));
+  assert.ok(generalBtn && browserBtn, '技能列表应展示普通技能与 browser-control');
+  assert.equal(generalBtn!.props.disabled, false, '普通技能在外部 ACP 下应可选');
+  assert.equal(browserBtn!.props.disabled, true, 'browser-control 在外部 ACP 下必须禁用');
+
+  (browserBtn!.props.onClick as () => void)();
+  (generalBtn!.props.onClick as () => void)();
+  await nextTick();
+  assert.deepEqual(picked, ['code-review'], '点击禁用的 browser-control 不得触发 selectSkill');
+});
+
 test('「添加文件」是直动作条目：点下直接 emit uploadFile，不展开二级浮层', async t => {
   const uploaded: number[] = [];
   const {root, opened} = mountMenu(t, {onUploadFile: () => { uploaded.push(1); }});

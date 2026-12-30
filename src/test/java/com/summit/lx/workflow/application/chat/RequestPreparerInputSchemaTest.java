@@ -5,7 +5,12 @@ import com.summit.core.conf.TextModelConfig;
 import com.summit.core.conversation.message.UserMessageEntity;
 import com.summit.core.conversation.message.content.ImageContent;
 import com.summit.ddd.application.vo.Result;
+import com.summit.lx.acp.application.AcpPeerRegistryService;
+import com.summit.lx.acp.domain.AcpPeer;
+import com.summit.lx.agent.application.service.AgentService;
+import com.summit.lx.agent.application.vo.AgentVO;
 import com.summit.lx.agent.domain.model.Agent;
+import com.summit.lx.agent.domain.model.AgentKind;
 import com.summit.lx.model.application.service.ModelService;
 import com.summit.lx.model.application.vo.RuntimeModel;
 import com.summit.lx.session.InMemorySessionAttachmentStore;
@@ -222,6 +227,66 @@ class RequestPreparerInputSchemaTest {
         assertTrue(otherCtx.pendingUserMessage().text().contains("# Other Rules"));
         assertFalse(otherCtx.pendingUserMessage().text().contains("[浏览器执行硬约束]"),
                 "非 browser-control 技能不得混入浏览器执行硬约束");
+    }
+
+    @Test
+    @DisplayName("外部 ACP 根会话允许手选普通技能展开注入，但拒绝内置 browser-control 技能")
+    void externalAcpAllowsGeneralSkillAndRejectsBrowserControlSkill() {
+        long externalAgentId = 99L;
+        String peerKey = "codex";
+        SessionService sessions = mock(SessionService.class);
+        when(sessions.findById(SESSION_ID)).thenReturn(Result.success(
+                SessionVO.builder().id(SESSION_ID).executorAgentId(externalAgentId).build()));
+
+        AgentVO externalAgent = new AgentVO();
+        externalAgent.setId(externalAgentId);
+        externalAgent.setName("OpenAI Codex");
+        externalAgent.setKind(AgentKind.EXTERNAL.name());
+        externalAgent.setExternalPeerKey(peerKey);
+        externalAgent.setFollowDefaultPermission(false);
+        externalAgent.setPermissionMode("DELEGATED_APPROVAL");
+        AgentService agents = mock(AgentService.class);
+        when(agents.findById(externalAgentId)).thenReturn(Result.success(externalAgent));
+
+        AcpPeerRegistryService peers = mock(AcpPeerRegistryService.class);
+        when(peers.requireDelegatable(peerKey)).thenReturn(AcpPeer.builder()
+                .peerKey(peerKey).name("OpenAI Codex").command("npx").enabled(true).build());
+
+        SkillQueryService skillQueryService = mock(SkillQueryService.class);
+        when(skillQueryService.skillDetail("code-review")).thenReturn(
+                new SkillDetailVO("code-review", "review desc",
+                        "D:/skills/code-review/SKILL.md", "# Review Checklist"));
+        ChatInputRules rules = new ChatInputRules(200_000);
+        ChatInputSchemaFormatter formatter = new ChatInputSchemaFormatter(
+                List.of(new SkillFormatterStrategy(skillQueryService, new SkillBlockRenderer())), rules);
+        RequestPreparer externalPreparer = RequestPreparerTestSupport.builder()
+                .sessionService(sessions)
+                .agentService(agents)
+                .acpPeerRegistryService(peers)
+                .modelContextService(mockModelContextService())
+                .settingsProvider(mockSettingsProvider())
+                .chatInputRules(rules)
+                .chatInputSchemaFormatter(formatter)
+                .sessionAttachments(attachments)
+                .sessionDraftImageStore(drafts)
+                .chatImageResolver(new ChatImageResolver(drafts))
+                .chatDocumentResolver(ChatDocumentResolverFixtures.resolver(
+                        attachments, new DocumentExtractorRegistry(List.of()), rules))
+                .build();
+
+        RuntimeContext allowed = externalPreparer.prepare(
+                command("审查这次改动", List.of(new SkillSchema("code-review"))));
+        assertTrue(allowed.agent().isExternal());
+        assertTrue(allowed.pendingUserMessage().text().contains("[技能: code-review]"));
+        assertTrue(allowed.pendingUserMessage().text().contains("# Review Checklist"));
+        assertFalse(allowed.pendingUserMessage().text().contains("[浏览器执行硬约束]"));
+        assertEquals("审查这次改动", allowed.displayUserMessage().text());
+        assertEquals(List.of(new SkillSchema("code-review")), allowed.inputSchemas());
+
+        ClientException rejected = assertThrows(ClientException.class, () -> externalPreparer.prepare(
+                command("打开页面", List.of(new SkillSchema(Agent.BUILTIN_KEY_BROWSER_CONTROL)))));
+        assertTrue(rejected.getMessage().contains("browser-control"),
+                "拒绝文案应明确点名 browser-control，实际: " + rejected.getMessage());
     }
 
     private SessionService mockSessionService() {
