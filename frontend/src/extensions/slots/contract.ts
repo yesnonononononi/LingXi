@@ -67,7 +67,12 @@ export interface KeyedContribution<Owner extends object = object, EntryKey exten
   readonly order?: number;
 }
 
-/** `chain` 槽位贡献项：`select` 必须为纯函数，返回值直接作为组件的 `matched` prop。 */
+/**
+ * `chain` 槽位贡献项：`select` 必须为纯函数，返回值直接作为组件的 `matched` prop。
+ *
+ * <p>不抢时必须返回 `null`（运行期把 `false` 也当未命中，但别依赖那层宽容）：
+ * 命中后宿主内置视图会被整块替掉，误命中等于把面板变空白。</p>
+ */
 export interface ChainContribution<Owner extends object = object, Matched = unknown> {
   readonly key: string;
   readonly priority?: number;

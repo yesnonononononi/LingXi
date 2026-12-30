@@ -1,6 +1,7 @@
 import {markRaw} from 'vue';
-import type {Disposable, PluginCtx, PreviewPanelContentOwner} from './contract';
-import {bindHostContext, createModelTab, is3DModelPath, PLUGIN_ID, releaseHostContext} from './host';
+import {selectModelContent} from './claim';
+import type {Disposable, PluginCtx} from './contract';
+import {bindHostContext, createModelTab, releaseHostContext} from './host';
 import ModelContentClaim from './ModelContentClaim.vue';
 import ModelViewerLayer from './ModelViewerLayer.vue';
 import NewTabCard from './NewTabCard.vue';
@@ -23,11 +24,7 @@ export function activate(ctx: PluginCtx): Disposable {
     ctx.slots.contribute('preview.panel.content', {
       key: 'model-3d-claim',
       priority: 15,
-      select: (owner: PreviewPanelContentOwner): boolean => {
-        if (owner.kind === 'plugin' && owner.tab?.pluginId === PLUGIN_ID) return true;
-        if (owner.kind === 'file' && is3DModelPath(owner.tab?.address || owner.tab?.title)) return true;
-        return false;
-      },
+      select: selectModelContent,
       component: markRaw(ModelContentClaim),
     }),
     ctx.slots.contribute('preview.newTab.cards', {

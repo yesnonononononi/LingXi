@@ -153,7 +153,9 @@ export interface PluginCtx {
       readonly key: string;
       readonly name: string;
       readonly desc: string;
-      readonly run: () => void;
+      /** 快捷指令菜单图标：若干段 `path d`（1024 视框），与宿主 `SlashCommandContribution.icon` 对齐。 */
+      readonly icon?: readonly string[];
+      readonly run: () => void | Promise<void>;
     }) => Disposable;
   };
   /** 声明快捷键动作：进宿主动作注册表，用户可在设置页改键。 */

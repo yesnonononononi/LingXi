@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, onBeforeUnmount, onMounted, ref, watch} from 'vue';
+import {computed, onBeforeUnmount, onMounted, ref, shallowRef, watch} from 'vue';
 import type {PreviewPanelActions} from './contract';
 import {getFileName, is3DModelPath, SUPPORTED_3D_EXTENSIONS, useHostContext} from './host';
 import {ModelEngine, type EditToolMode, type EngineSnapshot} from './modelEngine';
@@ -40,7 +40,7 @@ const snapshot = ref<EngineSnapshot>({
   animation: {names: [], activeIndex: 0, playing: false},
 });
 
-let engine: ModelEngine | null = null;
+const engine = shallowRef<ModelEngine | null>(null);
 let loadedSourceKey = '';
 let statusTimer: number | null = null;
 
@@ -62,11 +62,12 @@ function showStatus(msg: string): void {
 }
 
 async function loadModelBytes(bytes: Uint8Array, name: string): Promise<void> {
-  if (!engine) return;
+  const current = engine.value;
+  if (!current) return;
   loading.value = true;
   errorText.value = '';
   try {
-    await engine.loadFromBytes(bytes, name);
+    await current.loadFromBytes(bytes, name);
     fileName.value = name;
     if (props.pluginTabId) {
       ctx.previewTabs.update(props.pluginTabId, {title: name});
@@ -136,23 +137,24 @@ function onDrop(event: DragEvent): void {
 }
 
 function setTool(mode: EditToolMode): void {
-  engine?.setToolMode(mode);
+  engine.value?.setToolMode(mode);
 }
 
 function onColorInput(event: Event): void {
   const value = (event.target as HTMLInputElement).value;
-  engine?.previewMaterialPatch({color: value});
+  engine.value?.previewMaterialPatch({color: value});
 }
 
 function onRangeInput(field: 'metalness' | 'roughness' | 'opacity', event: Event): void {
   const value = Number((event.target as HTMLInputElement).value);
-  engine?.previewMaterialPatch({[field]: value});
+  engine.value?.previewMaterialPatch({[field]: value});
 }
 
 async function handleExportGlb(): Promise<void> {
-  if (!engine || !snapshot.value.hasModel) return;
+  const current = engine.value;
+  if (!current || !snapshot.value.hasModel) return;
   try {
-    const blob = await engine.exportGlb();
+    const blob = await current.exportGlb();
     const baseName = (fileName.value || 'model').replace(/\.[^.]+$/, '');
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -167,9 +169,10 @@ async function handleExportGlb(): Promise<void> {
 }
 
 async function handleSendScreenshot(): Promise<void> {
-  if (!engine || !snapshot.value.hasModel || !props.actions?.sendToChat) return;
+  const current = engine.value;
+  if (!current || !snapshot.value.hasModel || !props.actions?.sendToChat) return;
   try {
-    const blob = await engine.capturePngBlob();
+    const blob = await current.capturePngBlob();
     const baseName = (fileName.value || 'model').replace(/\.[^.]+$/, '');
     const file = new File([blob], `${baseName}-viewport.png`, {type: 'image/png'});
     props.actions.sendToChat({
@@ -183,7 +186,8 @@ async function handleSendScreenshot(): Promise<void> {
 }
 
 function handleKeydown(event: KeyboardEvent): void {
-  if (!props.active || !engine || !snapshot.value.hasModel) return;
+  const current = engine.value;
+  if (!props.active || !current || !snapshot.value.hasModel) return;
   const tag = (event.target as HTMLElement | null)?.tagName;
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
 
@@ -191,13 +195,13 @@ function handleKeydown(event: KeyboardEvent): void {
   const key = event.key.toLowerCase();
   if (mod && key === 'z') {
     event.preventDefault();
-    if (event.shiftKey) engine.redo();
-    else engine.undo();
+    if (event.shiftKey) current.redo();
+    else current.undo();
     return;
   }
   if (mod && key === 'y') {
     event.preventDefault();
-    engine.redo();
+    current.redo();
     return;
   }
   if (mod || event.altKey) return;
@@ -205,12 +209,12 @@ function handleKeydown(event: KeyboardEvent): void {
   else if (key === 'w') setTool('translate');
   else if (key === 'e') setTool('rotate');
   else if (key === 'r') setTool('scale');
-  else if (key === 'f') engine.fitCameraToModel();
+  else if (key === 'f') current.fitCameraToModel();
 }
 
 onMounted(() => {
   if (canvasHostRef.value) {
-    engine = new ModelEngine(canvasHostRef.value, props.isDark, next => {
+    engine.value = new ModelEngine(canvasHostRef.value, props.isDark, next => {
       snapshot.value = next;
     });
   }
@@ -222,14 +226,14 @@ onMounted(() => {
 
 watch(
   () => props.isDark,
-  dark => engine?.setTheme(dark),
+  dark => engine.value?.setTheme(dark),
 );
 
 watch(
   () => props.active,
   active => {
     if (active) {
-      window.requestAnimationFrame(() => engine?.handleResize());
+      window.requestAnimationFrame(() => engine.value?.handleResize());
     }
   },
 );
@@ -244,8 +248,8 @@ watch(
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', handleKeydown);
   if (statusTimer !== null) window.clearTimeout(statusTimer);
-  engine?.dispose();
-  engine = null;
+  engine.value?.dispose();
+  engine.value = null;
 });
 </script>
 

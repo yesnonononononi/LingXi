@@ -82,7 +82,12 @@ export function resolveKeyedEntry(
   return entries.find(entry => !entry.abdicated && entry.entryKey === entryKey);
 }
 
-/** 解析 `chain` 槽位：按 `priority` 降序（越大越先）执行纯选择器，首个非 null/undefined 胜出。 */
+/** `chain` 命中判定：`null` / `undefined` / `false` 都是「没抢」，其余（含空字符串与对象）算命中。 */
+function isChainMatch(matched: unknown): boolean {
+  return matched !== null && matched !== undefined && matched !== false;
+}
+
+/** 解析 `chain` 槽位：按 `priority` 降序（越大越先）执行纯选择器，首个命中者胜出。 */
 export function resolveChainMatch<Owner extends object>(
   entries: readonly StoredSlotEntry[],
   owner: Owner,
@@ -96,7 +101,7 @@ export function resolveChainMatch<Owner extends object>(
     if (!entry.select) continue;
     try {
       const matched = entry.select(owner as never);
-      if (matched !== null && matched !== undefined) {
+      if (isChainMatch(matched)) {
         return { entry, matched };
       }
     } catch (err) {

@@ -34,6 +34,7 @@ export interface PluginTabView {
   readonly data?: unknown;
 }
 
+
 export interface PreviewPanelActions {
   readonly activateTab: (key: string) => void;
   readonly closeTab: (tab: PluginTabView) => void;
@@ -58,7 +59,8 @@ export interface PreviewPanelContentOwner {
   readonly kind: string;
   readonly isDark: boolean;
   readonly sessionId: string | number | null;
-  readonly tab?: PluginTabView;
+  /** 当前激活标签；新标签页等无标签场景下宿主传 `null`。 */
+  readonly tab?: PluginTabView | null;
   readonly tabs: readonly PluginTabView[];
   readonly actions?: PreviewPanelActions;
 }
@@ -91,13 +93,29 @@ export interface SlashCommandInput {
   readonly run: () => void | Promise<void>;
 }
 
+/** 链式槽位贡献项：`select` 不抢时必须返回 `null`。 */
+export interface ChainSlotItem<Owner> {
+  readonly key: string;
+  readonly priority?: number;
+  readonly select: (owner: Owner) => unknown | null;
+  readonly component: unknown;
+}
+
+/** 列表槽位贡献项。 */
+export interface ListSlotItem {
+  readonly key: string;
+  readonly priority?: number;
+  readonly component: unknown;
+}
+
 export interface PluginCtx {
   readonly pluginId: string;
   readonly storage: PluginStorage;
   readonly workspace?: PluginWorkspaceApi;
   readonly previewTabs: ScopedPreviewTabsApi;
   readonly slots: {
-    readonly contribute: (name: string, item: Record<string, unknown>) => Disposable;
+    readonly contribute: ((name: 'preview.panel.content', item: ChainSlotItem<PreviewPanelContentOwner>) => Disposable) &
+      ((name: string, item: ListSlotItem) => Disposable);
   };
   readonly commands: {
     readonly register: (cmd: SlashCommandInput) => Disposable;
