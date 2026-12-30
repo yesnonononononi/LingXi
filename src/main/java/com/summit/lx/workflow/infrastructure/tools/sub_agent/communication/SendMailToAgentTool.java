@@ -52,7 +52,7 @@ import java.util.Map;
         Use it to coordinate shared files or workspaces directly with teammates: agree on edit scope, order, and hand-offs without notifying the commander.
         The commander can mail running teammates supplementary requirements, constraints, or findings.
         Escalate only unresolved conflicts, task-scope changes, or blockers that require the commander's decision.
-        The commander assesses workspace artifacts and validation records even without email; delivery notifications are supplementary.
+        Do not use this tool to send final delivery results or completion notices: the system automatically forwards your final response to the commander when you finish, and the commander assesses workspace artifacts and validation records even without email.
         Delivery is asynchronous: the recipient reads this mail at the start of ITS next model round,
         not immediately. There is no reply channel on this call, so sending does not return an answer.
         After a successful send, continue with your own work, or if you have nothing left to do,

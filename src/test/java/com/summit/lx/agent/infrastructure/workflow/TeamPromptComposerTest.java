@@ -154,13 +154,14 @@ class TeamPromptComposerTest {
     }
 
     @Test
-    @DisplayName("成员以落盘产物和验证记录交付，邮件仅补充通知")
+    @DisplayName("成员以落盘产物和验证记录交付，且禁止用邮件发送最终交付结果或完工通知")
     void memberDeliversArtifactsAndExplicitValidation() {
         String prompt = TeamPromptComposer.memberPrompt("人设", MEMBER, true);
 
         assertTrue(prompt.contains("list of modified files, self-check results (exact commands run and outcomes), and open items"));
         assertTrue(prompt.contains("the commander verifies actual artifacts"));
         assertTrue(prompt.contains("write artifacts and verification records to the workspace directory"));
+        assertTrue(prompt.contains("Do not use `send_mail_to_agent` to send final delivery results or completion notices"));
         assertTrue(prompt.contains("Delivery notices are supplemental"));
         assertTrue(prompt.contains("explicitly report any checks not run"));
     }
@@ -216,11 +217,13 @@ class TeamPromptComposerTest {
         assertTrue(writable.contains("Artifacts and verification records must be written to the workspace directory"));
         assertTrue(writable.contains("the delegator's subSessionId is 500"), "通用子代理必须拿到主理人 subSessionId");
         assertTrue(writable.contains("send_mail_to_agent"));
+        assertTrue(writable.contains("Do not use `send_mail_to_agent` to send final delivery results or completion notices"));
         assertFalse(writable.contains("read-only permissions"));
 
         assertTrue(readOnly.contains("# Permission Boundaries and Delivery Requirements"), "只读子代理多一段权限边界");
         assertTrue(readOnly.contains("delegated read-only sub-agent"));
         assertTrue(readOnly.contains("the delegator's subSessionId is 500"));
+        assertTrue(readOnly.contains("Do not use `send_mail_to_agent` to send final delivery results or completion notices"));
         assertTrue(readOnly.contains("for the delegator to persist"));
         assertFalse(readOnly.contains("Artifacts and verification records must be written to the workspace directory"));
 

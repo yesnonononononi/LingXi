@@ -57,8 +57,9 @@ class QaToolDefinitionAndPromptTest {
 
         assertTrue(Pattern.compile("the commander's subSessionId is 77").matcher(prompt).find(),
                 "必须显式渲染出主理人 subSessionId 整句，否则成员只能从名单猜 id");
-        assertTrue(prompt.contains("send_mail_to_agent"), "成员须知道补充通知的工具");
-        assertTrue(prompt.contains("send only once"), "须约束只发一次，避免重复投递");
+        assertTrue(prompt.contains("send_mail_to_agent"), "成员须知道中途沟通的工具");
+        assertTrue(prompt.contains("Do not use `send_mail_to_agent` to send final delivery results or completion notices"),
+                "须明确禁止用邮件发送最终交付结果或完工通知，避免与系统自动转交重复");
     }
 
     @Test
@@ -120,6 +121,7 @@ class QaToolDefinitionAndPromptTest {
                 "description 须承认「发给队友」这一方向");
         assertTrue(description.contains("asynchronous"),
                 "须点明投递是异步的，否则模型会以为发完就能同步拿到回复");
+        assertTrue(description.contains("Do not use this tool to send final delivery results or completion notices"));
         assertTrue(description.contains("even without email"));
 
         JsonNode schema = objectMapper.readTree(definition.parametersJsonSchema());

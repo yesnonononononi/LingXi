@@ -254,6 +254,7 @@ public final class TeamPromptComposer {
                 # Communication with Delegator:
                  - The delegator may email supplemental requirements, constraints, or findings via `send_mail_to_agent`; process received emails against your current task.
                  - If you hit a blocker or need a mid-task decision from the delegator, email the delegator via `send_mail_to_agent` (the delegator's subSessionId is %s); pass `wait=true` if you must suspend this turn until the delegator replies.
+                 - Do not use `send_mail_to_agent` to send final delivery results or completion notices—the system automatically forwards your final response to the delegator when you finish.
                  - Mail is asynchronous (read before the recipient's next model call) and returns no synchronous reply; never resend the same content while waiting.
                 # %s:
                 %s
@@ -337,10 +338,12 @@ public final class TeamPromptComposer {
                   + "Do not attempt to write to the workspace, modify files, or bypass via other tools, and do not call any agent outside the roster below.");
         notes.add(writable
                 ? "When delivering, you must write artifacts and verification records to the workspace directory and list their paths in your final result. "
-                  + "You may send a supplemental notice via `send_mail_to_agent` (send only once for the same delivery); the commander's subSessionId is " + commander + "."
+                  + "Do not use `send_mail_to_agent` to send final delivery results or completion notices—the system automatically forwards your final response to the commander when you finish. "
+                  + "Use `send_mail_to_agent` to contact the commander only for mid-task blockers, scope changes, or decisions (the commander's subSessionId is " + commander + ")."
                 : "If the task asks for writes or disk persistence, provide your investigation findings or draft content directly in your final response, "
                   + "explicitly listing items not written due to read-only permissions for the commander to handle. "
-                  + "You may send a supplemental notice via `send_mail_to_agent` (send only once for the same delivery); the commander's subSessionId is " + commander + ".");
+                  + "Do not use `send_mail_to_agent` to send final delivery results or completion notices—the system automatically forwards your final response to the commander when you finish. "
+                  + "Use `send_mail_to_agent` to contact the commander only for mid-task blockers, scope changes, or decisions (the commander's subSessionId is " + commander + ").");
         if (writable) {
             notes.add("Delivery notices are supplemental—the commander verifies actual artifacts. Never substitute a 'completed' claim for written files and real verification; "
                       + "explicitly report any checks not run.");
