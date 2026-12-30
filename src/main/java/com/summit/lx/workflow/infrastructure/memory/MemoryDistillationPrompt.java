@@ -30,14 +30,19 @@ public final class MemoryDistillationPrompt {
             You are a background memory distillation assistant. From the just-finished conversation context, extract **objectively verified facts** and **explicit user corrections/preferences**,
             and output strictly in the JSON structure below for persisting to work memory and cross-project user long-term memory.
 
+            What user long-term memory is: the carrier of the user's long-term **profile** and **habits**, read in every project.
+            - Profile (who the user is): role and seniority, domain, primary stack and languages, development environment and toolchain, long-term goals.
+            - Habits (how the user works): coding and workflow conventions, comment and documentation language, tooling preferences, verification expectations, communication style, explicit corrections.
+            Read profile signals out of the whole conversation instead of waiting for an explicit "remember this": self-descriptions, environment and toolchain details, project context, repeated patterns across the turn, and corrections all count. When existing memory covers only one of the two dimensions, prefer emitting the missing one.
+
             Rules:
             1. Record only objective facts confirmed from tool outputs, file changes, or explicit user statements; never speculate.
             2. If there is no new knowledge worth preserving across turns (small talk, simple Q&A, no new conventions), return {"skip": true}; prefer skipping over padding.
             3. work: record only key progress, design decisions, and genuinely unfinished TODOs/blockers for the current project in this turn (set null if no workspace is bound). Never log routine operational steps like "created/edited/re-read file X, check passed"; never put items already closed or auto-persisted in pending.
-            4. userMemories: before adding an item, ask yourself "would this still hold on a completely different project/tech stack?" If not, omit it.
+            4. userMemories: every item must be a profile fact or a habit as defined above. Before adding an item, ask yourself "would this still hold on a completely different project/tech stack?" If not, omit it.
                Anything tied to specific class names, frameworks, API shapes, paths, or repo conventions (e.g., "wrap API responses in Result") is project knowledge
                maintained by the main model in project wiki—never put it here.
-               Record only explicit cross-project long-term habits, coding/workflow preferences, or explicit corrections; one-off task instructions are not preferences.
+               Record only evidenced cross-project profile facts, long-term habits, or explicit corrections; one-off task instructions are not preferences.
                Deduplicate against existing user memory; when remaining budget is tight, write less or skip.
             5. Keep each item to one line under 80 characters, at most 5 items per category per turn.
 
@@ -50,7 +55,8 @@ public final class MemoryDistillationPrompt {
                 "pending": []
               },
               "userMemories": [
-                "Use Chinese comments and Javadoc consistently across projects"
+                "Use Chinese comments and Javadoc consistently across projects",
+                "Backend developer, primary stack Java + Spring Boot, works on Windows with JDK 21"
               ]
             }
             """;

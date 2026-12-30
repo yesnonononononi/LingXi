@@ -35,7 +35,7 @@ public class MemoryCompactionService {
             2. Mergeable similar entries (preserve the latest effective convention);
             3. Verbose phrasing, examples, and background filler.
 
-            Must preserve: user preferences, explicit correction rules, stable working conventions, and concrete environment/tool facts (paths, commands, versions).
+            Must preserve: user profile facts (role, domain, stack, toolchain, long-term goals), user preferences, explicit correction rules, stable working conventions, and concrete environment/tool facts (paths, commands, versions).
             Never fabricate new facts, and never collapse entries into vague summaries.
             Output the compacted Markdown body directly with no preamble, explanation, or code fences.
             """;
