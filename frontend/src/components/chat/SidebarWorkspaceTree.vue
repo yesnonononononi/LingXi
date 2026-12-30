@@ -38,6 +38,7 @@ import {t} from '../../i18n';
 import {SESSION_VISIBLE_LIMIT, UNASSIGNED_GROUP_KEY} from '../../composables/sidebar/useSessionVisibility';
 import {isSessionActive} from '../../utils/session';
 import {PIN_PATH} from '../../utils/sessionPinIcons';
+import {BRANCH_PATH} from '../../utils/branchIcon';
 import {EXTERNAL_SESSION_PATHS, externalSessionBadgeTitle} from '../../utils/externalSessionIcon';
 import {sessionTooltipMeta} from '../../utils/sessionTooltip';
 import {useSessionBranchExpansion} from '../../composables/sidebar/useSessionBranchExpansion';
@@ -497,7 +498,7 @@ const emit = emitShim as TreeEmitShim;
                 :title="isRowBatchDisabled(item) ? t('chat.sidebar.batchSelectActiveBlocked') : t('chat.sidebar.batchSelectHint')"
                 @toggle="toggleBatchSelect(item.value)"
               />
-              <div class="flex-1 min-w-0 pr-1 h-full flex items-center">
+              <div class="flex-1 min-w-0 h-full flex items-center">
                 <LxInput
                   v-if="!item.ownerSessionId && editingSessionId === item.value"
                   v-model="editingTitle"
@@ -519,29 +520,40 @@ const emit = emitShim as TreeEmitShim;
               </div>
             </template>
 
-            <!-- Item Actions: 分组计数、状态点、置顶标识、距今天数、⋯ 菜单 -->
+            <!-- Item Actions: 分组计数、外部/分叉/置顶标识、距今天数、状态点、⋯ 菜单（顺序与间距对齐亮色行） -->
             <template #item-actions="{ item }">
               <span
                 v-if="item.isGroup && typeof item.badgeCount === 'number'"
                 class="px-1.5 text-lx-fs-xs font-mono text-lx-faint"
               >{{ item.badgeCount }}</span>
-              <SessionStateIndicator
-                v-if="item.raw"
-                :session="item.raw"
-                :active="String(item.raw.id) === (item.ownerSessionId ? activeSubSessionId : activeSessionId)"
-                :data-slot="!item.ownerSessionId && editingSessionId !== item.value ? 'session-kid-trailing' : undefined"
-                :class="!item.ownerSessionId && editingSessionId !== item.value ? 'group-hover/kid:hidden' : ''"
-              />
               <!-- 外部 ACP 会话标识：与亮色行同一口径，仅认后端 externalPeerKey。 -->
               <span
                 v-if="item.raw && !item.ownerSessionId && item.raw.externalPeerKey"
-                data-slot="session-kid-trailing"
+                :data-slot="editingSessionId !== item.value ? 'session-kid-trailing' : undefined"
                 data-testid="session-external-badge"
                 :title="externalSessionBadgeTitle(item.raw)"
-                class="flex shrink-0 items-center text-lx-muted group-hover/kid:hidden"
+                :class="[
+                  'flex shrink-0 items-center text-lx-muted',
+                  editingSessionId !== item.value ? 'group-hover/kid:hidden' : ''
+                ]"
               >
                 <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path v-for="(d, idx) in EXTERNAL_SESSION_PATHS" :key="idx" :d="d" />
+                </svg>
+              </span>
+              <!-- 分叉标识：与亮色行同一口径，仅认后端 branchSourceSessionId。 -->
+              <span
+                v-if="item.raw && !item.ownerSessionId && item.raw.branchSourceSessionId != null"
+                :data-slot="editingSessionId !== item.value ? 'session-kid-trailing' : undefined"
+                data-testid="session-branch-badge"
+                :title="t('chat.sidebar.branchBadge')"
+                :class="[
+                  'flex shrink-0 items-center text-lx-accent',
+                  editingSessionId !== item.value ? 'group-hover/kid:hidden' : ''
+                ]"
+              >
+                <svg class="w-3 h-3" viewBox="0 0 1024 1024" fill="currentColor" aria-hidden="true">
+                  <path :d="BRANCH_PATH" />
                 </svg>
               </span>
               <!--
@@ -550,10 +562,13 @@ const emit = emitShim as TreeEmitShim;
               -->
               <span
                 v-if="item.raw && !item.ownerSessionId && item.raw.isPinned === true"
-                data-slot="session-kid-trailing"
+                :data-slot="editingSessionId !== item.value ? 'session-kid-trailing' : undefined"
                 data-testid="session-pin-badge"
                 :title="t('chat.sidebar.pinnedBadge')"
-                class="flex shrink-0 items-center text-lx-warning group-hover/kid:hidden"
+                :class="[
+                  'flex shrink-0 items-center text-lx-warning',
+                  editingSessionId !== item.value ? 'group-hover/kid:hidden' : ''
+                ]"
               >
                 <svg class="w-3 h-3" viewBox="0 0 1024 1024" fill="currentColor" aria-hidden="true">
                   <path :d="PIN_PATH" />
@@ -567,8 +582,16 @@ const emit = emitShim as TreeEmitShim;
                 v-if="item.raw && !item.ownerSessionId"
                 :session="item.raw"
                 :active="String(item.raw.id) === activeSessionId"
-                data-slot="session-kid-trailing"
-                class="group-hover/kid:hidden"
+                :data-slot="editingSessionId !== item.value ? 'session-kid-trailing' : undefined"
+                :class="editingSessionId !== item.value ? 'group-hover/kid:hidden' : ''"
+              />
+              <!-- 状态点放在最右侧，与亮色行及距今天数严格纵向对齐。 -->
+              <SessionStateIndicator
+                v-if="item.raw"
+                :session="item.raw"
+                :active="String(item.raw.id) === (item.ownerSessionId ? activeSubSessionId : activeSessionId)"
+                :data-slot="!item.ownerSessionId && editingSessionId !== item.value ? 'session-kid-trailing' : undefined"
+                :class="!item.ownerSessionId && editingSessionId !== item.value ? 'group-hover/kid:hidden' : ''"
               />
               <!-- 置顶、重命名与删除全部收进 ⋯ 菜单；hover 才出现，与亮色行的操作条同一语义。 -->
               <div
@@ -591,8 +614,8 @@ const emit = emitShim as TreeEmitShim;
           </BranchedMenu>
         </div>
 
-        <!-- Light Mode: 既有会话列表渲染 -->
-        <div v-else class="space-y-0.5">
+        <!-- Light Mode: 会话项尺寸与层级布局对齐暗色树，保留亮色视觉风格与标识 -->
+        <div v-else class="py-1">
           <!-- Each Workspace Group Item -->
           <div
             v-for="group in projectGroups"
@@ -606,7 +629,7 @@ const emit = emitShim as TreeEmitShim;
               data-slot="workspace-row"
               :data-active="isWorkspaceActive(group.workspace) ? 'true' : undefined"
               :class="[
-                'group relative flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs transition-colors',
+                'group relative flex items-center justify-between px-2 py-[6px] rounded-lg text-xs transition-colors',
                 group.sessions.length > 0 ? 'cursor-pointer' : 'cursor-default',
                 isWorkspaceActive(group.workspace)
                   ? 'bg-lx-accent-soft text-lx-accent font-medium'
@@ -638,14 +661,14 @@ const emit = emitShim as TreeEmitShim;
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
                 </svg>
                 <svg
-                  class="w-4 h-4 shrink-0 transition-colors text-lx-muted group-hover:text-lx-tertiary"
+                  class="w-3.5 h-3.5 shrink-0 transition-colors text-lx-muted group-hover:text-lx-tertiary"
                   fill="none"
                   stroke="currentColor"
                   viewBox="0 0 24 24"
                 >
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
                 </svg>
-                <span class="truncate">{{ group.workspace.name || group.workspace.workDir }}</span>
+                <span class="truncate tracking-wide">{{ group.workspace.name || group.workspace.workDir }}</span>
               </div>
 
               <!-- Right: Three Dots Menu ⋮ and New Chat + -->
@@ -667,7 +690,7 @@ const emit = emitShim as TreeEmitShim;
 
                 <!-- + New Chat in this Workspace -->
                 <button
-                                    @click="handleNewSessionInProject(group.workspace, $event)"
+                  @click="handleNewSessionInProject(group.workspace, $event)"
                   :class="[
                     'p-0.5 rounded transition-opacity cursor-pointer',
                     isWorkspaceActive(group.workspace) ? 'opacity-80 hover:opacity-100' : 'opacity-0 group-hover:opacity-80 hover:opacity-100',
@@ -685,13 +708,13 @@ const emit = emitShim as TreeEmitShim;
             <!-- Sessions under this Workspace -->
             <CollapseTransition>
               <div v-if="expandedWorkspaces[String(group.workspace.id)] && group.sessions.length > 0">
-                <div class="pl-4 pr-1 py-0.5 space-y-0.5">
+                <div class="pl-4 py-1.5">
                   <!--
                     TransitionGroup 承担「pin 之后置顶会话滑到组首」的位移动画（FLIP move）。
                     每行多包一层 div：SidebarSessionRow 的根有两个（行 + 分支子会话折叠容器），
                     移动类只能落在一个元素上，否则 move 动画加不上去。
                   -->
-                  <TransitionGroup tag="div" name="session-move" class="space-y-0.5" data-slot="session-rows">
+                  <TransitionGroup tag="div" name="session-move" data-slot="session-rows">
                     <div v-for="session in limitSessions(String(group.workspace.id), group.sessions)" :key="session.id">
                       <SidebarSessionRow
                         :session="session"
@@ -714,7 +737,7 @@ const emit = emitShim as TreeEmitShim;
                   <button
                     v-if="group.sessions.length > SESSION_VISIBLE_LIMIT"
                     @click.stop="toggleFullyExpanded(String(group.workspace.id))"
-                    class="w-full text-left px-2 py-1.5 rounded-lg text-xs transition-colors cursor-pointer text-lx-faint hover:text-lx-tertiary"
+                    class="flex h-[34px] w-full items-center px-2 rounded-md text-left text-[13px] leading-[1.2] transition-colors cursor-pointer text-lx-faint hover:text-lx-tertiary hover:bg-lx-surface-hover"
                   >
                     {{ isFullyExpanded(String(group.workspace.id)) ? t('chat.sidebar.collapseDisplay') : t('chat.sidebar.expandDisplay', { count: group.sessions.length }) }}
                   </button>
@@ -723,14 +746,14 @@ const emit = emitShim as TreeEmitShim;
             </CollapseTransition>
           </div>
 
-          <!-- Unassigned Sessions Section (if any)：与暗色模式共用同一份 sectionOpen 折叠态 -->
-          <div v-if="unassignedSessions.length > 0" data-slot="history-group" class="pt-2">
+          <!-- Unassigned Sessions Section (if any)：与暗色模式共用同一份 sectionOpen 折叠态与缩进结构 -->
+          <div v-if="unassignedSessions.length > 0" data-slot="history-group">
             <button
               type="button"
               data-slot="history-row"
               :aria-expanded="isHistoryOpen"
               @click="toggleHistoryExpand"
-              class="group flex w-full items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-lx-muted hover:text-lx-primary hover:bg-lx-surface-hover transition-colors cursor-pointer text-left"
+              class="group flex w-full items-center gap-1.5 px-2 py-[6px] rounded-lg text-xs font-medium text-lx-muted hover:text-lx-primary hover:bg-lx-surface-hover transition-colors cursor-pointer text-left"
             >
               <svg
                 class="w-3 h-3 shrink-0 transition-transform duration-200 text-lx-muted group-hover:text-lx-tertiary"
@@ -741,12 +764,20 @@ const emit = emitShim as TreeEmitShim;
               >
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
               </svg>
-              <span class="truncate tracking-wider">{{ t('chat.sidebar.history') }}</span>
+              <svg
+                class="w-3.5 h-3.5 shrink-0 transition-colors text-lx-muted group-hover:text-lx-tertiary"
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+              >
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
+              </svg>
+              <span class="truncate tracking-wide">{{ t('chat.sidebar.history') }}</span>
             </button>
             <CollapseTransition>
               <div v-if="isHistoryOpen">
-                <div class="space-y-0.5 pt-0.5">
-                  <TransitionGroup tag="div" name="session-move" class="space-y-0.5" data-slot="session-rows">
+                <div class="pl-4 py-1.5">
+                  <TransitionGroup tag="div" name="session-move" data-slot="session-rows">
                     <div v-for="session in limitSessions('ws-unassigned', unassignedSessions)" :key="session.id">
                       <SidebarSessionRow
                         :session="session"
@@ -763,7 +794,7 @@ const emit = emitShim as TreeEmitShim;
                   <button
                     v-if="unassignedSessions.length > SESSION_VISIBLE_LIMIT"
                     @click.stop="toggleFullyExpanded('ws-unassigned')"
-                    class="w-full text-left px-2 py-1.5 rounded-lg text-xs transition-colors cursor-pointer text-lx-faint hover:text-lx-tertiary"
+                    class="flex h-[34px] w-full items-center px-2 rounded-md text-left text-[13px] leading-[1.2] transition-colors cursor-pointer text-lx-faint hover:text-lx-tertiary hover:bg-lx-surface-hover"
                   >
                     {{ isFullyExpanded('ws-unassigned') ? t('chat.sidebar.collapseDisplay') : t('chat.sidebar.expandDisplay', { count: unassignedSessions.length }) }}
                   </button>

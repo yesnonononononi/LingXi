@@ -101,7 +101,7 @@ const onRowClick = (): void => {
     data-slot="session-row"
     :data-active="isRowActive ? 'true' : undefined"
     :class="[
-      'group/session relative flex items-center gap-2 px-2 py-1.5 rounded-lg cursor-pointer text-xs transition-colors',
+      'group/session relative flex h-[34px] items-center gap-2 px-2 rounded-md cursor-pointer text-[13px] leading-[1.2] transition-colors',
       isRowActive
         ? 'bg-lx-accent-soft text-lx-accent font-medium'
         : isSubSessionActive
@@ -129,7 +129,7 @@ const onRowClick = (): void => {
       data-testid="toggle-sub-sessions"
       :aria-label="session.title"
       :aria-expanded="isBranchExpanded(session.id)"
-      class="flex h-4 w-3.5 shrink-0 items-center justify-center rounded cursor-pointer hover:bg-lx-surface-active"
+      class="flex h-5 w-[15px] shrink-0 items-center justify-center rounded cursor-pointer hover:bg-lx-surface-active"
       @click.stop="toggleBranch(session.id)"
     >
       <svg
@@ -138,7 +138,7 @@ const onRowClick = (): void => {
         viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"
       ><path d="m9 5 7 7-7 7" /></svg>
     </button>
-    <svg v-else class="w-3.5 h-3.5 shrink-0 opacity-60" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+    <svg v-else class="w-[15px] h-[15px] shrink-0 opacity-70" fill="none" stroke="currentColor" viewBox="0 0 24 24">
       <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
     </svg>
 
@@ -151,8 +151,8 @@ const onRowClick = (): void => {
     <div
       data-slot="session-row-title"
       :class="[
-        'min-w-0 flex-1',
-        editingSessionId === session.id ? '' : 'group-hover/session:pr-[1.75rem]'
+        'min-w-0 flex-1 h-full flex items-center',
+        editingSessionId === session.id || batch ? '' : 'group-hover/session:pr-[1.75rem]'
       ]"
     >
       <LxInput
@@ -169,7 +169,7 @@ const onRowClick = (): void => {
         悬浮提示升替原来的原生 title：同一口气给出完整标题与创建时间。
         行尾只有状态点 / age 标签，创建时间静止态无处可放。
       -->
-      <LxTooltip v-else :title="sessionTitle" :meta="sessionTooltipMeta(session)" class="-my-1.5 py-1.5">
+      <LxTooltip v-else :title="sessionTitle" :meta="sessionTooltipMeta(session)" class="h-full items-center">
         <LxMarqueeText :text="sessionTitle" />
       </LxTooltip>
     </div>
@@ -183,7 +183,7 @@ const onRowClick = (): void => {
       data-slot="session-row-trailing"
       data-testid="session-external-badge"
       :title="externalSessionBadgeTitle(session)"
-      class="flex shrink-0 items-center text-lx-muted group-hover/session:hidden"
+      :class="['flex shrink-0 items-center text-lx-muted', editingSessionId === session.id || batch ? '' : 'group-hover/session:hidden']"
     >
       <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path v-for="(d, idx) in EXTERNAL_SESSION_PATHS" :key="idx" :d="d" />
@@ -202,7 +202,7 @@ const onRowClick = (): void => {
       data-slot="session-row-trailing"
       data-testid="session-branch-badge"
       :title="t('chat.sidebar.branchBadge')"
-      class="flex shrink-0 items-center text-lx-accent group-hover/session:hidden"
+      :class="['flex shrink-0 items-center text-lx-accent', editingSessionId === session.id || batch ? '' : 'group-hover/session:hidden']"
     >
       <svg class="w-3 h-3" viewBox="0 0 1024 1024" fill="currentColor" aria-hidden="true">
         <path :d="BRANCH_PATH" />
@@ -220,7 +220,7 @@ const onRowClick = (): void => {
       data-slot="session-row-trailing"
       data-testid="session-pin-badge"
       :title="t('chat.sidebar.pinnedBadge')"
-      class="flex shrink-0 items-center text-lx-warning group-hover/session:hidden"
+      :class="['flex shrink-0 items-center text-lx-warning', editingSessionId === session.id || batch ? '' : 'group-hover/session:hidden']"
     >
       <svg class="w-3 h-3" viewBox="0 0 1024 1024" fill="currentColor" aria-hidden="true">
         <path :d="PIN_PATH" />
@@ -231,10 +231,10 @@ const onRowClick = (): void => {
       行尾「多久没动过」：与状态点互斥（有状态时本标签不渲染，见 SessionAgeBadge），
       排在状态点之前；hover 时与状态点一起取消占位，把宽度让给标题与操作条。
     -->
-    <SessionAgeBadge :session="session" :active="isRowActive" data-slot="session-row-trailing" class="group-hover/session:hidden" />
+    <SessionAgeBadge :session="session" :active="isRowActive" data-slot="session-row-trailing" :class="editingSessionId === session.id || batch ? '' : 'group-hover/session:hidden'" />
 
     <SessionStateIndicator :session="session" :active="isRowActive"
-      data-slot="session-row-trailing" class="group-hover/session:hidden" />
+      data-slot="session-row-trailing" :class="editingSessionId === session.id || batch ? '' : 'group-hover/session:hidden'" />
 
     <!--
       行内操作：**绝对定位覆盖，不参与 flex**。

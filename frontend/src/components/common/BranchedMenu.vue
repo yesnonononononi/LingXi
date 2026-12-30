@@ -376,7 +376,7 @@ const navStyle = computed(() => {
                 </button>
                 <button
                   type="button"
-                  class="box-border flex items-center gap-2 bg-transparent m-0 py-0 pr-1.5 rounded-md border-0 outline-none w-full data-[active]:font-medium text-left cursor-pointer [height:var(--bm-row)] [padding-left:var(--bm-indent)] [color:var(--bm-muted)] [font-family:inherit] [-webkit-tap-highlight-color:transparent] [transition:color_200ms_ease,background-color_150ms_ease] hover:[color:var(--bm-ink)] hover:bg-lx-surface-hover data-[active]:[color:var(--bm-accent)]"
+                  class="box-border flex items-center gap-2 bg-transparent m-0 py-0 pr-2 rounded-md border-0 outline-none w-full data-[active]:font-medium text-left cursor-pointer [height:var(--bm-row)] [padding-left:var(--bm-indent)] [color:var(--bm-muted)] [font-family:inherit] [-webkit-tap-highlight-color:transparent] [transition:color_200ms_ease,background-color_150ms_ease] hover:[color:var(--bm-ink)] hover:bg-lx-surface-hover data-[active]:[color:var(--bm-accent)]"
                   :aria-current="kid.value === active ? 'true' : undefined"
                   :data-active="kid.value === active ? '' : undefined"
                   :style="{ paddingLeft: `${(depth + 1) * indent}px` }"
@@ -391,7 +391,7 @@ const navStyle = computed(() => {
                   <slot name="item-label" :item="kid" :section="item" :active="kid.value === active">
                     <span class="whitespace-nowrap truncate flex-1">{{ kid.label }}</span>
                   </slot>
-                  <div class="shrink-0 flex items-center ml-auto" @click.stop>
+                  <div class="shrink-0 flex items-center ml-auto gap-2" @click.stop>
                     <slot name="item-actions" :item="kid" :section="item" :active="kid.value === active" />
                   </div>
                 </button>

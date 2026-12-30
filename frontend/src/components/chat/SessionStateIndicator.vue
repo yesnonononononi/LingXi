@@ -22,7 +22,7 @@ const label = computed(() => (state.value ? labels.value[state.value] : ''));
 <template>
   <span
     v-if="state"
-    class="session-state-indicator inline-flex items-center justify-center w-4 h-4 shrink-0 ml-auto"
+    class="session-state-indicator inline-flex items-center justify-center w-4 h-4 shrink-0"
     :data-state="state"
     :title="label"
     role="img"

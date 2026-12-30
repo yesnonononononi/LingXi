@@ -29,6 +29,7 @@ import {useConfirm} from '../../composables/useConfirm';
 import {useSidebarSlide} from '../../composables/sidebar/useSidebarSlide';
 import SessionStateIndicator from './SessionStateIndicator.vue';
 import {PIN_PATH} from '../../utils/sessionPinIcons';
+import {BRANCH_PATH} from '../../utils/branchIcon';
 import {EXTERNAL_SESSION_PATHS, externalSessionBadgeTitle} from '../../utils/externalSessionIcon';
 import LxInput from '../common/LxInput.vue';
 
@@ -665,14 +666,10 @@ onBeforeUnmount(() => {
             ]"
             @click="emit('selectSearchResult', hit, trimmedQuery)"
           >
-            <div class="flex items-center gap-1.5 min-w-0">
+            <div class="flex items-center gap-2 min-w-0">
               <span class="flex-1 min-w-0 truncate text-xs font-medium">
                 {{ hit.session.title || t('session.newConversation') }}
               </span>
-              <SessionStateIndicator
-                :session="hit.session"
-                :active="String(hit.session.id) === String(props.activeSessionId)"
-              />
               <span
                 v-if="hit.session.externalPeerKey"
                 data-testid="session-external-badge"
@@ -684,7 +681,18 @@ onBeforeUnmount(() => {
                 </svg>
               </span>
               <span
+                v-if="hit.session.branchSourceSessionId != null"
+                data-testid="session-branch-badge"
+                :title="t('chat.sidebar.branchBadge')"
+                class="flex shrink-0 items-center text-lx-accent"
+              >
+                <svg class="w-3 h-3" viewBox="0 0 1024 1024" fill="currentColor" aria-hidden="true">
+                  <path :d="BRANCH_PATH" />
+                </svg>
+              </span>
+              <span
                 v-if="hit.session.isPinned === true"
+                data-testid="session-pin-badge"
                 :title="t('chat.sidebar.pinnedBadge')"
                 class="flex shrink-0 items-center text-lx-warning"
               >
@@ -692,6 +700,10 @@ onBeforeUnmount(() => {
                   <path :d="PIN_PATH" />
                 </svg>
               </span>
+              <SessionStateIndicator
+                :session="hit.session"
+                :active="String(hit.session.id) === String(props.activeSessionId)"
+              />
               <span
                 data-testid="sidebar-search-match-badge"
                 class="shrink-0 rounded px-1.5 py-0.5 text-[10px] leading-none bg-lx-surface-sunken text-lx-muted"
