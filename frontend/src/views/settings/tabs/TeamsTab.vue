@@ -9,6 +9,7 @@ import ExternalConnectionsTab from './ExternalConnectionsTab.vue';
 import {useTheme} from '../../../composables/useTheme';
 import {useI18n} from '../../../i18n';
 import {isImageAvatar} from '../../../utils/avatar';
+import {agentAvatarLetter} from '../../../utils/agentAvatar';
 import LxInput from '../../../components/common/LxInput.vue';
 import {toast} from '../../../composables/useToast';
 
@@ -505,7 +506,7 @@ const teamAvatarInitial = computed(() => {
                       class="w-full h-full object-cover"
                     />
                     <span v-else-if="agent.avatar" class="leading-none">{{ agent.avatar }}</span>
-                    <span v-else>{{ (agent.name || '?').slice(0, 1) }}</span>
+                    <span v-else>{{ agentAvatarLetter(agent.name) }}</span>
                   </div>
                   <div class="min-w-0 flex-1">
                     <div class="text-[13px] font-medium text-lx-primary truncate">{{ agent.name }}</div>
@@ -579,7 +580,7 @@ const teamAvatarInitial = computed(() => {
                       class="w-full h-full object-cover"
                     />
                     <span v-else-if="agent.avatar" class="leading-none">{{ agent.avatar }}</span>
-                    <span v-else>{{ (agent.name || '?').slice(0, 1) }}</span>
+                    <span v-else>{{ agentAvatarLetter(agent.name) }}</span>
                   </div>
                   <div class="min-w-0 flex-1">
                     <div class="text-[13px] font-medium text-lx-primary truncate">{{ agent.name }}</div>
