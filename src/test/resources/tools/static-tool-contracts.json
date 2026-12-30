@@ -297,21 +297,17 @@
   {
     "id": "call_sub_agent",
     "name": "call_sub_agent",
-    "description": "Delegate one well-scoped task to a configured teammate or a registered online external ACP agent.\nFor local teammates, pass agentId: the delegation is accepted immediately and runs asynchronously so you keep working on the rest of the round. Verify workspace artifacts and validation records yourself; email (send_mail_to_agent) is supplementary and is not the basis for acceptance.\nRequire a changed-file list, actual validation commands and results, and unresolved items. If delivery is empty or unclear, inspect files and run checks yourself; if there is no usable output or the teammate fails, complete the work or re-delegate with this explicit format. Handle these internal failures yourself.\nOf course, you can terminate this turn, and you will be notified(the notification will be put into your context as the system message) when the teammate completed his task.\nFor registered online external ACP agents, pass peerKey instead of agentId (mutually exclusive); repeated calls to the same peerKey in this session continue the remote session context.\n",
+    "description": "Delegate one well-scoped task to a configured teammate or general-purpose sub-agent by agentId (both local and external ACP agents are routed transparently by agentId).\nDelegated agents are accepted immediately and run asynchronously in their own sub-session so you can keep working or end the turn and receive a system completion notification.\nVerify workspace artifacts and validation records yourself; email (send_mail_to_agent) is supplementary and is not the basis for acceptance.\nRequire a changed-file list, actual validation commands and results, and unresolved items. If delivery is empty or unclear, inspect files and run checks yourself; if there is no usable output or the delegate fails, complete the work or re-delegate with this explicit format.\nBy default a call reuses the target's latest sub-session in this conversation (keeping its history/remote context). Pass newSession=true to start a fresh parallel sub-session for the same target: it carries no prior history and its session name is numbered like \"Agent (1)\", \"Agent (2)\". Use newSession=true when the target already has a running sub-session and you need another one.\n",
     "schema": {
       "type": "object",
       "properties": {
         "agentId": {
-          "type": "integer",
-          "description": "Local agent id from the commander's teammate list (mutually exclusive with peerKey)."
-        },
-        "peerKey": {
           "type": "string",
-          "description": "Registered online external ACP agent peerKey (mutually exclusive with agentId)."
+          "description": "Target agent id from the teammate list or delegation targets."
         },
         "task": {
           "type": "string",
-          "description": "A concrete, self-contained task for the teammate or external agent."
+          "description": "A concrete, self-contained task for the teammate or sub-agent."
         },
         "prompt": {
           "type": "string",
@@ -324,14 +320,19 @@
         "agentName": {
           "type": "string",
           "description": "The name of the target agent."
+        },
+        "newSession": {
+          "type": "boolean",
+          "description": "Start a fresh sub-session instead of reusing the target's latest one (default false). A fresh sub-session carries no prior history and is numbered in its session name."
         }
       },
       "required": [
+        "agentId",
         "task"
       ],
       "additionalProperties": false
     },
-    "timeout": 660000,
+    "timeout": 30000,
     "maxOutput": 20000,
     "concurrentPolicy": "CONCURRENT",
     "hasSideEffects": true
@@ -339,21 +340,17 @@
   {
     "id": "peek_teammate_state",
     "name": "peek_teammate_state",
-    "description": "Read one teammate's current run state in this collaboration session. Commander only: members cannot see each other.\nReturns RUNNING / SUSPENDED / IDLE plus the last outcome, or reports that the teammate has not been woken yet.\nThis is read-only observation: it never wakes, resumes or delegates. Use call_sub_agent to give a teammate work.\n`最近状态`: the target state of the last turn, it cannot be considered unable to continue working now\n",
+    "description": "Read one sub-session's current run state in this collaboration session. Commander only: members cannot see each other.\nReturns RUNNING / SUSPENDED / IDLE plus the last outcome, or reports that the sub-session does not exist.\nThis is read-only observation: it never wakes, resumes or delegates. Use call_sub_agent to give a teammate work.\n`Last outcome`: the target state of the last turn, which does not mean it cannot continue working now\n",
     "schema": {
       "type": "object",
       "properties": {
-        "agentId": {
-          "type": "integer",
-          "description": "Agent id from the commander's teammate list."
-        },
-        "agentName": {
+        "subSessionId": {
           "type": "string",
-          "description": "That teammate's name from the same list. Display only: it never affects which agent is read."
+          "description": "Sub-session id from its call_sub_agent receipt or from a mail it sent you."
         }
       },
       "required": [
-        "agentId"
+        "subSessionId"
       ],
       "additionalProperties": false
     },
@@ -365,13 +362,13 @@
   {
     "id": "send_mail_to_agent",
     "name": "send_mail_to_agent",
-    "description": "Send an asynchronous mail to a teammate agent or to the commander.\nUse it to coordinate shared files or workspaces directly with teammates: agree on edit scope, order, and hand-offs without notifying the commander.\nThe commander can mail running teammates supplementary requirements, constraints, or findings.\nEscalate only unresolved conflicts, task-scope changes, or blockers that require the commander's decision.\nThe commander assesses workspace artifacts and validation records even without email; delivery notifications are supplementary.\nDelivery is asynchronous: the recipient reads this mail at the start of ITS next model round,\nnot immediately. There is no reply channel on this call, so sending does not return an answer.\nAfter a successful send, continue with your own work, or if you have nothing left to do,\nend your turn; never resend the same content because no reply arrived yet.\nMail does not start or resume a teammate that has not registered a reply wait. If a shared edit requires agreement, work on independent items until agreement arrives; do not assume silence grants permission to overwrite changes.\nOnly mail addressed to the commander may wake the root execution; teammate mail does not notify or wake the commander.\nWait for a reply (wait=true): only a teammate's mail addressed to the commander registers a reply wait; passing wait from the commander, or between two teammates, is ignored and the mail is delivered as usual. With a registered wait your execution is suspended for input at the end of this model round instead of completing, and the commander's reply resumes it, with the reply read at the start of your next model round. Do not keep working in this same round on anything that depends on that decision: end your turn instead. The wait is still not a reply channel on this call and never allows resending the same content.\nIntended for code-collaboration hand-offs, not for real-time back-and-forth chat.\nThe target agent must belong to your team.\n",
+    "description": "Send an asynchronous mail to one sub-session: a teammate's sub-session or the commander's session.\nUse it to coordinate shared files or workspaces directly with teammates: agree on edit scope, order, and hand-offs without notifying the commander.\nThe commander can mail running teammates supplementary requirements, constraints, or findings.\nEscalate only unresolved conflicts, task-scope changes, or blockers that require the commander's decision.\nThe commander assesses workspace artifacts and validation records even without email; delivery notifications are supplementary.\nDelivery is asynchronous: the recipient reads this mail at the start of ITS next model round,\nnot immediately. There is no reply channel on this call, so sending does not return an answer.\nAfter a successful send, continue with your own work, or if you have nothing left to do,\nend your turn; never resend the same content because no reply arrived yet.\nMail does not start or resume a teammate that has not registered a reply wait. If a shared edit requires agreement, work on independent items until agreement arrives; do not assume silence grants permission to overwrite changes.\nOnly mail addressed to the commander may wake the root execution; teammate mail does not notify or wake the commander.\nWait for a reply (wait=true): only a teammate's mail addressed to the commander registers a reply wait; passing wait from the commander, or between two teammates, is ignored and the mail is delivered as usual. With a registered wait your execution is suspended for input at the end of this model round instead of completing, and the commander's reply resumes it, with the reply read at the start of your next model round. Do not keep working in this same round on anything that depends on that decision: end your turn instead. The wait is still not a reply channel on this call and never allows resending the same content.\nIntended for code-collaboration hand-offs, not for real-time back-and-forth chat.\nThe target sub-session must belong to this collaboration session: a commander addresses a teammate's sub-session by the subSessionId from its call_sub_agent receipt, and a teammate addresses the commander by the commander subSessionId given in its role prompt. Several sub-sessions of the same agent are addressed independently, each by its own subSessionId.\n",
     "schema": {
       "type": "object",
       "properties": {
-        "toAgentId": {
-          "type": "integer",
-          "description": "Agent id from the team roster: a teammate for coordination or supplementary information, or the commander for required decisions or delivery notifications."
+        "subSessionId": {
+          "type": "string",
+          "description": "Sub-session id of the recipient: a teammate's subSessionId from a call_sub_agent receipt (or from a mail it sent you), or the commander subSessionId from your role prompt."
         },
         "mailContent": {
           "type": "string",
@@ -383,7 +380,7 @@
         }
       },
       "required": [
-        "toAgentId",
+        "subSessionId",
         "mailContent"
       ],
       "additionalProperties": false
