@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {selectModelContent} from '../../plugins/lingxi-3d-viewer/src/claim';
+import {EditHistory, type HistoryEntry} from '../../plugins/lingxi-3d-viewer/src/editHistory';
 import {is3DModelPath, SUPPORTED_3D_EXTENSIONS} from '../../plugins/lingxi-3d-viewer/src/host';
 import {declarePreviewPanelSlots, type PreviewPanelContentOwner} from '../src/extensions';
 import {resolveChainMatch} from '../src/extensions/slots/dispatch';
@@ -74,4 +75,33 @@ test('链式槽位把 false 也当未命中（宿主对历史误用的兜底）'
     'legacy-plugin',
   );
   assert.equal(resolveChainMatch(loose.listEntries('preview.panel.content'), owner('new') as never), undefined);
+});
+
+const historyEntry = (n: number): HistoryEntry =>
+  ({kind: 'transform', target: {} as never, before: n as never, after: n as never});
+
+test('EditHistory 记栈：超容量丢最旧、撤销后可重做、新操作清空重做栈', () => {
+  const history = new EditHistory(2);
+  const first = historyEntry(1);
+  const second = historyEntry(2);
+  const third = historyEntry(3);
+  history.push(first);
+  history.push(second);
+  history.push(third);
+
+  assert.equal(history.undo(), third, '撤销弹最新一条');
+  assert.equal(history.canRedo, true);
+  assert.equal(history.undo(), second, '容量 2 时最旧的 first 已被丢弃');
+  assert.equal(history.undo(), null, '栈空后撤销不再给出条目');
+
+  assert.equal(history.redo(), second);
+  assert.equal(history.redo(), third);
+  assert.equal(history.redo(), null);
+
+  history.undo();
+  history.push(first);
+  assert.equal(history.canRedo, false, '记新操作后重做栈必须清空');
+
+  history.clear();
+  assert.deepEqual([history.canUndo, history.canRedo], [false, false]);
 });

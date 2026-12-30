@@ -186,7 +186,10 @@ async function handleSendScreenshot(): Promise<void> {
 function handleKeydown(event: KeyboardEvent): void {
   const current = engine.value;
   if (!props.active || !current || !snapshot.value.hasModel) return;
-  const tag = (event.target as HTMLElement | null)?.tagName;
+  const target = event.target as HTMLElement | null;
+  // 焦点在可编辑区域（含 contenteditable 富文本）时一律让键盘给输入，不去抢撤销与工具键
+  if (target?.isContentEditable) return;
+  const tag = target?.tagName;
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
 
   const mod = event.metaKey || event.ctrlKey;
