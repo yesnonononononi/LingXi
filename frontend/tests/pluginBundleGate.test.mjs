@@ -37,6 +37,29 @@ test('C-1 不误伤对象字面量里的 from 键', () => {
   assert.deepEqual(findExternalRefs(js, 'single'), []);
 });
 
+test('C-1 只认代码区：字符串与模板串里的 from / import 不算引用', () => {
+  // three 的 GLTFLoader 真有一条模板串：`Converting vertex colors from "srgb-linear"`
+  const template = 'const msg = (cs) => console.warn(`Converting vertex colors from "srgb-linear" to ${cs}`);';
+  assert.deepEqual(findExternalRefs(template, 'single'), []);
+
+  const inString = "const doc = 'import x from \\\'./y.js\\\'';\nconst re = /['\"]/;";
+  assert.deepEqual(findExternalRefs(inString, 'single'), []);
+});
+
+test('C-1 模板插值与正则之后的真引用照样抓得到', () => {
+  // 正则里的引号不该把后续代码一起吐成字面量
+  const afterRegex = "const re = /['\"]/g;\nimport x from 'vue';\nexport {x};";
+  assert.deepEqual(findExternalRefs(afterRegex, 'single'), ['vue']);
+
+  // `${}` 里是代码：动态 import 必须报
+  const interpolation = 'const s = `head ${await import("./chunk.js")} tail`;';
+  assert.deepEqual(findExternalRefs(interpolation, 'single'), ['./chunk.js']);
+
+  // 嵌套模板串也要能正确退出
+  const nested = 'const s = `a${`b${name}`}c`;\nimport y from \'three\';';
+  assert.deepEqual(findExternalRefs(nested, 'single'), ['three']);
+});
+
 test('C-6 包形态放行相对 url()，越界与绝对地址仍拦', () => {
   assert.deepEqual(findBadUrls("a{background:url('./img/x.png')}", 'package'), []);
   assert.deepEqual(findBadUrls("a{background:url('./img/x.png')}", 'single'), ['./img/x.png']);

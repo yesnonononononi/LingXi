@@ -72,6 +72,121 @@ function findBadUrls(css, moduleKind) {
 }
 
 /**
+ * 把注释与字面量抹成空格，并留一张「哪些位置是代码」的掩码。
+ *
+ * <p>只剥注释不够：打包后的第三方代码里，模板串正文写着 `from "srgb-linear"`（three 的 GLTFLoader 就有一条）
+ * 会被「找外部引用」的正则误报；反过来，字符串里写着 `import x from 'y'` 也不该当成真引用。
+ * 命中位置是否落在代码区，看掩码就能分清楚。</p>
+ *
+ * @param js 产物全文
+ * @returns `masked`（同长度、字面量与注释换成空格）与 `isCode` 掩码
+ */
+function maskLiterals(js) {
+  const chars = js.split('');
+  const isCode = new Uint8Array(js.length);
+  const blank = (from, to) => {
+    for (let k = from; k < to && k < chars.length; k += 1) {
+      if (chars[k] !== '\n') chars[k] = ' ';
+    }
+  };
+  /** `/` 是否为正则字面量起始：上一个有效字符是右括号或标识符字符时，它是除号。 */
+  const slashStartsRegex = prev => prev === '' || /[,(=:[!&|?{};+\-*%~^<>]/.test(prev);
+  // 每层模板串的 `${…}` 花括号深度；栈空表示不在模板串里，深度 0 表示当前在模板正文
+  const templates = [];
+  let i = 0;
+  let prev = '';
+
+  while (i < js.length) {
+    const ch = js[i];
+    const inTemplateText = templates.length > 0 && templates[templates.length - 1] === 0;
+
+    if (inTemplateText) {
+      if (ch === '\\') {
+        blank(i, i + 2);
+        i += 2;
+      } else if (ch === '`') {
+        blank(i, i + 1);
+        templates.pop();
+        i += 1;
+      } else if (ch === '$' && js[i + 1] === '{') {
+        blank(i, i + 2);
+        templates[templates.length - 1] = 1;
+        i += 2;
+        prev = '{';
+      } else {
+        blank(i, i + 1);
+        i += 1;
+      }
+      continue;
+    }
+
+    if (ch === '/' && js[i + 1] === '/') {
+      const end = js.indexOf('\n', i);
+      const stop = end < 0 ? js.length : end;
+      blank(i, stop);
+      i = stop;
+      continue;
+    }
+    if (ch === '/' && js[i + 1] === '*') {
+      const end = js.indexOf('*/', i + 2);
+      const stop = end < 0 ? js.length : end + 2;
+      blank(i, stop);
+      i = stop;
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      const start = i;
+      i += 1;
+      while (i < js.length && js[i] !== ch) i += js[i] === '\\' ? 2 : 1;
+      i = Math.min(i + 1, js.length);
+      blank(start, i);
+      prev = ch;
+      continue;
+    }
+    if (ch === '`') {
+      blank(i, i + 1);
+      templates.push(0);
+      i += 1;
+      continue;
+    }
+    if (ch === '/' && slashStartsRegex(prev)) {
+      const start = i;
+      i += 1;
+      let inClass = false;
+      while (i < js.length) {
+        if (js[i] === '\\') {
+          i += 2;
+          continue;
+        }
+        if (js[i] === '[') inClass = true;
+        else if (js[i] === ']') inClass = false;
+        else if (js[i] === '/' && !inClass) break;
+        i += 1;
+      }
+      i = Math.min(i + 1, js.length);
+      blank(start, i);
+      prev = '/';
+      continue;
+    }
+    if (ch === '{' && templates.length > 0 && templates[templates.length - 1] > 0) {
+      templates[templates.length - 1] += 1;
+    } else if (ch === '}' && templates.length > 0 && templates[templates.length - 1] > 0) {
+      templates[templates.length - 1] -= 1;
+    }
+
+    isCode[i] = 1;
+    if (!/\s/.test(ch)) prev = ch;
+    i += 1;
+  }
+
+  return {masked: chars.join(''), isCode};
+}
+
+/** 产物里的静态/动态导入说明符正则（`import` / `export … from` / `import()` / `require()`）。 */
+const IMPORT_SPECIFIER_RE =
+  /(?:\b(?:import|export)\b[^'"`\n;]*?\bfrom\s+|\bimport\s*\(\s*|\brequire\s*\(\s*|\bimport\s+)(['"])([^'"\n;{}]+)\1/g;
+
+/**
  * C-1：产物不得含外部模块引用。
  *
  * <p>单文件形态全禁：宿主用 Blob/data URL 执行它，任何说明符都解析不到。</p>
@@ -81,13 +196,14 @@ function findBadUrls(css, moduleKind) {
  * node 侧依赖由插件自带 `deps/node_modules` 在 utilityProcess 里 require，两套账不能混。</p>
  */
 function findExternalRefs(js, moduleKind) {
-  const stripped = js.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/[^\n]*/g, '$1');
+  const {masked, isCode} = maskLiterals(js);
   const hits = [];
-  const specifiers = [
-    ...stripped.matchAll(
-      /(?:\b(?:import|export)\b[^'"`\n;]*?\bfrom\s+|\bimport\s*\(\s*|\brequire\s*\(\s*|\bimport\s+)(['"])([^'"\n;{}]+)\1/g,
-    ),
-  ].map(match => match[2]);
+  const specifiers = [];
+  for (const match of js.matchAll(IMPORT_SPECIFIER_RE)) {
+    // 命中落在字符串、模板串或注释里：那是正文，不是真引用
+    if (!isCode[match.index]) continue;
+    specifiers.push(match[2]);
+  }
   for (const specifier of specifiers) {
     const isRelative = specifier.startsWith('./') || specifier.startsWith('../');
     if (moduleKind === 'package' && isRelative) {
@@ -98,9 +214,9 @@ function findExternalRefs(js, moduleKind) {
     hits.push(specifier);
   }
   if (specifiers.length === 0) {
-    // 兜底：抓不到说明符但确实有 import/export…from 语句，一样判外部引用
-    if (/^\s*import\s+[^(]/m.test(stripped)) hits.push('import 语句');
-    else if (/^\s*export\s+[^;{]*\bfrom\b/m.test(stripped)) hits.push('export…from 语句');
+    // 兜底：抓不到说明符但代码区确实有 import/export…from 语句一样判外部引用
+    if (/^\s*import\s+[^(]/m.test(masked)) hits.push('import 语句');
+    else if (/^\s*export\s+[^;{]*\bfrom\b/m.test(masked)) hits.push('export…from 语句');
   }
   return hits;
 }
@@ -197,7 +313,7 @@ export function checkPlugin(dir) {
   return {name, problems};
 }
 
-export {findExternalRefs, findBadUrls, normalizeInsidePlugin};
+export {findExternalRefs, findBadUrls, normalizeInsidePlugin, maskLiterals};
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const FRONTEND_ROOT = path.resolve(HERE, '..');
