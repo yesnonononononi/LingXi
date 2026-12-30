@@ -1,7 +1,7 @@
 package com.summit.lx.workflow.api.controller;
 
-import com.summit.lx.mcp.infrastructure.server.AbstractMcpHttpController;
-import com.summit.lx.mcp.infrastructure.server.McpHttpProtocolHandler;
+import com.summit.lx.mcp.api.server.AbstractMcpHttpController;
+import com.summit.lx.mcp.api.server.McpHttpProtocolHandler;
 import com.summit.lx.workflow.application.acp.ExternalTeamMcpRegistry;
 import com.summit.lx.workflow.application.acp.ExternalTeamMcpRegistry.TeamMcpBinding;
 import com.summit.lx.workflow.application.acp.ExternalTeamMcpService;

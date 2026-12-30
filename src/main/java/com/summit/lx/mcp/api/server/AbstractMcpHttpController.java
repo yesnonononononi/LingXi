@@ -1,6 +1,7 @@
-package com.summit.lx.mcp.infrastructure.server;
+package com.summit.lx.mcp.api.server;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.summit.lx.mcp.application.port.McpServerProvider;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;

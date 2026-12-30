@@ -11,7 +11,7 @@ import com.summit.core.tool.ToolExecutor;
 import com.summit.core.tool.ToolRegistry;
 import com.summit.lx.acp.application.port.AcpClient;
 import com.summit.lx.execution.ExecutionAttributes;
-import com.summit.lx.mcp.infrastructure.server.McpHttpProtocolHandler;
+import com.summit.lx.mcp.api.server.McpHttpProtocolHandler;
 import com.summit.lx.session.application.event.SessionsPurgedEvent;
 import com.summit.lx.session.domain.repo.SessionRepository;
 import com.summit.lx.shared.model.AgentPermissionMode;

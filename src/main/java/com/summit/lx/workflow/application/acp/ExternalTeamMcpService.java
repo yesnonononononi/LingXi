@@ -8,7 +8,7 @@ import com.summit.core.tool.ToolExecution;
 import com.summit.core.tool.ToolRegistry;
 import com.summit.lx.execution.ExecutionAttributes;
 import com.summit.lx.execution.ExecutionEventMetadata;
-import com.summit.lx.mcp.infrastructure.server.McpServerProvider;
+import com.summit.lx.mcp.application.port.McpServerProvider;
 import com.summit.lx.shared.model.AgentPermissionMode;
 import com.summit.lx.workflow.application.acp.ExternalTeamMcpRegistry.TeamMcpBinding;
 import lombok.extern.slf4j.Slf4j;

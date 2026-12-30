@@ -1,9 +1,10 @@
-package com.summit.lx.mcp.infrastructure.server;
+package com.summit.lx.mcp.api.server;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.summit.lx.mcp.infrastructure.server.McpServerProvider.ServerInfo;
-import com.summit.lx.mcp.infrastructure.server.McpServerProvider.ToolCallOutcome;
+import com.summit.lx.mcp.application.port.McpServerProvider;
+import com.summit.lx.mcp.application.port.McpServerProvider.ServerInfo;
+import com.summit.lx.mcp.application.port.McpServerProvider.ToolCallOutcome;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;

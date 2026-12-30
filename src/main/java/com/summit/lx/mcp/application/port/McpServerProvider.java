@@ -1,4 +1,4 @@
-package com.summit.lx.mcp.infrastructure.server;
+package com.summit.lx.mcp.application.port;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -12,8 +12,8 @@ import java.util.Optional;
  * 后端内置 HTTP MCP 服务的业务提供方契约。
  *
  * <p>每个需要由后端对外（通常仅限本机回环）暴露的内置 MCP 服务只需实现本接口，
- * HTTP 路由由 {@link AbstractMcpHttpController} 统一承接，协议分发、鉴权解析、JSON-RPC 2.0 封包
- * 与诊断日志统一由 {@link McpHttpProtocolHandler} 承担。</p>
+ * HTTP 路由由 {@code com.summit.lx.mcp.api.server.AbstractMcpHttpController} 统一承接，
+ * 协议分发、鉴权解析、JSON-RPC 2.0 封包与诊断日志统一由 {@code McpHttpProtocolHandler} 承担。</p>
  *
  * @param <C> 鉴权通过后还原出的业务执行上下文类型
  */
