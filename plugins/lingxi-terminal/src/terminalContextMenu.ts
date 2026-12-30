@@ -2,7 +2,6 @@ import type {TerminalEditCommand} from './contract';
 
 /** 右键菜单用到的 xterm 最小能力子集：解耦真实 DOM 实例，方便单测直接验证行为。 */
 export interface TerminalSelectionTarget {
-  clearSelection: () => void;
   selectAll: () => void;
   focus: () => void;
 }
@@ -35,9 +34,9 @@ async function defaultWriteClipboard(text: string): Promise<boolean> {
 }
 
 /**
- * 按终端当前状态计算右键菜单可用命令（顺序：剪切 → 复制 → 粘贴 → 全选 → 分析）。
+ * 按终端当前状态计算右键菜单可用命令（顺序：复制 → 粘贴 → 全选 → 分析）。
  *
- * <p>只出此刻能执行的项：有选区才给复制，终端运行中且有选区才给剪切，终端运行中才给粘贴，
+ * <p>终端输出缓冲只读，不提供剪切；只出此刻能执行的项：有选区才给复制，终端运行中才给粘贴，
  * 可回填对话且有内容时才给分析。</p>
  */
 export function resolveTerminalMenuCommands(input: {
@@ -46,7 +45,6 @@ export function resolveTerminalMenuCommands(input: {
   readonly canAnalyze?: boolean;
 }): TerminalEditCommand[] {
   const commands: TerminalEditCommand[] = [];
-  if (input.hasSelection && input.canWrite) commands.push('cut');
   if (input.hasSelection) commands.push('copy');
   if (input.canWrite) commands.push('paste');
   commands.push('selectAll');
@@ -57,25 +55,21 @@ export function resolveTerminalMenuCommands(input: {
 /**
  * 构造终端右键菜单的自定义动作表。
  *
- * <p>`paste` 刻意不写在这里：由宿主统一走 `runTextEditCommand('paste')`（桌面端调主进程
- * `webContents.paste()`），把原生粘贴事件直接送到已聚焦的 xterm 隐藏 textarea，
- * 既免去 `file://` 下 `clipboard.readText` 权限问题，也保留 xterm 的 bracketed paste 处理。</p>
+ * <p>`paste` 刻意不写在这里：由宿主统一走 `runTextEditCommand('paste')`，
+ * 把带剪贴板数据的 `paste` 事件直接送到已聚焦的 xterm 隐藏 textarea，
+ * 既免去权限问题，也保留 xterm 的 bracketed paste 处理。</p>
  */
 export function createTerminalMenuActions(
   deps: TerminalMenuActionDeps,
 ): Partial<Record<TerminalEditCommand, () => void | Promise<void>>> {
   const writeClipboard = deps.writeClipboard ?? defaultWriteClipboard;
-  const copySelection = async (clearAfter: boolean): Promise<void> => {
-    const ok = await writeClipboard(deps.selectedText);
-    if (ok && clearAfter) {
-      deps.term.clearSelection();
-    }
+  const copySelection = async (): Promise<void> => {
+    await writeClipboard(deps.selectedText);
     deps.term.focus();
   };
 
   return {
-    copy: () => copySelection(false),
-    cut: () => copySelection(true),
+    copy: () => copySelection(),
     selectAll: () => {
       deps.term.selectAll();
       deps.term.focus();

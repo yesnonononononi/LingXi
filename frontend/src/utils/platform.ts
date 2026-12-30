@@ -848,12 +848,26 @@ export function onNotificationActivate(handler: (payload: NotifyActivation) => v
   return window.desktopAPI.onNotificationActivate(handler);
 }
 
+/** 读取当前焦点输入框或文档的选中文本。 */
+function readSelectedText(): string {
+  const active = document.activeElement;
+  if (active instanceof HTMLTextAreaElement || active instanceof HTMLInputElement) {
+    const start = active.selectionStart;
+    const end = active.selectionEnd;
+    if (start !== null && end !== null && start !== end) {
+      return active.value.slice(start, end);
+    }
+    return '';
+  }
+  return window.getSelection()?.toString() ?? '';
+}
+
 /**
  * 执行一条文本编辑命令（右键菜单的剪切 / 复制 / 粘贴 / 全选）。
  *
- * <p>桌面端恒走主进程：`document.execCommand('paste')` 在 Chromium 里被禁用，
- * 只有宿主原生粘贴命令能读系统剪贴板且保留撤销栈。Web 端（`vite dev` 直接开浏览器）
- * 退回 `execCommand`，粘贴则读剪贴板后手动插入。</p>
+ * <p>`paste` 在桌面端走主进程原生剪贴板读出并派发 `paste` 事件；
+ * `cut` / `copy` / `selectAll` 直接在点击菜单项的同步用户手势内执行 `execCommand`
+ * （避免经异步 IPC 再 `eval` 丢失用户手势导致 WebView2 拒绝执行），失败时再退回 Clipboard API 兜底。</p>
  *
  * @param command 命令 id
  * @returns 命令是否真的派发出去（失败时返回 false，调用方无需额外提示）
@@ -862,21 +876,50 @@ export async function runTextEditCommand(command: TextEditCommand): Promise<bool
   if (typeof document === 'undefined') {
     return false;
   }
-  const bridge = isDesktop() ? window.desktopAPI?.edit : undefined;
-  if (bridge) {
+  if (command === 'paste') {
+    const bridge = isDesktop() ? window.desktopAPI?.edit : undefined;
+    if (bridge) {
+      try {
+        return await bridge(command);
+      } catch (err) {
+        console.error('执行文本命令失败:', err);
+        return false;
+      }
+    }
     try {
-      return await bridge(command);
+      const text = await navigator.clipboard.readText();
+      return text ? document.execCommand('insertText', false, text) : true;
     } catch (err) {
       console.error('执行文本命令失败:', err);
       return false;
     }
   }
-  if (command !== 'paste') {
-    return document.execCommand(command);
+  if (command === 'selectAll') {
+    return document.execCommand('selectAll');
+  }
+  const active = document.activeElement;
+  const selected = readSelectedText();
+  if (document.execCommand(command)) {
+    return true;
+  }
+  if (!selected || !navigator.clipboard?.writeText) {
+    return false;
   }
   try {
-    const text = await navigator.clipboard.readText();
-    return text ? document.execCommand('insertText', false, text) : true;
+    await navigator.clipboard.writeText(selected);
+    if (command === 'cut') {
+      if (active instanceof HTMLTextAreaElement || active instanceof HTMLInputElement) {
+        const start = active.selectionStart;
+        const end = active.selectionEnd;
+        if (start !== null && end !== null && start !== end && !active.readOnly && !active.disabled) {
+          active.setRangeText('', start, end, 'start');
+          active.dispatchEvent(new Event('input', {bubbles: true}));
+        }
+      } else if (active instanceof HTMLElement && active.isContentEditable) {
+        document.execCommand('delete');
+      }
+    }
+    return true;
   } catch (err) {
     console.error('执行文本命令失败:', err);
     return false;

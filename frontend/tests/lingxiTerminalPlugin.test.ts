@@ -215,10 +215,10 @@ describe('配色：ANSI 调色板必须跟主题走', () => {
   });
 });
 
-describe('终端右键菜单：复制、粘贴、剪切', () => {
-  test('按选区与会话运行状态过滤可用命令', () => {
+describe('终端右键菜单：复制、粘贴、全选', () => {
+  test('按选区与会话运行状态过滤可用命令（终端只读输出不提供剪切）', () => {
     assert.deepEqual(resolveTerminalMenuCommands({hasSelection: true, canWrite: true}), [
-      'cut', 'copy', 'paste', 'selectAll',
+      'copy', 'paste', 'selectAll',
     ]);
     assert.deepEqual(resolveTerminalMenuCommands({hasSelection: false, canWrite: true}), [
       'paste', 'selectAll',
@@ -231,13 +231,12 @@ describe('终端右键菜单：复制、粘贴、剪切', () => {
     ]);
   });
 
-  test('复制保留选区；剪切清空选区；粘贴交回宿主', async () => {
+  test('复制写入剪贴板并回焦；粘贴交回宿主', async () => {
     const written: string[] = [];
     const calls: string[] = [];
     const actions = createTerminalMenuActions({
       selectedText: 'npm run build',
       term: {
-        clearSelection: () => calls.push('clearSelection'),
         selectAll: () => calls.push('selectAll'),
         focus: () => calls.push('focus'),
       },
@@ -250,11 +249,8 @@ describe('终端右键菜单：复制、粘贴、剪切', () => {
     await actions.copy?.();
     assert.deepEqual(written, ['npm run build']);
     assert.deepEqual(calls, ['focus']);
-    await actions.cut?.();
-    assert.deepEqual(written, ['npm run build', 'npm run build']);
-    assert.deepEqual(calls, ['focus', 'clearSelection', 'focus']);
     await actions.selectAll?.();
-    assert.deepEqual(calls, ['focus', 'clearSelection', 'focus', 'selectAll', 'focus']);
+    assert.deepEqual(calls, ['focus', 'selectAll', 'focus']);
   });
 });
 
