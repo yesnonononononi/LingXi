@@ -65,6 +65,8 @@ public class H2SchemaInitializer implements SchemaInitializer {
             "scheduled_task",
             // 远程接入设备台账（V47）：token 有效性判据 = device_id 在这张表里存在。
             "remote_device",
+            // 外部 ACP 远端会话绑定（V75）：凭它续上原远端会话，续不上也才知道曾经有过历史。
+            "acp_remote_session",
             // 会话纯用户消息检索投影表：只追加纯文本，支撑侧栏会话搜索。
             "session_user_text");
 

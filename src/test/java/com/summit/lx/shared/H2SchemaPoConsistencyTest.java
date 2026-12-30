@@ -63,7 +63,9 @@ class H2SchemaPoConsistencyTest {
             com.summit.lx.goal.infrastructure.persistence.po.SessionGoalPO.class,
             com.summit.lx.workflow.infrastructure.persistence.po.ScheduledTaskPO.class,
             // 远程接入设备台账（V47）：鉴权判据面，列名与类型必须与基线脚本一致。
-            com.summit.lx.remote.infrastructure.persistence.po.RemoteDevicePO.class);
+            com.summit.lx.remote.infrastructure.persistence.po.RemoteDevicePO.class,
+            // 外部 ACP 远端会话绑定（V75）：续接原远端会话的指针。
+            com.summit.lx.acp.infrastructure.AcpRemoteSessionPO.class);
 
     /** 附录 A.2 的大文本列清单（逐列核对，缺一即错）。 */
     private static final List<String> LARGE_TEXT_COLUMNS = List.of(
@@ -84,6 +86,8 @@ class H2SchemaPoConsistencyTest {
             "checklist_step.content",
             "execution_resume_task.error_reason",
             "chat_turn.error_reason",
+            // 轮次提示（V76）：单独一列承载面向用户的提示正文，可能成段、不能进有界 VARCHAR。
+            "chat_turn.notice",
             "file_record.diff",
             // 指令预测（V15）：预测正文可长可短，按大文本存，别让模型输出挤进有界 VARCHAR。
             "instruction_predict.next_instruction",
@@ -102,7 +106,9 @@ class H2SchemaPoConsistencyTest {
             "session", "execution",
             "execution_resume_task", "session_token_audit_item",
             // 指令预测（V15）：一轮一条，行只插入不更新。
-            "instruction_predict");
+            "instruction_predict",
+            // 外部 ACP 远端会话绑定（V75）：一个 (会话, 节点) 至多一行。
+            "acp_remote_session");
 
     private static final Pattern CREATE_TABLE = Pattern.compile(
             "CREATE\\s+TABLE\\s+(?:IF\\s+NOT\\s+EXISTS\\s+)?(\\w+)\\s*\\(([\\s\\S]*?)\\n\\);",
@@ -178,9 +184,11 @@ class H2SchemaPoConsistencyTest {
                         + " WHERE TABLE_SCHEMA = 'PUBLIC'"
                         + " AND COLUMN_NAME IN ('UPDATE_TIME', 'UPDATED_AT', 'UPDATE_AT')"
                         + " AND COLUMN_ON_UPDATE IS NULL ORDER BY TABLE_NAME, COLUMN_NAME");
-        assertEquals(List.of("CHECKLIST.UPDATE_AT", "CHECKLIST_STEP.UPDATE_AT", "INSTRUCTION_PREDICT.UPDATE_TIME"), missing,
+        assertEquals(List.of("ACP_REMOTE_SESSION.UPDATED_AT", "CHECKLIST.UPDATE_AT", "CHECKLIST_STEP.UPDATE_AT",
+                        "INSTRUCTION_PREDICT.UPDATE_TIME"), missing,
                 "只有 checklist/checklist_step 的 update_at 由仓储显式写（SQLite 侧也没有触发器），"
-                        + "以及 instruction_predict.update_time（行只插入不更新、没有 touch 语义），其余必须带 ON UPDATE");
+                        + "instruction_predict.update_time（行只插入不更新、没有 touch 语义），"
+                        + "以及 acp_remote_session.updated_at（V75 发布后改不得，由仓储保存时显式写入），其余必须带 ON UPDATE");
 
         // 原 SQLite 侧 17 张 touch 表 + pending_task（V23）+ token_usage_ledger / token_usage_summary（V25）
         // + session_goal（V26）+ scheduled_task（V38）；再减去转 JSON 后退休的表（V44 四张 + V45 三张）。
