@@ -102,6 +102,12 @@ export function useVirtualScroll<T extends object>(options: VirtualScrollOptions
   let widthSettleTimer: ReturnType<typeof setTimeout> | null = null;
   let userScrollSeq = 0;
   let lastWrittenScrollTop: number | null = null;
+  /**
+   * 上次观测到的滚动容器内容总高：用于识别贴底跟随期间因内容略微回缩引起的浏览器 scrollTop 钳制。
+   * 置位：`writeScrollTop`、`sync`、`handleScroll`；清除：`resetWindow` 与组件卸载。
+   * 清不掉时仅影响首次高度比较，不会阻塞或吞掉用户主动上滑（受 `nearBottom` 与 `followBottom` 双重约束）。
+   */
+  let lastScrollHeight: number | null = null;
   let pendingRestore: {run: () => void; at: number} | null = null;
   let restoreQueued = false;
 
@@ -127,6 +133,7 @@ export function useVirtualScroll<T extends object>(options: VirtualScrollOptions
   };
 
   const writeScrollTop = (el: HTMLElement, target: number): void => {
+    lastScrollHeight = el.scrollHeight;
     if (Math.abs(target - el.scrollTop) <= 0.5) return;
     const before = el.scrollTop;
     el.scrollTop = target;
@@ -238,6 +245,7 @@ export function useVirtualScroll<T extends object>(options: VirtualScrollOptions
     lastHeadKey = null;
     lastAnchor = null;
     lastWrittenScrollTop = null;
+    lastScrollHeight = null;
     passes = 0;
   };
 
@@ -327,7 +335,15 @@ export function useVirtualScroll<T extends object>(options: VirtualScrollOptions
 
     const slots = renderSlots();
     const viewTop = el.getBoundingClientRect().top - listEl.getBoundingClientRect().top;
+    const prevScrollHeight = lastScrollHeight;
+    const currentScrollHeight = el.scrollHeight;
     const sticky = !fromUserScroll && shouldStickToBottom(el, prepended);
+    if (sticky && prevScrollHeight !== null && currentScrollHeight < prevScrollHeight - 0.5 && nearBottom(el)) {
+      // 内容略微回缩且浏览器已将 scrollTop 钳制到新底边；若 sync 早于原生 scroll 到达，
+      // 须预先登记已钳制的 scrollTop，避免紧随其后的原生 scroll 被误判为用户滚动。
+      lastWrittenScrollTop = el.scrollTop;
+    }
+    lastScrollHeight = currentScrollHeight;
     let anchor: VirtualWindowAnchor | null;
     if (sticky) {
       anchor = null;
@@ -393,11 +409,26 @@ export function useVirtualScroll<T extends object>(options: VirtualScrollOptions
 
   const handleScroll = (): boolean => {
     const el = options.container();
+    const prevScrollHeight = lastScrollHeight;
+    if (el) lastScrollHeight = el.scrollHeight;
     const isSelfScroll = el !== null
       && lastWrittenScrollTop !== null
       && Math.abs(el.scrollTop - lastWrittenScrollTop) <= 1;
     lastWrittenScrollTop = null;
     if (isSelfScroll) return true;
+
+    // 吸底跟随期间，内容高度略微回缩会让浏览器同步向下钳制 scrollTop 并派发原生 scroll；
+    // 此时仍停在新底边，不是用户主动上滑，须维持贴底同步并拦截冒泡，避免宿主误断吸底。
+    const isBottomShrinkClamp = el !== null
+      && options.followBottom?.() === true
+      && prevScrollHeight !== null
+      && el.scrollHeight < prevScrollHeight - 0.5
+      && nearBottom(el);
+    if (isBottomShrinkClamp) {
+      passes = 0;
+      sync(false);
+      return true;
+    }
 
     userScrollSeq++;
     passes = 0;
@@ -455,6 +486,7 @@ export function useVirtualScroll<T extends object>(options: VirtualScrollOptions
     observer = null;
     pendingRestore = null;
     lastWrittenScrollTop = null;
+    lastScrollHeight = null;
     if (widthSettleTimer !== null) {
       clearTimeout(widthSettleTimer);
       widthSettleTimer = null;
@@ -472,10 +504,18 @@ export function useVirtualScroll<T extends object>(options: VirtualScrollOptions
     if (!el) return;
     lastAnchor = null;
     const before = el.scrollTop;
-    writeScrollTop(el, el.scrollHeight);
+    const currentHeight = el.scrollHeight;
+    const shrankAtBottom = lastScrollHeight !== null
+      && currentHeight < lastScrollHeight - 0.5
+      && nearBottom(el);
+    writeScrollTop(el, currentHeight);
     if (Math.abs(el.scrollTop - before) > 0.5) {
       passes = 0;
       scheduleFrame();
+    } else if (shrankAtBottom) {
+      // 内容回缩时浏览器已先钳制 scrollTop 并排队原生 scroll，此时写入 scrollHeight 无位移，
+      // 须登记当前已钳制的位置，避免随后到达的原生 scroll 被 handleScroll 误判为用户滚动。
+      lastWrittenScrollTop = el.scrollTop;
     }
   };
 

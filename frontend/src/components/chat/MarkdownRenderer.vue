@@ -15,6 +15,7 @@ import {revealFileInFolder} from '../../utils/platform';
 import {resolveLocalImageUrl} from '../../utils/localImageThumb';
 import {FILE_PREVIEW_KEY} from '../../types/filePreview';
 import {useCopyFeedback} from '../../composables/useCopyFeedback';
+import {useStreamingHeightFloor} from '../../composables/useStreamingHeightFloor';
 import {useTheme} from '../../composables/useTheme';
 import {useThinkingText} from '../../composables/useThinkingText';
 import {t} from '../../i18n';
@@ -118,7 +119,17 @@ const localImageSelector = `.${LOCAL_IMAGE_FRAME_CLASS}`;
 
 /* ============================ 本地图片 ============================ */
 
+const containerRef = ref<HTMLElement>();
 const bodyRef = ref<HTMLElement>();
+
+/**
+ * 流式渲染单调最小高度底线：统一收口到 MarkdownRenderer，同时覆盖过程区流式文本
+ * （process-text）与正文区（MessageBodyDefault），避免语法闭合引起瞬时缩高塌陷。
+ */
+const {style: streamingFloorStyle} = useStreamingHeightFloor({
+  target: containerRef,
+  active: () => Boolean(streaming.value && renderedHtml.value),
+});
 
 /**
  * 给正文里的本地图片补上缩略地址。
@@ -305,11 +316,13 @@ const handleContainerClick = async (event: MouseEvent) => {
 
 <template>
   <div
+    ref="containerRef"
     class="markdown-container markdown-stream-flow select-text"
     :class="[
       'text-lx-primary-soft',
       { 'is-streaming': props.isThinking }
     ]"
+    :style="streamingFloorStyle"
     @click="handleContainerClick"
     @keydown="handleContainerKeydown"
   >

@@ -566,3 +566,53 @@ test('useVirtualScroll 达到阈值且容器 clientHeight=0 时按 initialViewHe
   );
   assert.ok(api.plan.value.bottomSpacer > 0, '剩余未挂载行必须由 bottomSpacer 撑起总高');
 });
+
+test('贴底流式跟随期间末条消息轻微回缩被浏览器钳制 scrollTop，不误判为用户上滑（scroll 先于或晚于 scrollToBottom）', async t => {
+  const initial = Array.from({length: 25}, (_, i) => makeMessage(`m-${i}`));
+  const ctx = mountVirtualScroll(t, initial, {containerHeight: 400, followBottom: true});
+  await ctx.flushFrames();
+
+  // 先让末条消息流式增高并完成吸底
+  ctx.world.rowHeights.set('m-24', 260);
+  ctx.api.scrollToBottom();
+  assert.equal(ctx.api.handleScroll(), true);
+  await ctx.flushFrames();
+  const peakMaxScroll = ctx.world.containerEl.scrollHeight - ctx.world.containerEl.clientHeight;
+  assert.equal(ctx.world.containerEl.scrollTop, peakMaxScroll);
+
+  // 场景 A：语法闭合导致末条消息回缩 24px，浏览器同步把 scrollTop 钳制到新底边并先派发 scroll
+  ctx.world.rowHeights.set('m-24', 236);
+  const clampedA = ctx.world.containerEl.scrollHeight - ctx.world.containerEl.clientHeight;
+  ctx.world.setRawScrollTop(clampedA);
+  assert.equal(
+    ctx.api.handleScroll(),
+    true,
+    '贴底布局回缩引起的 scrollTop 钳制必须识别并拦截，不得误判为用户上滑或透传宿主切断吸底',
+  );
+  await ctx.flushFrames();
+  assert.equal(ctx.world.containerEl.scrollTop, clampedA, '收缩后仍应贴在新底边');
+
+  // 场景 B：再次增高后回缩 24px，但 ResizeObserver / scrollToBottom 先于原生 scroll 执行
+  ctx.world.rowHeights.set('m-24', 280);
+  ctx.api.scrollToBottom();
+  assert.equal(ctx.api.handleScroll(), true);
+  await ctx.flushFrames();
+
+  ctx.world.rowHeights.set('m-24', 256);
+  const clampedB = ctx.world.containerEl.scrollHeight - ctx.world.containerEl.clientHeight;
+  ctx.world.setRawScrollTop(clampedB);
+  ctx.api.scrollToBottom();
+  assert.equal(
+    ctx.api.handleScroll(),
+    true,
+    'scrollToBottom 先于钳制 scroll 到达时，随后的原生 scroll 仍必须识别为程序/布局自身滚动',
+  );
+  await ctx.flushFrames();
+
+  // 对照：随后用户真正向上滚动 24px，绝不能被吞掉
+  const userTarget = clampedB - 24;
+  ctx.world.containerEl.scrollTop = userTarget;
+  assert.equal(ctx.api.handleScroll(), false, '用户真实上滑必须返回 false 透传给宿主');
+  await ctx.flushFrames();
+  assert.equal(ctx.world.containerEl.scrollTop, userTarget, '用户真实上滑后不得被拉回底部');
+});
