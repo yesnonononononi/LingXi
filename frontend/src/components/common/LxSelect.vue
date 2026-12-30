@@ -201,7 +201,7 @@ function updatePosition(): void {
   if (!isOpen.value || !triggerRef.value) return;
   const rect = triggerRef.value.getBoundingClientRect();
   const margin = 8;
-  const gap = isSettings.value ? 6 : 10;
+  const gap = isSettings.value ? 6 : 8;
   const available = window.innerWidth - margin * 2;
   const above = Math.max(0, rect.top - gap - margin);
   const below = Math.max(0, window.innerHeight - rect.bottom - gap - margin);

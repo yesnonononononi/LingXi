@@ -113,7 +113,7 @@ const submitCreate = (): void => {
 
 <template>
   <SlotOutlet name="conversation.input.popoverShell" kind="hoc" entry-key="branch" :owner="{ kind: 'branch' }">
-    <div class="bottom-full mb-1 z-50 absolute left-0">
+    <div class="bottom-full mb-2 z-50 absolute left-0">
       <div
         data-slot="chat-input-branch-menu"
         data-testid="chat-branch-menu"

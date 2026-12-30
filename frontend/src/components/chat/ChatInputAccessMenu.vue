@@ -68,7 +68,7 @@ const modeWarn = (mode: AgentPermissionMode): boolean => isAccessModeMismatch(mo
 <template>
   <!-- 外层是定位参照：触发器在工具栏最左（紧贴 + 按钮），居中展开会探出输入卡片左沿，改贴触发器左沿 -->
   <SlotOutlet name="conversation.input.popoverShell" kind="hoc" entry-key="access" :owner="{ kind: 'access' }">
-  <div class="bottom-full z-50 absolute left-0">
+  <div class="bottom-full mb-2 z-50 absolute left-0">
   <div
     data-slot="chat-input-access-menu"
     class="w-[228px] p-1 rounded-[14px] border lx-material-popover origin-bottom [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both] motion-reduce:[animation:none]"
