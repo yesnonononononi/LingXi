@@ -30,6 +30,11 @@ public class GitCwdSessionAdapter implements CwdSessionPort {
     }
 
     @Override
+    public void requireNoUnfinishedUnder(String directory) {
+        purger.requireNoUnfinishedUnder(directory, REJECTION_MESSAGE);
+    }
+
+    @Override
     public int purgeRootSessionsUnder(String directory) {
         return purger.purgeByCwd(directory, REJECTION_MESSAGE);
     }

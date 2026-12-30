@@ -27,8 +27,9 @@ import java.util.List;
 /**
  * 工作树管理：列表、创建、移除、清理失效记录。
  *
- * <p>主工作树不可移除；不带 {@code force} 时目标工作树有未提交改动或被锁定会失败，由 git 给出原因。
- * 目录名下的会话（cwd 指向该工作树）在移除前先扫出来交给用户，同意时随工作树一并清掉。</p>
+ * <p>主工作树不可移除；不带 {@code force} 时目标工作树有未提交改动或被锁定会失败，由 git 给出原因，
+ * 带 {@code force} 时连锁定一并越过（git 的 {@code -f -f}）。目录名下的会话（cwd 指向该工作树）在移除前
+ * 先扫出来交给用户，同意时随工作树一并清掉。</p>
  */
 @Service
 @RequiredArgsConstructor
@@ -86,7 +87,8 @@ public class GitWorktreeService {
     /**
      * 扫出 cwd 指向该工作树的会话，供移除前询问用户是否一并删除。
      *
-     * <p>只认本仓库登记在册的工作树：路径先按工作树列表校验过，任意目录名换不来一份会话清单。</p>
+     * <p>只认本仓库登记在册的工作树：路径先按工作树列表校验过，任意目录名换不来一份会话清单。
+     * 主工作树与移除路径用同一道校验——它不可移除，也就没有「它名下的会话清单」可言。</p>
      *
      * @param query 工作区目录与工作树目录
      * @return 受影响会话清单；为空表示没有会话绑在这个目录上
@@ -94,7 +96,7 @@ public class GitWorktreeService {
     public GitWorktreeSessionsVO affectedSessions(GitWorktreeSessionsQuery query) {
         Path root = locator.requireRoot(GitRepositoryLocator.directoryOf(query.cwd()));
         Path target = targetDirectory(query.targetPath());
-        requireWorktree(root, target);
+        requireRemovable(root, target);
         String directory = realPath(target).toString();
         return new GitWorktreeSessionsVO(sessions.findRootSessionsUnder(directory).stream()
                 .map(bound -> new GitWorktreeSessionsVO.SessionRef(String.valueOf(bound.id()), bound.title()))
@@ -108,26 +110,31 @@ public class GitWorktreeService {
      * 被锁）却已经把会话删掉，是不可挽回的删数据；现在的顺序里任何失败只留下「工作树已走、会话还在」，
      * 用户重试或手工删会话都还能收场。</p>
      *
+     * <p>代价是会话的执行闸门会落在目录已经删掉之后，所以动 git 之前先用只读预检问一次
+     * （{@link CwdSessionPort#requireNoUnfinishedUnder}）：有执行没走完当场拒绝，工作树仍在原处，
+     * 用户处理完执行再回来。预检到真删之间仍可能被人插一脚，清理时那一次闸门照旧保留。</p>
+     *
      * @param command 目标目录、强制标记与是否连带删会话
      * @return 移除后的工作树列表
      */
     public GitWorktreeListVO remove(GitWorktreeRemoveCommand command) {
         Path root = locator.requireRoot(GitRepositoryLocator.directoryOf(command.cwd()));
         Path target = targetDirectory(command.targetPath());
-        GitWorktree entry = requireWorktree(root, target);
-        if (entry.isMain()) {
-            throw new ClientException("主工作树不能移除");
-        }
+        GitWorktree entry = requireRemovable(root, target);
         // 会话落的 cwd 是目录的真实路径（建树时经 toRealPath 归一），所以必须在目录还在时先把真实路径算出来：
         // 移除后再算只能回落字面路径，父目录带联接点或大小写不一致时就对不上会话。
         String directory = realPath(target).toString();
-        // 锁定的工作树 git 只认「解锁 + 强制移除」两步：用户已确认强制，这里显式解锁，不让它卡死在命令行。
-        if (command.force() && entry.locked()) {
-            executor.executeOrThrow(GitCommand.local(root, "worktree", "unlock", target.toString()));
+        if (command.deleteSessions()) {
+            sessions.requireNoUnfinishedUnder(directory);
         }
         List<String> args = new ArrayList<>(List.of("worktree", "remove"));
         if (command.force()) {
             args.add("--force");
+            // 锁定的工作树 git 只认 -f -f（单个 -f 会说 use 'remove -f -f'）。先前单独 unlock 再 remove
+            // 会在 remove 失败时白丢锁，锁原因也跟着没。
+            if (entry.locked()) {
+                args.add("--force");
+            }
         }
         args.add(target.toString());
         executor.executeOrThrow(GitCommand.local(root, args.toArray(String[]::new)));
@@ -155,6 +162,15 @@ public class GitWorktreeService {
                 .filter(item -> sameLocation(item.path(), target))
                 .findFirst()
                 .orElseThrow(() -> new ClientException("未找到该工作树: " + target));
+    }
+
+    /** 可被移除的工作树：扫描与移除共用这一道校验，主工作树两个入口都过不去。 */
+    private GitWorktree requireRemovable(Path root, Path target) {
+        GitWorktree entry = requireWorktree(root, target);
+        if (entry.isMain()) {
+            throw new ClientException("主工作树不能移除");
+        }
+        return entry;
     }
 
     private List<GitWorktree> worktrees(Path root) {

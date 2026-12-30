@@ -1498,6 +1498,7 @@ const {
   handleDeleteSession,
   handleDeleteSessions,
   handleSessionsRemoved,
+  reconcileSessionList,
   handleRenameSession,
   handleTogglePin,
   handleExportSession,
@@ -1680,6 +1681,11 @@ const {
   projectName: headerProjectName,
   activeWorkspaceDir,
   toast,
+  // 连带删掉的会话要问后端报不了（删的是一整棵树）：先把本地行收掉，再按权威重拉兼接扫描到删除之间的新会话。
+  onSessionsPurged: async (ids) => {
+    handleSessionsRemoved([...ids]);
+    await reconcileSessionList();
+  },
 });
 setBeforeSendPrepare(prepareWorktreeSend);
 

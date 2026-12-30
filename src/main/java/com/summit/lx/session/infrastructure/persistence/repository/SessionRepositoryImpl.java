@@ -335,7 +335,11 @@ public class SessionRepositoryImpl extends AbstractRepository<Session, SessionPO
     }
 
     /**
-     * 某个项目目录下的根会话：匹配物理目录 {@code cwd} 或逻辑归属项目目录 {@code project_dir}。
+     * 目录下的根会话：匹配物理目录 {@code cwd} 或逻辑归属项目目录 {@code project_dir}。
+     *
+     * <p>侧栏会话落库时同样是 {@code root_session_id = 0} 且继承来源会话的 cwd，但它是依附关系，
+     * 随来源树一起被删（{@link #resolveTreeIds} 按整棵树反查）。算进来会让「该目录下有几个会话」
+     * 把用户在主列表里根本看不见的侧栏会话也数进去。</p>
      */
     @Override
     public List<Session> findRootSessionsByCwd(String cwd) {
@@ -348,6 +352,7 @@ public class SessionRepositoryImpl extends AbstractRepository<Session, SessionPO
                                 .or()
                                 .eq(SessionPO::getProjectDir, normalized))
                         .eq(SessionPO::getRootSessionId, SessionPO.ROOT_SESSION_ID)
+                        .ne(SessionPO::getSource, SessionSource.SIDE.name())
                         .orderByAsc(SessionPO::getId))
                 .stream().map(this::toModel).toList();
     }

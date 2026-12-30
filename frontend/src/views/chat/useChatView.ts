@@ -1079,6 +1079,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     handleDeleteSession: sessionList.handleDeleteSession,
     handleDeleteSessions: sessionList.handleDeleteSessions,
     handleSessionsRemoved: sessionList.handleSessionsRemoved,
+    reconcileSessionList: sessionList.reconcileSessionList,
     handleRenameSession: sessionList.handleRenameSession,
     handleTogglePin: sessionList.handleTogglePin,
     handleExportSession,

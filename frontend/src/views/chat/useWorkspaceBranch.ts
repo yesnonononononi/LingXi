@@ -39,6 +39,8 @@ export interface WorkspaceBranchOptions {
   activeWorkspaceDir: ComputedRef<string | null>;
   /** 轻提示回调 */
   toast: (message: string, tone?: ToastType) => void;
+  /** 连带删掉的会话 id：侧栏列表、分屏面板与当前会话由外层收口，本 hook 不理会话列表 */
+  onSessionsPurged?: (ids: readonly string[]) => void | Promise<void>;
 }
 
 /**
@@ -274,13 +276,24 @@ export function useWorkspaceBranch(options: WorkspaceBranchOptions) {
   };
 
   /**
+   * 重拉分支视图，前提是「当前会话的工作目录还是它」。
+   *
+   * <p>移除流程跨多次 await，中途用户可能已切到另一个工作区：那时候拿旧 cwd 的列表去覆盖
+   * 新工作区的视图，就是把 A 仓库的分支列表挂到 B 仓库下面（seq 守卫拦不住 —— 这一发反而是最新的一发）。</p>
+   */
+  const reloadIfSameWorkspace = async (cwd: string): Promise<void> => {
+    if (activeWorkspaceDir.value !== cwd) return;
+    await loadWorkspaceBranches(cwd, { silent: true });
+  };
+
+  /**
    * 移除请求失败后的收尾：先按服务端实况刷一次视图，再报原因。
    *
-   * <p>请求失败不等于盘上什么都没变：会话清理的闸门发生在工作树已经移除之后（该目录下仍有
-   * 执行未结束）。不刷的话分支会永远显示成「已检出」。</p>
+   * <p>请求失败不等于盘上什么都没变：移除后清会话仍可能被闸门拦下（预检到清理之间又跑起了执行）。
+   * 不刷的话分支会永远显示成「已检出」。</p>
    */
   const syncAfterRemoveFailure = async (cwd: string, reason: string): Promise<void> => {
-    await loadWorkspaceBranches(cwd, { silent: true });
+    await reloadIfSameWorkspace(cwd);
     toast(reason, 'danger');
   };
 
@@ -318,7 +331,9 @@ export function useWorkspaceBranch(options: WorkspaceBranchOptions) {
     }
   };
 
-  const applyDeletedBranchList = (branch: string, branches: string[]): void => {
+  /** 分支列表只往当前工作区的视图上写：分支删除同样跨多次 await，中途切了工作区就不再落笔。 */
+  const applyDeletedBranchList = (cwd: string, branch: string, branches: string[]): void => {
+    if (activeWorkspaceDir.value !== cwd) return;
     localWorkspaceBranches.value = branches;
     if (pendingWorktree.value?.name === branch) {
       pendingWorktree.value = null;
@@ -333,7 +348,7 @@ export function useWorkspaceBranch(options: WorkspaceBranchOptions) {
   ): Promise<BranchDeleteOutcome> => {
     const safeResult = await tryDeleteBranch(cwd, branch, false);
     if (safeResult.ok) {
-      applyDeletedBranchList(branch, safeResult.branches);
+      applyDeletedBranchList(cwd, branch, safeResult.branches);
       return { status: 'deleted' };
     }
     if (!isBranchNotMergedError(safeResult.reason)) {
@@ -356,7 +371,7 @@ export function useWorkspaceBranch(options: WorkspaceBranchOptions) {
     }
     const forceResult = await tryDeleteBranch(cwd, branch, true);
     if (forceResult.ok) {
-      applyDeletedBranchList(branch, forceResult.branches);
+      applyDeletedBranchList(cwd, branch, forceResult.branches);
       return { status: 'deleted' };
     }
     return { status: 'failed', reason: forceResult.reason };
@@ -372,87 +387,109 @@ export function useWorkspaceBranch(options: WorkspaceBranchOptions) {
     }
   };
 
+  /** 移除流程进行中：谁置位 —— 进入入口；谁清除 —— finally。中途重复触发只会叠出两套删除。 */
+  let removingWorktree = false;
+
   /**
    * 移除工作树（可选连同删除本地分支与 cwd 指向它的会话）：
-   * 1) 展示完整工作树路径做操作确认；
-   * 2) 扫出 cwd 指向该工作树的会话，有则问用户是否一并删除（结果作为请求里的布尔下发）；
+   * 1) 先扫出 cwd 指向该工作树的会话并问清「会话怎么办」—— 这一步怎么退都不产生副作用；
+   * 2) 再展示完整工作树路径做销毁确认，文案写明会话的处理结果，取消即中止整次移除；
    * 3) 优先走安全移除，被 git 拒绝（未提交改动 / 锁定）则二次确认后强制移除；
    * 4) 若需要连同删除分支，再走安全删分支并在未合并时提供二次强制确认。
+   *
+   * <p>销毁确认必须压在最后：弹窗被 Esc 或遮罩关掉等于取消，不得顺带把工作树删掉。</p>
    */
   const handleRemoveWorktree = async (request: RemoveBranchWorktreeRequest): Promise<void> => {
     const cwd = activeWorkspaceDir.value;
-    if (!cwd) return;
-    const {branch, path, deleteBranch} = request;
+    if (!cwd || removingWorktree) return;
+    removingWorktree = true;
+    try {
+      const {branch, path, deleteBranch} = request;
 
-    const confirmed = await confirm(
-      deleteBranch
-        ? {
-            title: t('chat.input.branchWorktreeRemoveWithBranchConfirmTitle'),
-            content: t('chat.input.branchWorktreeRemoveWithBranchConfirmContent', { branch, path }),
-            warning: t('chat.input.branchWorktreeRemoveWithBranchConfirmWarning', { branch }),
-            type: 'danger',
-            confirmText: t('chat.input.branchWorktreeRemoveWithBranchConfirmAction'),
-          }
-        : {
-            title: t('chat.input.branchWorktreeRemoveConfirmTitle'),
-            content: t('chat.input.branchWorktreeRemoveConfirmContent', { branch, path }),
-            type: 'warning',
-            confirmText: t('chat.input.branchWorktreeRemoveConfirmAction'),
-          },
-    );
-    if (!confirmed) return;
-
-    const scan = await tryAffectedWorktreeSessions(cwd, path);
-    if (!scan.ok) {
-      toast(scan.reason, 'danger');
-      return;
-    }
-    const deleteSessions = scan.items.length > 0 && await confirm({
-      title: t('chat.input.branchWorktreeSessionsTitle'),
-      content: t('chat.input.branchWorktreeSessionsContent', {
-        sessions: scan.items.map(item => `· ${item.title}`).join('\n'),
-      }),
-      warning: t('chat.input.branchWorktreeSessionsWarning'),
-      type: 'danger',
-      confirmText: t('chat.input.branchWorktreeSessionsDeleteAction'),
-      cancelText: t('chat.input.branchWorktreeSessionsKeepAction'),
-    });
-
-    let removeResult = await tryRemoveWorktree(cwd, path, false, deleteSessions);
-    if (!removeResult.ok) {
-      if (!isWorktreeForceableError(removeResult.reason)) {
-        await syncAfterRemoveFailure(cwd, removeResult.reason);
+      const scan = await tryAffectedWorktreeSessions(cwd, path);
+      if (!scan.ok) {
+        toast(scan.reason, 'danger');
         return;
       }
-      const forceRemoveConfirmed = await confirm({
-        title: t('chat.input.branchWorktreeForceRemoveTitle'),
-        content: t('chat.input.branchWorktreeForceRemoveContent', { path, reason: removeResult.reason }),
-        warning: t('chat.input.branchWorktreeForceRemoveWarning'),
+      const deleteSessions = scan.items.length > 0 && await confirm({
+        title: t('chat.input.branchWorktreeSessionsTitle'),
+        content: t('chat.input.branchWorktreeSessionsContent', {
+          sessions: scan.items.map(item => `· ${item.title}`).join('\n'),
+        }),
+        warning: t('chat.input.branchWorktreeSessionsWarning'),
         type: 'danger',
-        confirmText: t('chat.input.branchWorktreeForceRemoveAction'),
+        confirmText: t('chat.input.branchWorktreeSessionsDeleteAction'),
+        cancelText: t('chat.input.branchWorktreeSessionsKeepAction'),
       });
-      if (!forceRemoveConfirmed) return;
 
-      removeResult = await tryRemoveWorktree(cwd, path, true, deleteSessions);
+      // 会话的处理结果摆进销毁确认：上一问只是回答问题，这一问才是不可撤销的那一下。
+      const sessionNote = scan.items.length === 0
+        ? ''
+        : `\n${t(
+          deleteSessions
+            ? 'chat.input.branchWorktreeSessionsIncluded'
+            : 'chat.input.branchWorktreeSessionsKept',
+          {count: scan.items.length},
+        )}`;
+      const confirmed = await confirm(
+        deleteBranch
+          ? {
+              title: t('chat.input.branchWorktreeRemoveWithBranchConfirmTitle'),
+              content: t('chat.input.branchWorktreeRemoveWithBranchConfirmContent', { branch, path }) + sessionNote,
+              warning: t('chat.input.branchWorktreeRemoveWithBranchConfirmWarning', { branch }),
+              type: 'danger',
+              confirmText: t('chat.input.branchWorktreeRemoveWithBranchConfirmAction'),
+            }
+          : {
+              title: t('chat.input.branchWorktreeRemoveConfirmTitle'),
+              content: t('chat.input.branchWorktreeRemoveConfirmContent', { branch, path }) + sessionNote,
+              type: 'warning',
+              confirmText: t('chat.input.branchWorktreeRemoveConfirmAction'),
+            },
+      );
+      if (!confirmed) return;
+
+      let removeResult = await tryRemoveWorktree(cwd, path, false, deleteSessions);
       if (!removeResult.ok) {
-        await syncAfterRemoveFailure(cwd, removeResult.reason);
+        if (!isWorktreeForceableError(removeResult.reason)) {
+          await syncAfterRemoveFailure(cwd, removeResult.reason);
+          return;
+        }
+        const forceRemoveConfirmed = await confirm({
+          title: t('chat.input.branchWorktreeForceRemoveTitle'),
+          content: t('chat.input.branchWorktreeForceRemoveContent', { path, reason: removeResult.reason }),
+          warning: t('chat.input.branchWorktreeForceRemoveWarning'),
+          type: 'danger',
+          confirmText: t('chat.input.branchWorktreeForceRemoveAction'),
+        });
+        if (!forceRemoveConfirmed) return;
+
+        removeResult = await tryRemoveWorktree(cwd, path, true, deleteSessions);
+        if (!removeResult.ok) {
+          await syncAfterRemoveFailure(cwd, removeResult.reason);
+          return;
+        }
+      }
+
+      if (deleteSessions) {
+        await options.onSessionsPurged?.(scan.items.map(item => item.id));
+      }
+      // 工作树已移除：先同步一次视图，后续分支删除失败或用户取消时界面仍反映真实状态。
+      await reloadIfSameWorkspace(cwd);
+      if (!deleteBranch) {
+        toast(t('chat.input.branchWorktreeRemoved'), 'success');
         return;
       }
-    }
-
-    // 工作树已移除：先同步一次视图，后续分支删除失败或用户取消时界面仍反映真实状态。
-    await loadWorkspaceBranches(cwd, { silent: true });
-    if (!deleteBranch) {
-      toast(t('chat.input.branchWorktreeRemoved'), 'success');
-      return;
-    }
-    const outcome = await deleteBranchWithConfirm(cwd, branch, true);
-    if (outcome.status === 'deleted') {
-      toast(t('chat.input.branchWorktreeRemovedWithBranch', { branch }), 'success');
-    } else if (outcome.status === 'kept') {
-      toast(t('chat.input.branchWorktreeRemovedBranchKept', { branch }), 'info');
-    } else {
-      toast(t('chat.input.branchWorktreeRemovedBranchDeleteFailed', { branch, reason: outcome.reason }), 'danger');
+      const outcome = await deleteBranchWithConfirm(cwd, branch, true);
+      if (outcome.status === 'deleted') {
+        toast(t('chat.input.branchWorktreeRemovedWithBranch', { branch }), 'success');
+      } else if (outcome.status === 'kept') {
+        toast(t('chat.input.branchWorktreeRemovedBranchKept', { branch }), 'info');
+      } else {
+        toast(t('chat.input.branchWorktreeRemovedBranchDeleteFailed', { branch, reason: outcome.reason }), 'danger');
+      }
+    } finally {
+      removingWorktree = false;
     }
   };
 
