@@ -90,10 +90,16 @@ public final class WorkspaceDirResolver {
     /**
      * 生成草稿会话去重键：{@code cwd:none} 或 {@code cwd:<sha256前32位>}。
      *
+     * <p><b>前缀 {@code cwd:} 是历史命名</b>：值取的是会话<b>逻辑归属的项目目录</b>，
+     * 不是物理工作目录 —— 同一项目的不同工作树会话必须共用同一条待发草稿。
+     * 前缀保持不变是因为它已写进历史数据，改它等于让存量草稿键全部失配。</p>
+     *
      * <p>Windows 平台不区分路径大小写，哈希前统一小写以避免同目录生成两个草稿键。</p>
+     *
+     * @param dir 逻辑归属的项目目录；为空时取 {@code cwd:none} 哨兵
      */
-    public static String draftKeyForCwd(String cwd) {
-        String normalized = normalizeString(cwd);
+    public static String draftKeyForDir(String dir) {
+        String normalized = normalizeString(dir);
         if (normalized == null) {
             return "cwd:none";
         }

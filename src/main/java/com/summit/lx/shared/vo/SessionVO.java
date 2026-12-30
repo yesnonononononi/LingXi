@@ -13,7 +13,7 @@ import java.time.Instant;
 
 /** 列表、详情与会话树共用的会话视图。 */
 @Data
-@Builder
+@Builder(toBuilder = true)
 public class SessionVO {
     @JsonSerialize(using = ToStringSerializer.class)
     private Long id;

@@ -85,6 +85,24 @@ public class SessionRepositoryImpl extends AbstractRepository<Session, SessionPO
                 .setSql("version = version + 1"));
     }
 
+    /**
+     * 草稿首条命令建出工作树后的目录迁移：只改 {@code cwd} 与版本，{@code project_dir} 不动。
+     *
+     * <p>条件里带「还是草稿」，命中 0 行就是「已被并发转正」，由调用方抛错触发事务回滚
+     * 与工作树补偿；这里不抛异常，只把事实回给调用方。</p>
+     */
+    @Override
+    public boolean relocateDraftCwd(Long sessionId, String cwd) {
+        if (sessionId == null || cwd == null || cwd.isBlank()) {
+            return false;
+        }
+        return sessionMapper.update(null, Wrappers.<SessionPO>lambdaUpdate()
+                .eq(SessionPO::getId, sessionId)
+                .isNotNull(SessionPO::getDraftKey)
+                .set(SessionPO::getCwd, cwd)
+                .setSql("version = version + 1")) == 1;
+    }
+
     /** 自动改名：一条条件语句，命中 0 行即「本次改名被忽略」，不抛异常。 */
     @Override
     public boolean renameAuto(Long sessionId, String name) {

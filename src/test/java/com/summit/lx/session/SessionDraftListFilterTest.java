@@ -49,7 +49,7 @@ import static org.mockito.Mockito.when;
 class SessionDraftListFilterTest {
 
     private static final String WORKSPACE_A = "/tmp/ws-a";
-    private static final String DRAFT_KEY_A = com.summit.lx.workspace.application.policy.WorkspaceDirResolver.draftKeyForCwd(WORKSPACE_A);
+    private static final String DRAFT_KEY_A = com.summit.lx.workspace.application.policy.WorkspaceDirResolver.draftKeyForDir(WORKSPACE_A);
     private static final String DEFAULT_NAME = "新会话";
     private static final String EXECUTION_ID = "910001";
     private static final long TURN_ID = 779L;

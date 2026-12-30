@@ -234,19 +234,28 @@ public class ChatController {
         return Result.success("已受理，正在恢复");
     }
 
-    /** 请求 → 命令：{@code /plan} 开关由请求显式声明，后端不再按会话状态推断。团队按会话绑定取值。 */
+    /** 请求 → 命令：{@code /plan} 开关与工作树意图由请求显式声明。团队按会话绑定取值。 */
     private ChatCommand command(ChatRequest request, List<String> imageUrls) {
         return new ChatCommand(request.input(),
                 // 本轮模型不由请求声明：一律由服务端记录（Agent 绑定 / 显式跟随默认模型 / 单例默认模型）解析，
                 // 采信请求带来的 modelId 等于让输入栏的展示回落值变成真实选择。
                 // 执行身份也不由请求声明（同模型）：团队指挥者 / 会话 executor_agent_id / 默认智能体才是真源。
                 new ChatCommand.Target(request.sessionId(), null, request.cwd(),
-                        request.messageId()),
+                        request.messageId(), worktreeIntent(request)),
                 Boolean.TRUE.equals(request.plan()),
                 ChatCommand.Attachments.of(request.draftImageIds(), imageUrls, request.attachmentIds()),
                 inputSchemas(request.inputSchemas()),
                 request.commandId()
         );
+    }
+
+    /** 工作树创建意图：没给分支名就是没有意图；「是否新建分支」缺省为否（复用已有分支）。 */
+    private static ChatCommand.WorktreeIntent worktreeIntent(ChatRequest request) {
+        String branch = request.worktreeBranch();
+        if (branch == null || branch.isBlank()) {
+            return null;
+        }
+        return new ChatCommand.WorktreeIntent(branch, Boolean.TRUE.equals(request.worktreeCreateBranch()));
     }
 
     /**

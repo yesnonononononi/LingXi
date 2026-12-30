@@ -39,23 +39,43 @@ public record ChatCommand(
 ) {
 
     /**
-     * 本次对话的定位与路由目标（会话、模型、工作区、重发消息）。
+     * 本次对话的定位与路由目标（会话、模型、工作区、重发消息、工作树意图）。
      *
      * <p>{@code modelId} 只由服务端记录声明（定时任务在任务配置里显式保存的模型）；
      * 聊天请求不携带它，{@code ChatController#command} 一律传 {@code null}。</p>
      *
      * <p><b>本轮由哪个 Agent 执行不由请求声明</b>：真源是会话的执行绑定
      * （团队指挥者 / 会话执行体 / 未指定即内置默认智能体），见 {@code RequestPreparer#resolveBinding}。</p>
+     *
+     * @param worktreeIntent 首条命令要求在新工作树中启动的意图；{@code null} 表示不带
      */
-    public record Target(Long sessionId, Long modelId, String cwd, Long messageId) {
+    public record Target(Long sessionId, Long modelId, String cwd, Long messageId,
+                         WorktreeIntent worktreeIntent) {
+
+        /** 兼容存量调用点的四参构造：不带工作树意图。 */
+        public Target(Long sessionId, Long modelId, String cwd, Long messageId) {
+            this(sessionId, modelId, cwd, messageId, null);
+        }
 
         public static Target empty() {
-            return new Target(null, null, null, null);
+            return new Target(null, null, null, null, null);
         }
 
         public static Target ofSession(Long sessionId) {
-            return new Target(sessionId, null, null, null);
+            return new Target(sessionId, null, null, null, null);
         }
+    }
+
+    /**
+     * 首条聊天命令携带的工作树创建意图。
+     *
+     * <p>只在待发草稿会话上成立：工作树在受理事务内建出来，会话的 {@code cwd} 随之迁到新目录，
+     * 首条消息的转正与执行登记与之同事务完成。
+     *
+     * @param branch       目标分支名（新建或已存在）
+     * @param createBranch 是否新建该分支（{@code git worktree add -b}）
+     */
+    public record WorktreeIntent(String branch, boolean createBranch) {
     }
 
     /**
@@ -128,6 +148,11 @@ public record ChatCommand(
 
     public Long messageId() {
         return target.messageId();
+    }
+
+    /** 首条命令的新工作树意图；{@code null} 表示本轮不在新工作树中启动。 */
+    public WorktreeIntent worktreeIntent() {
+        return target.worktreeIntent();
     }
 
     /** 草稿图片标识列表（非 null）。 */

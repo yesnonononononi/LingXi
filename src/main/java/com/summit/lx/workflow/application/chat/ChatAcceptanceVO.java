@@ -53,6 +53,15 @@ public class ChatAcceptanceVO {
 
     @JsonSerialize(using = ToStringSerializer.class)
     private Long historyRevision;
+    /**
+     * 受理后会话的权威物理工作目录。
+     *
+     * <p>首条命令要求在新工作树中启动时，服务端在受理事务里建出工作树并把会话的 {@code cwd}
+     * 迁到那里（工作树路径由后端自己的目录规则生成，客户端算不出来）。前端据它把本地会话
+     * 改到新目录，否则后续预览与文件操作仍按旧目录走。</p>
+     */
+    private String cwd;
+
     /** 重发只按服务端确认的范围清理界面，避免旧轮次被历史合并重新带回。 */
     private Set<String> invalidatedTurnIds;
     private Set<String> invalidatedExecutionIds;

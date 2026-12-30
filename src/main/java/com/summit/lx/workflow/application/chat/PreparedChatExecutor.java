@@ -50,6 +50,9 @@ public class PreparedChatExecutor {
     private final RootAgentExecutionRouter executionRouter;
     @Autowired
     private ObjectProvider<InputWakeupService> inputWakeups;
+    /** 草稿首条命令的工作树落地：用 ObjectProvider 延迟取，未装配时只在带工作树意图才报错。 */
+    @Autowired
+    private ObjectProvider<DraftWorktreeInitializer> draftWorktrees;
     /** 轮次结束事件的发布器：用 ObjectProvider 断开「执行器 ↔ 待发送派发器」的启动期循环依赖。 */
     @Autowired
     private ObjectProvider<TurnPostEndProcessor> turnPostEnds;
@@ -127,17 +130,32 @@ public class PreparedChatExecutor {
         if (context == null || context.pendingUserMessage() == null) {
             return context;
         }
-        Long turnId = requestPreparer.commitUserMessage(context);
-        RuntimeContext committed = context.withTurnId(turnId);
+        RuntimeContext relocated = relocateDraftWorktree(context);
+        Long turnId = requestPreparer.commitUserMessage(relocated);
+        RuntimeContext committed = relocated.withTurnId(turnId);
         return executionRouter.require(committed.agentKind()).admitExecution(committed);
     }
 
     /** 自动接续复用标准受理，命令身份由实际输入批次生成。 */
     @Transactional
     public RuntimeContext admit(RuntimeContext context, String commandId) {
-        Long turnId = requestPreparer.commitUserMessage(context, commandId, commandId);
-        RuntimeContext committed = context.withTurnId(turnId);
+        // 工作树建在当前事务内：它要么与轮次、用户消息、执行行一起成立，要么连目录一起被清掉。
+        RuntimeContext relocated = relocateDraftWorktree(context);
+        Long turnId = requestPreparer.commitUserMessage(relocated, commandId, commandId);
+        RuntimeContext committed = relocated.withTurnId(turnId);
         return executionRouter.require(committed.agentKind()).admitExecution(committed);
+    }
+
+    /** 带工作树意图的草稿首条命令：建树并把会话的 {@code cwd} 迁到新目录，其余轮次原样返回。 */
+    private RuntimeContext relocateDraftWorktree(RuntimeContext context) {
+        if (context == null || context.pendingUserMessage() == null || context.worktreeIntent() == null) {
+            return context;
+        }
+        DraftWorktreeInitializer initializer = draftWorktrees == null ? null : draftWorktrees.getIfAvailable();
+        if (initializer == null) {
+            throw new IllegalStateException("未装配草稿工作树初始化器，无法在新工作树中启动");
+        }
+        return initializer.relocate(context);
     }
 
     /**

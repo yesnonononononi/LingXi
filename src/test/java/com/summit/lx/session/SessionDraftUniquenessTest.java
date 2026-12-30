@@ -52,10 +52,10 @@ class SessionDraftUniquenessTest {
 
     private static final String WORKSPACE_A = "/tmp/ws-21";
     private static final String WORKSPACE_B = "/tmp/ws-22";
-    private static final String DRAFT_KEY_A = com.summit.lx.workspace.application.policy.WorkspaceDirResolver.draftKeyForCwd(WORKSPACE_A);
-    private static final String DRAFT_KEY_B = com.summit.lx.workspace.application.policy.WorkspaceDirResolver.draftKeyForCwd(WORKSPACE_B);
+    private static final String DRAFT_KEY_A = com.summit.lx.workspace.application.policy.WorkspaceDirResolver.draftKeyForDir(WORKSPACE_A);
+    private static final String DRAFT_KEY_B = com.summit.lx.workspace.application.policy.WorkspaceDirResolver.draftKeyForDir(WORKSPACE_B);
     /** 未选工作目录的哨兵键：必须真的是一个值，不能靠 NULL 去重。 */
-    private static final String DRAFT_KEY_NONE = com.summit.lx.workspace.application.policy.WorkspaceDirResolver.draftKeyForCwd(null);
+    private static final String DRAFT_KEY_NONE = com.summit.lx.workspace.application.policy.WorkspaceDirResolver.draftKeyForDir(null);
     private static final String DEFAULT_NAME = "新会话";
     private static final String EXECUTION_ID = "900001";
     private static final long TURN_ID = 778L;

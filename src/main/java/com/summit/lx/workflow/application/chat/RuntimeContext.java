@@ -150,8 +150,17 @@ public record RuntimeContext(
          *
          * <p>{@code permissionMode} 此处已是**生效档位**（/plan 轮次在受理前已收口为只读访问），
          * 下游不再回看 {@code plan} 重算权限；{@code plan} 只决定 {@code create_plan} 的取舍。</p>
+         *
+         * <p>{@code worktreeIntent} 是首条命令声明的工作树创建意图：只影响受理事务内的建树与
+         * cwd 迁移，模型与组装阶段不读它。</p>
          */
-        public record IntentProfile(AgentPermissionMode permissionMode, boolean plan) {
+        public record IntentProfile(AgentPermissionMode permissionMode, boolean plan,
+                                    ChatCommand.WorktreeIntent worktreeIntent) {
+
+            /** 兼容存量调用点的两参构造：不带工作树意图。 */
+            public IntentProfile(AgentPermissionMode permissionMode, boolean plan) {
+                this(permissionMode, plan, null);
+            }
         }
 
         /** 调度归属：交互入口提交时用 {@link #interactive()}，定时任务提交时带上任务标识。 */
@@ -190,6 +199,11 @@ public record RuntimeContext(
 
         public boolean plan() {
             return intent.plan();
+        }
+
+        /** 首条命令的新工作树意图；{@code null} 表示本轮不在新工作树中启动。 */
+        public ChatCommand.WorktreeIntent worktreeIntent() {
+            return intent.worktreeIntent();
         }
 
         public boolean unattended() {
@@ -282,6 +296,25 @@ public record RuntimeContext(
                 payload.withResendSnapshot(resendSnapshot));
     }
 
+    /**
+     * 首条命令建出工作树后迁移工作目录：执行身份与会话绑定同步指向新目录，其余分组原样不动。
+     *
+     * <p>执行身份里的 {@code cwd} 会写进框架 attributes，会话绑定的工作区规格决定工具与沙箱的
+     * 落点 —— 两者漏改一个，本轮就会一半跑在工作树、一半跑在原目录。</p>
+     *
+     * @param cwd       新工作目录（已归一的工作树路径）
+     * @param session   已按新目录重建的会话视图
+     * @param workspace 已按新目录重建的工作区规格
+     */
+    public RuntimeContext withRelocatedWorkspace(String cwd, SessionVO session, WorkspaceSpec workspace) {
+        ExecutionContext relocated = new ExecutionContext(executionContext.sessionId(),
+                executionContext.rootSessionId(), executionContext.executionId(), executionContext.rootExecutionId(),
+                cwd, executionContext.modelConfigId(), executionContext.permissionMode());
+        return new RuntimeContext(relocated, agent,
+                new SessionBinding(session, workspace, sessionBinding.turnId(), sessionBinding.execution()),
+                profile, payload);
+    }
+
     // ---- 扁平访问器：仅为存量调用点保留，新代码请用上面的子对象 ----
 
     public Long agentId() {
@@ -363,6 +396,11 @@ public record RuntimeContext(
     /** 本轮是否 {@code /plan} 快捷命令：决定 {@code create_plan} 的取舍，权限收口已在上游完成。 */
     public boolean plan() {
         return profile.plan();
+    }
+
+    /** 首条命令的新工作树意图；{@code null} 表示本轮不在新工作树中启动。 */
+    public ChatCommand.WorktreeIntent worktreeIntent() {
+        return profile.worktreeIntent();
     }
 
     public boolean unattended() {

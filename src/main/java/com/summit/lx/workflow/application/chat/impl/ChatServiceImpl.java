@@ -109,6 +109,8 @@ public class ChatServiceImpl implements ChatService {
             synchronized (ExecutionCoordination.monitor("control:" + sessionId)) {
                 AdmissionResult admission = rootAdmission.check(sessionId);
                 if (!admission.allowed() || pendingTasks.hasPending(sessionId)) {
+                    // 工作树意图不进队列：入队的命令由派发器在空闲后重发，建树时机与归属都已丢失。
+                    throwIf(command.worktreeIntent() != null, "只有待发草稿会话可以在新工作树中启动");
                     return Result.success(enqueueCommand(sessionId, command));
                 }
                 sessionExecutionRegistry.beginRoot(sessionId, executionId);
@@ -268,6 +270,8 @@ public class ChatServiceImpl implements ChatService {
         return ChatAcceptanceVO.builder()
                 .sessionId(context.executionContext().sessionId())
                 .turnId(committed.turnId())
+                // 工作树迁移后的权威目录：调用方据此把本地会话改到新目录。
+                .cwd(committed.executionContext().cwd())
                 .userAttachments(MessageAttachmentVO.fromList(committed.userAttachments()))
                 .userInputSchemas(ChatInputSchemaVO.fromList(committed.inputSchemas(),
                         context.executionContext().sessionId()))
@@ -369,7 +373,10 @@ public class ChatServiceImpl implements ChatService {
         if (turn == null) {
             return null;
         }
-        return ChatAcceptanceVO.builder().sessionId(turn.getSessionId()).turnId(turn.getId()).build();
+        // 回放也要带权威目录：首次受理已经迁过 cwd 的话，前端重试拿到的是新目录。
+        Session session = sessionRepository.findById(turn.getSessionId()).orElse(null);
+        return ChatAcceptanceVO.builder().sessionId(turn.getSessionId()).turnId(turn.getId())
+                .cwd(session == null ? null : session.getCwd()).build();
     }
 
     /** 受理幂等键：调用方没给就现生成一个，保证每次受理都有可判重的身份。 */

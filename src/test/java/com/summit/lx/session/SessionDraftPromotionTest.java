@@ -52,7 +52,7 @@ import static org.mockito.Mockito.when;
 class SessionDraftPromotionTest {
 
     private static final String WORKSPACE_ID = "/tmp/ws-21";
-    private static final String DRAFT_KEY = com.summit.lx.workspace.application.policy.WorkspaceDirResolver.draftKeyForCwd(WORKSPACE_ID);
+    private static final String DRAFT_KEY = com.summit.lx.workspace.application.policy.WorkspaceDirResolver.draftKeyForDir(WORKSPACE_ID);
     private static final String EXECUTION_ID = "900001";
     private static final long TURN_ID = 777L;
     private static final String DEFAULT_NAME = "新会话";

@@ -106,7 +106,8 @@ public class SessionServiceImpl implements SessionService {
         if (initial.teamId() != null) requireTeam(initial.teamId());
         Long executorAgentId = resolveExecutorAgentId(initial.executorAgentId());
 
-        String draftKey = WorkspaceDirResolver.draftKeyForCwd(resolvedCwd);
+        // 草稿按逻辑归属的项目目录唯一：同一项目的不同物理工作目录（工作树）共用同一条待发草稿。
+        String draftKey = WorkspaceDirResolver.draftKeyForDir(resolvedProjectDir);
         Optional<Long> existing = sessionRepository.findIdByDraftKey(draftKey);
         if (existing.isPresent()) {
             // 仅当调用方显式传入了执行绑定时同步空草稿（经唯一写入口）；普通未传绑定请求原样保留草稿已有选择。

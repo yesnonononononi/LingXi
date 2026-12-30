@@ -78,6 +78,18 @@ public interface SessionRepository extends RepositoryTemplate<Session, Long> {
     void releaseDraftKey(Long sessionId);
 
     /**
+     * 草稿首条命令建出工作树后，把会话的物理工作目录改到新目录。
+     *
+     * <p>条件带「还是草稿」，所以并发转正后本语句命中 0 行 —— 调用方据此判定迁移已被别处抢先，
+     * 抛错让整个受理事务回滚。{@code project_dir} 不动：它记的是逻辑归属的项目目录。</p>
+     *
+     * @param sessionId 会话 id
+     * @param cwd       新的物理工作目录（已归一的工作树路径）
+     * @return 是否命中该行（未命中即会话已不是草稿）
+     */
+    boolean relocateDraftCwd(Long sessionId, String cwd);
+
+    /**
      * 系统自动改名：模型命名结果回填，只在「会话已转正且名字仍归系统所有」时生效。
      *
      * <p>两个谓词各挡一类真实的竞态：{@code draft_key IS NULL} 挡掉草稿期间的回填

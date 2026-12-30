@@ -151,7 +151,7 @@ class SessionSearchTest {
         long rootId = insertRootSession("普通会话", SessionSource.USER, null);
         long scheduledId = insertRootSession("定时巡检", SessionSource.SCHEDULED, null);
         long sideId = insertRootSession("旁路提问", SessionSource.SIDE, null);
-        long draftId = insertRootSession("草稿占位", SessionSource.USER, WorkspaceDirResolver.draftKeyForCwd(null));
+        long draftId = insertRootSession("草稿占位", SessionSource.USER, WorkspaceDirResolver.draftKeyForDir(null));
         long subId = insertSubSession(rootId, "子代理任务");
 
         appendUser(rootId, 3001L, 30L, "请帮我优化索引");

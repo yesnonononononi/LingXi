@@ -24,6 +24,10 @@ import java.util.List;
  * <p>{@code inputSchemas} 是结构化输入 Schema 的 JSON 数组字符串（代码行评论 / 图片截取评论）：
  * 多态 {@code List<ChatInputSchema>} 无法靠 {@code @ModelAttribute} 直接反序列化，因此以原文字符串
  * 收进来，由控制器解析。空串与 {@code null} 都表示本次不带 Schema。</p>
+ *
+ * <p>{@code worktreeBranch} / {@code worktreeCreateBranch} 是首条命令的可选工作树创建意图：
+ * 分支名为空即表示不带意图。是否允许建树由服务端判定 —— 它只对待发草稿会话成立，
+ * 请求声明意图不等于获准。</p>
  */
 public record ChatRequest(
         String input,
@@ -40,6 +44,10 @@ public record ChatRequest(
         /* 本次消息的结构化输入 Schema（JSON 数组字符串）：空串或 null 表示不带。 */
         String inputSchemas,
         /* 本次发送的幂等键：前端重试必须复用同一个，受理按它判重。 */
-        String commandId
+        String commandId,
+        /* 首条命令的工作树分支名；空表示本轮不在新工作树中启动。 */
+        String worktreeBranch,
+        /* 是否新建工作树分支；缺省视为「复用已有分支」。 */
+        Boolean worktreeCreateBranch
 ) {
 }

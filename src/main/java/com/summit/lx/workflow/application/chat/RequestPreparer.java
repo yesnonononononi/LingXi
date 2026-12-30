@@ -17,6 +17,7 @@ import com.summit.lx.agent.domain.model.AgentKind;
 import com.summit.lx.execution.ExecutionAttributes;
 import com.summit.lx.execution.ExecutionEventMetadata;
 import com.summit.lx.execution.application.service.RuntimeConfigurationService;
+import com.summit.lx.git.domain.model.GitRefNames;
 import com.summit.lx.mcp.application.service.McpService;
 import com.summit.lx.model.application.config.CompactionProperties;
 import com.summit.lx.model.application.service.ModelService;
@@ -400,6 +401,13 @@ public class RequestPreparer {
             cwd = session.getCwd();
         }
 
+        // 工作树意图只在这里做只读校验：建树与迁 cwd 在受理事务内完成，
+        // 后续的模型校验 / 停止意图仍可能否掉本轮，此时建出的工作树就是孤儿。
+        ChatCommand.WorktreeIntent worktreeIntent = command.worktreeIntent();
+        if (worktreeIntent != null) {
+            requireDraftForWorktree(session, cwd, worktreeIntent);
+        }
+
         // 有进行中目标的会话不许在缺旁路模型时受理：目标判定只在旁路模型上跑，缺它必然每轮挂起。
         if (activeGoalQuery.findActiveGoalId(session.getId()) != null) {
             requireGoalJudgeModel(settings);
@@ -450,7 +458,8 @@ public class RequestPreparer {
                 // 模型连接与识图声明来自同一份配置快照；意图与调度各自成组。
                 new RuntimeContext.RunProfile(
                         modelBinding,
-                        new RuntimeContext.RunProfile.IntentProfile(permissionMode, effective.plan()),
+                        new RuntimeContext.RunProfile.IntentProfile(permissionMode, effective.plan(),
+                                worktreeIntent),
                         new RuntimeContext.RunProfile.ScheduleBinding(overrides.unattended(), overrides.scheduledTaskId())),
                 // 用户消息此刻**还没有落库**：调用方先取运行资格，再调 commitUserMessage。
                 new RuntimeContext.ContextPayload(messageList, modelUserMessage, resendSnapshot,
@@ -458,6 +467,22 @@ public class RequestPreparer {
                                 built.displayEntity(), built.attachments(), draftImageIds(effective),
                                 built.inputSchemas()))
         );
+    }
+
+    /**
+     * 新工作树意图的前置判据：只能是待发草稿，且必须已绑定基础目录与合法分支名。
+     *
+     * <p>三条判据在这里一次过完：会话已转正、基础目录缺失、分支名非法都在受理前报出，
+     * 不让它们拖到受理事务里才失败（那时工作树可能已经建出来了）。</p>
+     */
+    private static void requireDraftForWorktree(SessionVO session, String cwd, ChatCommand.WorktreeIntent intent) {
+        if (session == null || !session.isDraft()) {
+            throw new ClientException("只有待发草稿会话可以在新工作树中启动");
+        }
+        if (cwd == null || cwd.isBlank()) {
+            throw new ClientException("当前会话未绑定项目目录，无法创建工作树");
+        }
+        GitRefNames.requireBranch(intent.branch());
     }
 
     /**
@@ -696,7 +721,8 @@ public class RequestPreparer {
             return command;
         }
         return new ChatCommand(command.input(),
-                new ChatCommand.Target(command.sessionId(), modelId, command.cwd(), command.messageId()),
+                new ChatCommand.Target(command.sessionId(), modelId, command.cwd(), command.messageId(),
+                        command.worktreeIntent()),
                 command.plan(), command.attachments(), command.inputSchemas(),
                 command.commandId());
     }
