@@ -11,17 +11,6 @@
  */
 import type {ActionMenuItem} from './actionMenu';
 import {t} from '../../i18n';
-import {isCurrentBackend, resolveBackendDisplayName} from '../../utils/remoteBackend';
-
-/** 菜单条展示的一条已知后端记录（只取展示与切换所需字段）。 */
-export interface MenuBarBackendEntry {
-  readonly instanceId: string;
-  readonly alias: string;
-  readonly baseUrl: string;
-  readonly sshTarget?: string;
-  readonly sshConfigPath?: string;
-  readonly sshProfile?: string;
-}
 
 /** 一组菜单：一个页签 + 它下拉出来的动作。 */
 export interface MenuBarGroup {
@@ -37,52 +26,15 @@ export interface MenuBarHost {
   readonly sidebarCollapsed: boolean;
   /** 当前是否深色：决定「切换到浅色 / 切换到深色」的文案。 */
   readonly isDark: boolean;
-  /** 主进程记着的已知后端列表。 */
-  readonly backends: readonly MenuBarBackendEntry[];
-  /** 当前生效的后端地址，用于标注正在使用的项。 */
-  readonly currentBackendUrl: string;
   openSettings(): void;
   /** 设置弹窗的「关于与更新」页签（检查更新、下载、安装都在那里）。 */
   openAbout(): void;
-  /** 切换到选定的后端（复用远程接入页的切换链路）。 */
-  switchBackend(entry: MenuBarBackendEntry): void;
-  /** 打开「设置 → 远程接入」以新增或移除后端。 */
-  openRemoteAccess(): void;
-  /** 点开应用菜单时顺带刷新已知后端清单，避免设置页刚接入后菜单还是旧列表。 */
-  refreshBackends?: () => void | Promise<void>;
   toggleSidebar(): void;
   toggleTheme(): void;
   /** 重新加载主窗口页面（替代被禁用的 Ctrl+R 默认快捷键）。 */
   reloadPage(): void;
   relaunch(): void;
   quit(): void;
-}
-
-function buildBackendSwitchItems(host: MenuBarHost): ActionMenuItem[] {
-  const entries: ActionMenuItem[] = host.backends.length > 0
-    ? host.backends.map((entry) => {
-        const current = isCurrentBackend(entry, host.currentBackendUrl);
-        return {
-          key: `backend-${entry.instanceId}`,
-          label: resolveBackendDisplayName(entry, t('settings.remote.backendLocalName')),
-          hint: entry.baseUrl,
-          checked: current,
-          onSelect: () => host.switchBackend(entry),
-        };
-      })
-    : [{
-        key: 'backend-empty',
-        label: t('settings.remote.backendsEmpty'),
-        disabled: true,
-      }];
-
-  entries.push({
-    key: 'manageBackends',
-    label: t('chat.menuBar.manageBackends'),
-    separatorBefore: true,
-    onSelect: host.openRemoteAccess,
-  });
-  return entries;
 }
 
 /**
@@ -96,16 +48,10 @@ export function buildMenuBarGroups(host: MenuBarHost): MenuBarGroup[] {
     {
       key: 'app',
       label: t('chat.menuBar.app'),
-      onOpen: host.refreshBackends,
       items: [
         {key: 'settings', label: t('chat.menuBar.settings'), onSelect: host.openSettings},
         {key: 'about', label: t('chat.menuBar.about'), onSelect: host.openAbout},
-        {
-          key: 'switchBackend',
-          label: t('chat.menuBar.switchBackend'),
-          children: buildBackendSwitchItems(host),
-        },
-        // 重启/退出会中断正在进行的一轮对话，与上面几个打开弹窗或切换入口的动作分开一组
+        // 重启/退出会中断正在进行的一轮对话，与上面几个打开弹窗的动作分开一组
         {key: 'relaunch', label: t('chat.menuBar.relaunch'), separatorBefore: true, onSelect: host.relaunch},
         {key: 'quit', label: t('chat.menuBar.quit'), onSelect: host.quit},
       ],

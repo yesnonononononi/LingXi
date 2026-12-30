@@ -78,13 +78,8 @@ onMounted(() => {
 const menuBarGroups = computed(() => buildMenuBarGroups({
   sidebarCollapsed: props.isCollapsed,
   isDark: isDark.value,
-  backends: backends.value,
-  currentBackendUrl: currentBackendUrl.value,
   openSettings: () => emit('openSettings'),
   openAbout: () => emit('openSettingsTab', 'about'),
-  switchBackend: entry => void switchBackendWithFeedback(entry),
-  openRemoteAccess: () => emit('openSettingsTab', 'remote'),
-  refreshBackends: () => void refreshBackends(),
   toggleSidebar: () => emit('toggleCollapse'),
   toggleTheme: () => emit('toggleTheme'),
   reloadPage: () => void reloadPage(),

@@ -396,17 +396,12 @@ defineExpose({
               type="button"
               role="menuitemradio"
               :aria-checked="isActiveEntry(entry)"
-              class="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-left transition-colors hover:bg-lx-surface-hover cursor-pointer"
+              class="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-left transition-colors hover:bg-lx-surface-hover cursor-pointer"
               @click="handleSelectBackend(entry)"
             >
-              <div class="min-w-0">
-                <div class="text-xs font-medium text-lx-primary truncate">
-                  {{ backendDisplayName(entry) }}
-                </div>
-                <div class="font-mono text-[11px] text-lx-muted truncate mt-0.5">
-                  {{ entry.baseUrl }}
-                </div>
-              </div>
+              <span class="text-xs font-medium text-lx-primary truncate min-w-0">
+                {{ backendDisplayName(entry) }}
+              </span>
               <span
                 v-if="isActiveEntry(entry)"
                 class="text-xs text-lx-primary shrink-0"
