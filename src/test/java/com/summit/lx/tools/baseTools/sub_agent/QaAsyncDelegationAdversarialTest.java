@@ -198,9 +198,9 @@ class QaAsyncDelegationAdversarialTest {
         assertEquals(CHILD_AGENT_ID, json.get("agentId").asLong());
         assertFalse(json.get("agentName").asText().isBlank());
         // 回执仅表示受理，缺邮件不能成为主理人放弃验收的理由。
-        assertTrue(json.get("note").asText().contains("核验工作目录中的产物和验证记录"),
+        assertTrue(json.get("note").asText().contains("verify actual artifacts and verification records in the workspace"),
                 "受理回执须引导主理人验收产物");
-        assertTrue(json.get("note").asText().contains("没有邮件也应自行验收"), "缺邮件不能阻断收口");
+        assertTrue(json.get("note").asText().contains("verify even without email"), "缺邮件不能阻断收口");
 
         String output = result.getToolOutput();
         assertFalse(output.contains(SENTINEL), "协作式结果严禁包含子代理正文");

@@ -116,7 +116,7 @@ class AgentWorkflowOrchestratorPromptTest {
         verify(subAgent).createExecution(captor.capture());
         AgentRequest request = captor.getValue();
         assertEquals("全局规则\n\n" + PRODUCT_SECTIONS
-                        + "\n\n# 用户个性化偏好\n\n## 用户偏好与自定义指令\n先给结论",
+                        + "\n\n# User Personalization Preferences\n\n## User Preferences and Custom Instructions\n先给结论",
                 request.getContextSpec().getSystemPrompt());
         assertEquals(context.messageList(), request.getContextSpec().getContext());
         assertSame(context.pendingUserMessage(), request.getContextSpec().getContext().getLast());
@@ -206,11 +206,12 @@ class AgentWorkflowOrchestratorPromptTest {
         AgentRequest request = captor.getValue();
         String prompt = request.getContextSpec().getSystemPrompt();
         assertTrue(prompt.startsWith("全局规则\n\n" + PRODUCT_SECTIONS + "\n\n代码审查助手"), "人设仍是自己的: " + prompt);
-        assertTrue(prompt.contains("可委派子代理(DELEGATION TARGETS)"), "开关打开时必须给出可委派目录");
+        assertTrue(prompt.contains("DELEGATION TARGETS"), "开关打开时必须给出可委派目录");
         assertTrue(prompt.contains("- id: 9") && prompt.contains("安全评审员"));
-        assertFalse(prompt.contains("成员名单(TEAM ROSTER)"), "非团队会话不渲染团队名单");
-        assertEquals(List.of(ToolCatalog.READ_FILE, ToolCatalog.CALL_SUB_AGENT, ToolCatalog.TERMINATE_SUB_AGENT),
-                request.getToolSpec().getToolList(), "通用委派模式只补委派工具，不给窥探与邮件");
+        assertFalse(prompt.contains("TEAM ROSTER"), "非团队会话不渲染团队名单");
+        assertEquals(List.of(ToolCatalog.READ_FILE, ToolCatalog.CALL_SUB_AGENT, ToolCatalog.TERMINATE_SUB_AGENT,
+                        ToolCatalog.PEEK_TEAMMATE_STATE, ToolCatalog.SEND_MAIL_TO_AGENT),
+                request.getToolSpec().getToolList(), "通用委派模式与团队指挥者对齐：委派、终止、窥探与邮件同给");
     }
 
     @Test
@@ -229,12 +230,12 @@ class AgentWorkflowOrchestratorPromptTest {
         verify(subAgent).createExecution(captor.capture());
         AgentRequest request = captor.getValue();
         String prompt = request.getContextSpec().getSystemPrompt();
-        assertTrue(prompt.startsWith("全局规则\n\n" + PRODUCT_SECTIONS + "\n\n#### **子代理协作(SUB-AGENT DELEGATION)**"),
+        assertTrue(prompt.startsWith("全局规则\n\n" + PRODUCT_SECTIONS + "\n\n#### **SUB-AGENT DELEGATION**"),
                 "默认智能体空人设：委派段必须紧跟产品事实段，不能被空人设撑出一段空行: " + prompt);
-        assertTrue(prompt.contains("可委派子代理(DELEGATION TARGETS)") && prompt.contains("- id: 9")
+        assertTrue(prompt.contains("DELEGATION TARGETS") && prompt.contains("- id: 9")
                         && prompt.contains("安全评审员"),
                 "开关打开时必须把可委派目录写进提示词，模型才认得出该派给谁: " + prompt);
-        assertFalse(prompt.contains("成员名单(TEAM ROSTER)"), "非团队会话不渲染团队名单");
+        assertFalse(prompt.contains("TEAM ROSTER"), "非团队会话不渲染团队名单");
         assertTrue(request.getToolSpec().getToolList().contains(ToolCatalog.CALL_SUB_AGENT),
                 "话术与工具授予同源：说了能委派就必须真的给到委派工具");
     }

@@ -239,7 +239,7 @@ class ChecklistContextAttachmentsTest {
         String attachment = attachments.attachment("1001").orElseThrow();
         assertTrue(attachment.startsWith("# 当前计划\n计划正文"));
         assertFalse(attachment.contains("旧计划正文"));
-        assertTrue(attachment.contains("请逐项如实处理"));
+        assertTrue(attachment.contains("Handle each item honestly"));
 
         DefaultConversationManager conversations = DefaultConversationManager.builder().contextAttachmentProvider(attachments).build();
         DefaultTokenizer tokenizer = new DefaultTokenizer();

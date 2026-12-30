@@ -53,10 +53,10 @@ class QaToolDefinitionAndPromptTest {
         String prompt = TeamPromptComposer.memberPrompt("人设",
                 new TeamPromptComposer.TeamContext(team, 88L, 77L, "协作团队"), true);
 
-        assertTrue(Pattern.compile("主理人的 subSessionId 是 77").matcher(prompt).find(),
+        assertTrue(Pattern.compile("the commander's subSessionId is 77").matcher(prompt).find(),
                 "必须显式渲染出主理人 subSessionId 整句，否则成员只能从名单猜 id");
         assertTrue(prompt.contains("send_mail_to_agent"), "成员须知道补充通知的工具");
-        assertTrue(prompt.contains("只发一次"), "须约束只发一次，避免重复投递");
+        assertTrue(prompt.contains("send only once"), "须约束只发一次，避免重复投递");
     }
 
     @Test
@@ -64,7 +64,7 @@ class QaToolDefinitionAndPromptTest {
     void memberPromptHandlesMissingCommander() {
         String prompt = TeamPromptComposer.memberPrompt("人设",
                 new TeamPromptComposer.TeamContext(List.of(agent(88L, "工程师", "x")), 88L, null, "团队"), true);
-        assertTrue(prompt.contains("主理人的 subSessionId 是 未提供"));
+        assertTrue(prompt.contains("the commander's subSessionId is not provided"));
         assertFalse(prompt.contains("null"));
     }
 

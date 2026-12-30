@@ -129,12 +129,12 @@ class EditFileArgumentGuardTest {
 
     static Stream<Arguments> rejectedArguments() {
         return Stream.of(
-                Arguments.of("null", "参数不能为空"),
-                Arguments.of("{\"edits\":[{\"op\":\"REPLACE\"}]}", "路径不能为空"),
-                Arguments.of("{\"path\":\"demo.txt\"}", "edits 不能为空"),
-                Arguments.of("{\"path\":\"demo.txt\",\"edits\":[]}", "edits 不能为空"),
-                Arguments.of("{\"path\":\"demo.txt\",\"edits\":[{\"op\":\" \"}]}", "op 不能为空"),
-                Arguments.of("{\"path\":\"demo.txt\",\"edits\":[{\"op\":\"REPLACE\",\"oldText\":\"a\"}]}", "必须提供 newText"));
+                Arguments.of("null", "Edit file arguments cannot be empty"),
+                Arguments.of("{\"edits\":[{\"op\":\"REPLACE\"}]}", "File path to edit cannot be empty"),
+                Arguments.of("{\"path\":\"demo.txt\"}", "edits cannot be empty"),
+                Arguments.of("{\"path\":\"demo.txt\",\"edits\":[]}", "edits cannot be empty"),
+                Arguments.of("{\"path\":\"demo.txt\",\"edits\":[{\"op\":\" \"}]}", "op cannot be empty"),
+                Arguments.of("{\"path\":\"demo.txt\",\"edits\":[{\"op\":\"REPLACE\",\"oldText\":\"a\"}]}", "newText is required"));
     }
 
     private ToolExecution execution(String args) {

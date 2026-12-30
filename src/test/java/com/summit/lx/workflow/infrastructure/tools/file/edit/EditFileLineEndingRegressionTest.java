@@ -71,7 +71,7 @@ class EditFileLineEndingRegressionTest {
         writeOriginal(original);
         ToolExecuteResult result = edit(type, "first\nsecond", "changed\n");
         assertFalse(result.isSuccess(), result.getToolOutput());
-        assertTrue(result.getToolOutput().contains("命中多处"), result.getToolOutput());
+        assertTrue(result.getToolOutput().contains("matched multiple locations"), result.getToolOutput());
         assertBytes(original);
         assertTrue(records.listRecords("line-ending-test").isEmpty());
     }
@@ -83,7 +83,7 @@ class EditFileLineEndingRegressionTest {
         writeOriginal(original);
         ToolExecuteResult result = edit(type, "a\na", "changed");
         assertFalse(result.isSuccess(), result.getToolOutput());
-        assertTrue(result.getToolOutput().contains("命中多处"), result.getToolOutput());
+        assertTrue(result.getToolOutput().contains("matched multiple locations"), result.getToolOutput());
         assertBytes(original);
         assertTrue(records.listRecords("line-ending-test").isEmpty());
     }

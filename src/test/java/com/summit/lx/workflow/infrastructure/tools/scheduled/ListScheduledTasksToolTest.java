@@ -50,8 +50,8 @@ class ListScheduledTasksToolTest {
         ToolExecuteResult result = tool.execute(execution("{\"limit\":2}"));
 
         assertTrue(result.isSuccess(), result.getToolOutput());
-        assertTrue(result.getToolOutput().contains("共 3 个"), result.getToolOutput());
-        assertTrue(result.getToolOutput().contains("前 2 个"), result.getToolOutput());
+        assertTrue(result.getToolOutput().contains("Total 3 scheduled task(s)"), result.getToolOutput());
+        assertTrue(result.getToolOutput().contains("showing the first 2"), result.getToolOutput());
         assertFalse(result.getToolOutput().contains("丙"), result.getToolOutput());
     }
 
@@ -62,7 +62,7 @@ class ListScheduledTasksToolTest {
                 .attributes(Map.of(ExecutionAttributes.UNATTENDED, true)).build());
 
         assertFalse(result.isSuccess());
-        assertTrue(result.getToolOutput().contains("无人值守"), result.getToolOutput());
+        assertTrue(result.getToolOutput().contains("Unattended execution does not support listing scheduled tasks"), result.getToolOutput());
         verify(scheduledTaskService, never()).list();
     }
 

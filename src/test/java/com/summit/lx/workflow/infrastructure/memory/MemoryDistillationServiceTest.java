@@ -115,11 +115,11 @@ class MemoryDistillationServiceTest {
         ArgumentCaptor<String> systemPrompt = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<String> userInput = ArgumentCaptor.forClass(String.class);
         verify(compactClient).chat(any(), systemPrompt.capture(), userInput.capture(), any());
-        assertTrue(systemPrompt.getValue().contains("JSON 输出模板示例"));
+        assertTrue(systemPrompt.getValue().contains("Example JSON output"));
         assertFalse(systemPrompt.getValue().contains("projectWikis"));
         assertTrue(userInput.getValue().contains("src/MemoryDistillationService.java"));
         assertTrue(userInput.getValue().contains("已有偏好：回复使用中文"));
-        assertTrue(userInput.getValue().contains("占用：约"), userInput.getValue());
+        assertTrue(userInput.getValue().contains("Usage: ~"), userInput.getValue());
         // 旁路不再接收 wiki 大纲，提示词里也不再有 wiki 分流规则。
         assertFalse(userInput.getValue().contains("wiki 大纲"), userInput.getValue());
 
@@ -179,8 +179,8 @@ class MemoryDistillationServiceTest {
         assertFalse(input.contains("规则四"), input);
         assertTrue(input.contains("已截断"), input);
         // 截断只影响输入体积，占用刻度仍按真实全文汇报，模型据此判断已超预算。
-        assertTrue(input.contains("上限 20"), input);
-        assertTrue(input.contains("剩余 0"), input);
+        assertTrue(input.contains("limit 20"), input);
+        assertTrue(input.contains("remaining 0"), input);
     }
 
     @Test

@@ -57,7 +57,7 @@ class EditFileWorkspaceScopeTest {
                 "edits", List.of(Map.of("type", "INSERT_BEFORE", "anchor", "", "newText", "越界")))));
 
         assertFalse(result.isSuccess(), result.getToolOutput());
-        assertTrue(result.getToolOutput().contains("工作区"), result.getToolOutput());
+        assertTrue(result.getToolOutput().contains("workspace"), result.getToolOutput());
         // 拒绝必须发生在落盘之前：留下半个文件比直接失败更难收拾。
         assertFalse(Files.exists(outside));
         assertTrue(records.listRecords("scope-test").isEmpty());

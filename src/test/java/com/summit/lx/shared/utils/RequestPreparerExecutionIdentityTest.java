@@ -114,7 +114,7 @@ class RequestPreparerExecutionIdentityTest {
                         .commonAgentName("").replyStyle("").customInstruction("").build()));
         RuntimeContext context = preparer.prepare(command());
         String first = preparer.buildRequest(new RequestPreparer.ExecutorProfile("test", "团队模式", List.of(), List.of(), false), context).getContextSpec().getSystemPrompt();
-        assertTrue(first.startsWith("全局规则\n\n" + PRODUCT_SECTIONS + "\n\n# 用户个性化偏好"));
+        assertTrue(first.startsWith("全局规则\n\n" + PRODUCT_SECTIONS + "\n\n# User Personalization Preferences"));
         assertTrue(first.contains("\n灵犀\n"));
         assertTrue(first.contains("\n小林\n"));
         assertTrue(first.contains(ReplyStylePreset.DIRECT.getContent()));

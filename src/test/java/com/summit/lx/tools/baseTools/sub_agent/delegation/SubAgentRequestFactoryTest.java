@@ -62,6 +62,7 @@ import com.summit.runtime.compact.RequestCompactModelResolver;
 import com.summit.runtime.context.RuntimeContext;
 import com.summit.runtime.conversation.DefaultConversationManager;
 import com.summit.runtime.conversation.DefaultTokenizer;
+import com.summit.runtime.loop.ContextUsageReporter;
 import com.summit.runtime.loop.*;
 import com.summit.runtime.loop.control.InMemoryActiveExecutionRegistry;
 import com.summit.runtime.model.DefaultModelGateway;
@@ -408,12 +409,12 @@ class SubAgentRequestFactoryTest {
 
         // 3) 提示词：与指挥者同一份成员名单 + 成员职责话术
         String prompt = request.getContextSpec().getSystemPrompt();
-        assertTrue(prompt.contains("### 成员名单(TEAM ROSTER)"), "名单标题与指挥者同一份渲染");
+        assertTrue(prompt.contains("### TEAM ROSTER"), "名单标题与指挥者同一份渲染");
         assertTrue(prompt.contains("- id: 5") && prompt.contains("- name: 产品经理")
-                        && prompt.contains("- description: 未提供能力描述"),
+                        && prompt.contains("- description: No capability description provided"),
                 "名单用与指挥者相同的多行格式渲染；描述缺失时用统一兜底文案");
         assertFalse(prompt.contains("- id: 6"), "成员名单里不含自己");
-        assertFalse(prompt.contains("# 可委派队友"), "成员没有可委派队友");
+        assertFalse(prompt.contains("DELEGATION TARGETS"), "成员没有可委派队友");
     }
 
     @Test
@@ -453,7 +454,7 @@ class SubAgentRequestFactoryTest {
     }
 
     @Test
-    @DisplayName("非团队委派（team 为空）：独任执行者话术，没有名单、主理人与邮件通道")
+    @DisplayName("非团队委派（team 为空）：独任执行者话术，没有名单与主理人，保留与委派方的邮件通道")
     void soloChildGetsWorkerPromptWithoutTeamTalk() {
         stubModel();
 
@@ -462,11 +463,12 @@ class SubAgentRequestFactoryTest {
 
         AgentRequest request = build(worker, null, parentToolExecution());
 
-        assertEquals(List.of(), request.getToolSpec().getToolList(), "没有团队就没有队友与收件人，邮件通道不给");
+        assertEquals(List.of(ToolCatalog.SEND_MAIL_TO_AGENT), request.getToolSpec().getToolList(),
+                "没有团队就没有队友名单，但子代理仍可向委派方发信");
         String prompt = request.getContextSpec().getSystemPrompt();
-        assertFalse(prompt.contains("### 成员名单(TEAM ROSTER)"), "无团队时不该渲染团队名单: " + prompt);
-        assertFalse(prompt.contains("主理人"), "无团队时不该出现主理人说法: " + prompt);
-        assertTrue(prompt.contains("交付要求"), "交付口径必须保留，它是验收的唯一依据");
+        assertFalse(prompt.contains("### TEAM ROSTER"), "无团队时不该渲染团队名单: " + prompt);
+        assertFalse(prompt.contains("TEAM COORDINATION MODE"), "无团队时不该出现团队协作话术: " + prompt);
+        assertTrue(prompt.contains("Delivery Requirements"), "交付口径必须保留，它是验收的唯一依据");
     }
 
     @Test

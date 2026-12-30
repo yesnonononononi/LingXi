@@ -140,12 +140,13 @@ class ToolListProcessorTest {
     }
 
     @Test
-    void soloRootGetsOnlyDelegationWhenTheGlobalSwitchIsOn() {
+    void soloRootWithDelegationGetsTheFullCommanderSetAndWithoutItGetsNothing() {
         ToolProcessingContext enabled = ToolProcessingContext.builder().agentId(7L).delegationEnabled(true)
                 .permissionMode(AgentPermissionMode.APPROVAL_REQUIRED).build();
-        // 没有团队就没有队友名单与收件人：只授予委派与终止，窥探与邮件一律不给
-        assertEquals(List.of(ToolCatalog.CALL_SUB_AGENT, ToolCatalog.TERMINATE_SUB_AGENT), processor.process(
-                List.of(ToolCatalog.PEEK_TEAMMATE_STATE, ToolCatalog.SEND_MAIL_TO_AGENT), enabled));
+        // 通用委派的目标来自 delegatable 目录，窥探、终止与邮件均按委派回执里的 subSessionId 定位
+        assertEquals(List.of(ToolCatalog.CALL_SUB_AGENT, ToolCatalog.TERMINATE_SUB_AGENT,
+                        ToolCatalog.PEEK_TEAMMATE_STATE, ToolCatalog.SEND_MAIL_TO_AGENT),
+                processor.process(null, enabled));
 
         ToolProcessingContext disabled = ToolProcessingContext.builder().agentId(7L)
                 .permissionMode(AgentPermissionMode.APPROVAL_REQUIRED).build();
@@ -154,16 +155,20 @@ class ToolListProcessorTest {
 
     @Test
     void commanderToolsSurviveTheReadOnlyGateBecauseTheyHaveNoWriteSideEffect() {
-        when(catalog.readOnlyNames()).thenReturn(Set.of(ToolCatalog.READ_FILE));
+        when(catalog.readOnlyNames()).thenReturn(Set.of(ToolCatalog.READ_FILE, ToolCatalog.PEEK_TEAMMATE_STATE));
         ToolProcessingContext context = ToolProcessingContext.builder().agentId(7L).delegationEnabled(true)
                 .permissionMode(AgentPermissionMode.READ_ONLY_REVIEW).build();
-        assertEquals(List.of(ToolCatalog.CALL_SUB_AGENT, ToolCatalog.TERMINATE_SUB_AGENT),
-                processor.process(null, context));
-        assertEquals(List.of(ToolCatalog.CALL_SUB_AGENT, ToolCatalog.TERMINATE_SUB_AGENT),
-                processor.processSpec(null, context).getToolList(),
-                "只读档下委派与终止都必须留在准入名单里，同时不得进入 forbidden 名单");
-        assertFalse(processor.processSpec(null, context).getForbiddenTools().contains(ToolCatalog.CALL_SUB_AGENT));
-        assertFalse(processor.processSpec(null, context).getForbiddenTools().contains(ToolCatalog.TERMINATE_SUB_AGENT));
+        assertEquals(List.of(ToolCatalog.CALL_SUB_AGENT, ToolCatalog.TERMINATE_SUB_AGENT,
+                        ToolCatalog.PEEK_TEAMMATE_STATE),
+                processor.process(null, context),
+                "委派与终止走指挥者豁免，窥探本身只读；发信带写副作用，只读档删掉");
+        ToolSpec spec = processor.processSpec(null, context);
+        assertEquals(List.of(ToolCatalog.CALL_SUB_AGENT, ToolCatalog.TERMINATE_SUB_AGENT,
+                        ToolCatalog.PEEK_TEAMMATE_STATE, ToolCatalog.SEND_MAIL_TO_AGENT), spec.getToolList(),
+                "声明清单保持恒定，只读限制落在禁用名单上");
+        assertFalse(spec.getForbiddenTools().contains(ToolCatalog.CALL_SUB_AGENT));
+        assertFalse(spec.getForbiddenTools().contains(ToolCatalog.TERMINATE_SUB_AGENT));
+        assertTrue(spec.getForbiddenTools().contains(ToolCatalog.SEND_MAIL_TO_AGENT));
     }
 
     @Test

@@ -214,7 +214,7 @@ class GenerateImageReferenceTest {
         assertTrue(large.getToolOutput().contains("16MB"), large.getToolOutput());
         ToolExecuteResult pixels = executor().execute(call("pixels.png"));
         assertFalse(pixels.isSuccess());
-        assertTrue(pixels.getToolOutput().contains("4000 万像素"), pixels.getToolOutput());
+        assertTrue(pixels.getToolOutput().contains("40 megapixels"), pixels.getToolOutput());
         assertTrue(created.isEmpty(), "不该创建模型");
     }
 
@@ -230,7 +230,7 @@ class GenerateImageReferenceTest {
                 .modelName("image-test").protocol(ModelProtocol.OPENAI).build());
         ToolExecuteResult result = executor().execute(call("linked/ref.png"));
         assertFalse(result.isSuccess());
-        assertTrue(result.getToolOutput().contains("参考图只能读取工作区内的图片"), result.getToolOutput());
+        assertTrue(result.getToolOutput().contains("Reference images can only be read inside the workspace"), result.getToolOutput());
         assertTrue(created.isEmpty(), "不该创建模型");
     }
 

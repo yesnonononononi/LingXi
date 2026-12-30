@@ -6,15 +6,20 @@ import com.summit.ddd.application.vo.Result;
 import com.summit.lx.agent.application.service.AgentService;
 import com.summit.lx.agent.application.vo.AgentVO;
 import com.summit.lx.execution.RuntimeConfigurationTestSupport;
+import com.summit.lx.mcp.application.service.McpService;
 import com.summit.lx.model.application.service.ModelService;
 import com.summit.lx.model.application.vo.RuntimeModel;
 import com.summit.lx.model.domain.model.ModelCapability;
+import com.summit.lx.execution.application.service.RuntimeConfigurationService;
 import com.summit.lx.shared.exception.ClientException;
 import com.summit.lx.tools.ToolListProcessorTestSupport;
 import com.summit.lx.user_configs.application.service.SettingsProvider;
 import com.summit.lx.user_configs.application.vo.SettingsView;
 import com.summit.lx.workflow.application.chat.RequestPreparer;
 import com.summit.lx.workflow.application.chat.RequestPreparerTestSupport;
+import com.summit.lx.workflow.application.chat.RuntimeContext;
+import com.summit.lx.workflow.application.runtime.LocalRootAgentPreparationStrategy;
+import com.summit.lx.workflow.application.runtime.RootAgentPreparationStrategy;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -42,9 +47,20 @@ class AgentModelConfigurationTest {
                 .build();
     }
 
+    /** 本地根会话的模型与思考强度解析已收口到这个策略，不再藏在请求装配器里。 */
+    private LocalRootAgentPreparationStrategy strategy() {
+        return new LocalRootAgentPreparationStrategy(models, agents, mock(McpService.class),
+                mock(RuntimeConfigurationService.class));
+    }
+
+    private static RootAgentPreparationStrategy.ModelBindingInput bindingInput(Long agentId, Long modelId,
+                                                                                SettingsView settings) {
+        return new RootAgentPreparationStrategy.ModelBindingInput(agentId, modelId, settings, null);
+    }
+
     @Test
     void rootResolvesExplicitThenSettingsThenFails() {
-        RequestPreparer root = rootPreparer();
+        LocalRootAgentPreparationStrategy strategy = strategy();
         SettingsView selected = SettingsView.builder()
                 .modelId(99L).maxTokens(1234).reasoningEffort("high").teamSize(10).build();
         TextModelConfig explicit = config("explicit");
@@ -52,41 +68,41 @@ class AgentModelConfigurationTest {
         when(models.resolveRuntimeConfig(7L, selected)).thenReturn(new RuntimeModel(explicit, false));
         when(models.resolveRuntimeConfig(99L, selected)).thenReturn(new RuntimeModel(fallback, false));
         // 显式 modelId 优先；未指定时回落单例设置（user_configs.model_id）。
-        assertSame(explicit, ((RuntimeModel) ReflectionTestUtils.invokeMethod(root, "rootModel", 7L, selected)).config());
-        assertSame(fallback, ((RuntimeModel) ReflectionTestUtils.invokeMethod(root, "rootModel", null, selected)).config());
+        assertSame(explicit, strategy.resolveModelBinding(bindingInput(null, 7L, selected)).modelConfig());
+        assertSame(fallback, strategy.resolveModelBinding(bindingInput(null, null, selected)).modelConfig());
         // 无显式、无设置：业务侧不再读 lingxi.agent.model.conf.*，直接报「未配置可用的模型连接」。
         SettingsView unconfigured = SettingsView.builder()
                 .maxTokens(1000).reasoningEffort("low").teamSize(10).build();
         ClientException error = assertThrows(ClientException.class,
-                () -> ReflectionTestUtils.invokeMethod(root, "rootModel", null, unconfigured));
+                () -> strategy.resolveModelBinding(bindingInput(null, null, unconfigured)));
         assertTrue(error.getMessage().contains("未配置可用的模型连接"));
     }
 
     @Test
     void agentDeclaredEffortWinsWithoutRewritingTheModelConfig() {
-        RequestPreparer root = rootPreparer();
+        LocalRootAgentPreparationStrategy strategy = strategy();
         SettingsView selected = SettingsView.builder()
                 .modelId(99L).maxTokens(1234).reasoningEffort("high").teamSize(10).build();
         when(models.resolveRuntimeConfig(99L, selected)).thenReturn(resolved(selected, "default"));
         when(agents.findById(7L)).thenReturn(Result.success(agent(7L, "low")));
 
-        RuntimeModel model = (RuntimeModel) ReflectionTestUtils.invokeMethod(root, "rootModel", null, selected);
+        RuntimeContext.RunProfile.ModelBinding binding = strategy.resolveModelBinding(bindingInput(7L, null, selected));
 
-        assertEquals("high", model.textConfig().getReasoningEffort(),
+        assertEquals("high", binding.modelConfig().getReasoningEffort(),
                 "模型配置只落全局设置：Agent 的强度随请求透传，不写进冻结的配置修订");
-        assertEquals("low", ReflectionTestUtils.invokeMethod(root, "agentReasoningEffort", 7L),
+        assertEquals("low", binding.reasoningEffort(),
                 "Agent 声明的强度压过全局设置，否则同一 Agent 在根执行与委派里下发两个强度");
     }
 
     @Test
     void agentWithoutDeclaredEffortKeepsTheGlobalSetting() {
-        RequestPreparer root = rootPreparer();
+        LocalRootAgentPreparationStrategy strategy = strategy();
         SettingsView selected = SettingsView.builder()
                 .modelId(99L).maxTokens(1234).reasoningEffort("high").teamSize(10).build();
         when(models.resolveRuntimeConfig(99L, selected)).thenReturn(resolved(selected, "default"));
         when(agents.findById(7L)).thenReturn(Result.success(agent(7L, null)));
 
-        assertNull(ReflectionTestUtils.invokeMethod(root, "agentReasoningEffort", 7L),
+        assertNull(strategy.resolveModelBinding(bindingInput(7L, null, selected)).reasoningEffort(),
                 "Agent 未声明强度：请求不写强度，由模型配置上的全局设置生效");
     }
 

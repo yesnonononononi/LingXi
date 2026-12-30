@@ -84,7 +84,7 @@ class SessionGoalTest {
         GoalVO second = GoalVO.from(goal);
 
         assertEquals(GoalText.render(first), GoalText.render(second));
-        assertTrue(GoalText.render(first).contains("由只读审查裁判"), "目标必须写明验收方式");
+        assertTrue(GoalText.render(first).contains("read-only review judge"), "目标必须写明验收方式");
     }
 
     private SessionGoal goal() {

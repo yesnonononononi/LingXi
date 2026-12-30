@@ -53,7 +53,7 @@ class ReadFileWorkspaceScopeTest {
         ToolExecuteResult result = reader.execute(execution(mode, Map.of("path", outside.toString())));
 
         assertFalse(result.isSuccess(), result.getToolOutput());
-        assertTrue(result.getToolOutput().contains("工作区"), result.getToolOutput());
+        assertTrue(result.getToolOutput().contains("workspace"), result.getToolOutput());
         assertFalse(result.getToolOutput().contains("机密"), "拒绝时不得把越界内容带出来");
     }
 
@@ -66,7 +66,7 @@ class ReadFileWorkspaceScopeTest {
                 Map.of("path", "../escaped.txt")));
 
         assertFalse(result.isSuccess(), result.getToolOutput());
-        assertTrue(result.getToolOutput().contains("工作区"), result.getToolOutput());
+        assertTrue(result.getToolOutput().contains("workspace"), result.getToolOutput());
         assertFalse(result.getToolOutput().contains("机密"), "拒绝时不得把越界内容带出来");
     }
 

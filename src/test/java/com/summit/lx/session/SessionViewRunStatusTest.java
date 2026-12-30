@@ -159,10 +159,8 @@ class SessionViewRunStatusTest {
         assertTrue(treeJson.get("id").isTextual());
         assertEquals(Long.toString(sessionId), treeJson.get("id").asText());
         assertEquals("0", treeJson.get("rootSessionId").asText());
-        assertTrue(treeJson.get("workspaceId").isTextual());
+        assertEquals("/project", treeJson.get("cwd").asText());
         assertTrue(treeJson.get("teamId").isTextual());
-        assertEquals(0L, treeJson.get("messageCount").asLong());
-        assertFalse(detailJson.has("messageCount"));
     }
 
     private static Object[][] detailStates() {

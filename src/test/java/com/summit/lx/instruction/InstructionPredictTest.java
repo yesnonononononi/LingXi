@@ -349,7 +349,7 @@ class InstructionPredictTest {
         assertTrue(content.getValue().contains("已经接好了"));
         assertFalse(content.getValue().contains("旧问题"));
         assertFalse(content.getValue().contains("正在调用工具"));
-        assertTrue(systemPrompt.getValue().contains("预测"));
+        assertTrue(systemPrompt.getValue().contains("predict"));
         assertEquals("帮我补一个单元测试", vo.getNextInstruction());
         verify(instructionRepository).save(any(Instruction.class));
     }
@@ -365,10 +365,10 @@ class InstructionPredictTest {
         ArgumentCaptor<String> systemPrompt = ArgumentCaptor.forClass(String.class);
         verify(chat).call(any(), any(), systemPrompt.capture(), any());
         String prompt = systemPrompt.getValue();
-        assertTrue(prompt.contains("预测"), "提示词必须说清自己在做预测");
-        assertTrue(prompt.contains("提需求") || prompt.contains("直接下要求"),
+        assertTrue(prompt.contains("predict"), "提示词必须说清自己在做预测");
+        assertTrue(prompt.contains("imperative request"),
                 "必须要求写成用户直接下达的需求，而不是替 Agent 征求意见");
-        assertTrue(prompt.contains("要不要") && prompt.contains("是否需要"),
+        assertTrue(prompt.contains("Should we") && prompt.contains("Do we need"),
                 "必须逐条点名禁止「要不要/是否需要」这类征询句式（模型最容易写成问句）");
     }
 
@@ -428,7 +428,7 @@ class InstructionPredictTest {
         ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
         verify(chat).call(any(), any(), any(), content.capture());
         assertTrue(content.getValue().contains("上一轮的问题"), "上一轮的提问必须进上下文，否则模型看不出对话走向");
-        assertTrue(content.getValue().contains("【历史对话】"));
+        assertTrue(content.getValue().contains("[Conversation History]"));
         verify(messageRepository, never()).findByTurnIds(SESSION_ID, List.of(9L));
     }
 

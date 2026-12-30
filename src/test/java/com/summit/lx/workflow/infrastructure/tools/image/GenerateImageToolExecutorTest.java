@@ -127,7 +127,7 @@ class GenerateImageToolExecutorTest {
         assertEquals("1024x1024", receipt.path("size").asText());
         // 生成的图也走图片通道：模型不用再 read_image 一次就能描述画面。
         assertEquals(1, result.getImages().size());
-        assertEquals("生成的art/boat.png", result.getImages().getFirst().caption());
+        assertEquals("Generated art/boat.png", result.getImages().getFirst().caption());
         assertEquals("image/png", result.getImages().getFirst().image().getMimeType());
         assertEquals(Base64.getEncoder().encodeToString(png()),
                 result.getImages().getFirst().image().getBase64Data());
@@ -190,8 +190,8 @@ class GenerateImageToolExecutorTest {
         call.setArgs(mapper.writeValueAsString(Map.of("prompt", "bad size", "path", "art/bad.png", "size", "123*456")));
         ToolExecuteResult result = executor.execute(call);
         assertFalse(result.isSuccess());
-        assertTrue(result.getToolOutput().contains("正整数宽x高"), result.getToolOutput());
-        assertTrue(result.getToolOutput().contains("可不传"), result.getToolOutput());
+        assertTrue(result.getToolOutput().contains("positive integer widthxheight"), result.getToolOutput());
+        assertTrue(result.getToolOutput().contains("omit to use the default"), result.getToolOutput());
         assertFalse(Files.exists(root.resolve("art/bad.png")));
         assertTrue(created.isEmpty(), "不该创建模型");
         verifyNoInteractions(imageModel);
@@ -223,7 +223,7 @@ class GenerateImageToolExecutorTest {
             assertEquals("123x456", received.get().path("size").asText());
             // 真实服务错误原样失败、不落文件：HTTP 状态与服务端 error.message 都必须出现在文案里。
             assertTrue(result.getToolOutput()
-                            .contains("Image generations failed with HTTP 400: unsupported size 123x456"),
+                            .contains("Image generations failed with HTTP 400: invalid_size: unsupported size 123x456"),
                     result.getToolOutput());
             assertFalse(Files.exists(root.resolve("unsupported.png")));
         } finally {
@@ -238,26 +238,26 @@ class GenerateImageToolExecutorTest {
         assertFalse(schema.path("additionalProperties").asBoolean());
         JsonNode properties = schema.path("properties");
         assertEquals("string", properties.path("reference_image_path").path("type").asText());
-        assertTrue(properties.path("reference_image_path").path("description").asText().contains("绝对路径"));
+        assertTrue(properties.path("reference_image_path").path("description").asText().contains("absolute"));
         JsonNode referencePaths = properties.path("reference_image_paths");
         assertEquals("array", referencePaths.path("type").asText());
         assertEquals("string", referencePaths.path("items").path("type").asText());
         assertEquals(1, referencePaths.path("minItems").asInt());
         assertEquals(16, referencePaths.path("maxItems").asInt());
         assertEquals("string", properties.path("mask_image_path").path("type").asText());
-        assertTrue(properties.path("mask_image_path").path("description").asText().contains("完全透明"));
+        assertTrue(properties.path("mask_image_path").path("description").asText().contains("fully transparent"));
         assertEquals("string", properties.path("background").path("type").asText());
         assertEquals("string", properties.path("output_format").path("type").asText());
         assertEquals("string", properties.path("size").path("type").asText());
-        assertTrue(properties.path("size").path("description").asText().contains("可不传"));
+        assertTrue(properties.path("size").path("description").asText().contains("Defaults to the model-configured size"));
         assertTrue(properties.path("size").path("description").asText().contains("1024x1024"));
-        assertTrue(properties.path("quality").path("description").asText().contains("可不传"));
+        assertTrue(properties.path("quality").path("description").asText().contains("Defaults to the model-configured quality"));
         assertTrue(properties.path("count").path("default").isMissingNode(),
                 "默认值只承诺在 description 里，框架不再发射也不兑现 default 关键字");
-        assertTrue(properties.path("count").path("description").asText().contains("默认 1"));
+        assertTrue(properties.path("count").path("description").asText().contains("defaults to 1"));
         assertEquals(mapper.valueToTree(List.of(1)), properties.path("count").path("enum"));
         assertTrue(definition.description().contains("1024x1024"));
-        assertTrue(definition.description().contains("均可不传"));
+        assertTrue(definition.description().contains("are optional"));
     }
 
     /** 新图落盘即登记：清单里能看到这张图，回滚凭字节摘要认出它还是不是它。 */

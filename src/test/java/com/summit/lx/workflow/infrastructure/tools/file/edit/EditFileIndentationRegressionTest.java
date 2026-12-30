@@ -49,7 +49,7 @@ class EditFileIndentationRegressionTest {
         FileEditorResult result = FileEditor.edit(List.of(op), FILE_CONTENT);
 
         assertFalse(result.isSuccess());
-        assertTrue(result.getErrMsg().contains("未找到完全一致的原文"));
+        assertTrue(result.getErrMsg().contains("Exact oldText not found"));
     }
 
     /** 取结果中新内容里含 {@code int value = second;} 的那一行的前导空格数。 */

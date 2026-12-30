@@ -186,8 +186,8 @@ class ChecklistReminderInterceptorTest {
                     "历史前缀必须原样保留：就地改写会让其后每个 token 的缓存作废");
         }
         String latest = execution.getMessages().getLast().text();
-        assertTrue(latest.contains("进度版本=1"), latest);
-        assertTrue(latest.contains("仍有 1 个步骤未结束"), latest);
+        assertTrue(latest.contains("progressVersion=1"), latest);
+        assertTrue(latest.contains("1 step(s) still unresolved"), latest);
         assertFalse(latest.contains("写领域层"), "通知不复制步骤正文，正文由 get_current_checklist 提供");
     }
 

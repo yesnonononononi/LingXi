@@ -173,14 +173,14 @@ class GenerateImageMaskTest {
                 .modelName("image-test").protocol(ModelProtocol.OPENAI).build());
         ToolExecuteResult result = executor().execute(call(args));
         assertFalse(result.isSuccess(), problem);
-        if ("matches-second".equals(problem)) assertTrue(result.getToolOutput().contains("第一张参考图"), result.getToolOutput());
+        if ("matches-second".equals(problem)) assertTrue(result.getToolOutput().contains("first reference image"), result.getToolOutput());
         assertTrue(created.isEmpty(), "不该创建模型");
         assertFalse(Files.exists(root.resolve("out.png")));
     }
 
     @ParameterizedTest
-    @CsvSource({"rgb,transparent,png,alpha", "opaque,transparent,png,透明像素", "semi,transparent,png,透明像素",
-            "jpeg,auto,png,格式", "transparent,opaque,png,不透明背景"})
+    @CsvSource({"rgb,transparent,png,alpha", "opaque,transparent,png,no transparent pixels", "semi,transparent,png,no transparent pixels",
+            "jpeg,auto,png,requested png format", "transparent,opaque,png,opaque background"})
     void rejectsNonconformingRawOutputsBeforeSavingAndKeepsUsage(String mode, String background, String format, String error) throws Exception {
         Files.write(root.resolve("ref.png"), image("transparent", 3));
         Files.write(root.resolve("mask.png"), image("transparent", 3));

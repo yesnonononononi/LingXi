@@ -17,9 +17,9 @@ class ProductPromptSectionsTest {
     void sectionsFollowTheDocumentedOrder() {
         String combined = ProductPromptSections.defaults().load();
 
-        int renderSyntax = combined.indexOf("# 产品渲染语法");
-        int productDocs = combined.indexOf("# 产品文档");
-        int devEnvironment = combined.indexOf("# 后端构建环境");
+        int renderSyntax = combined.indexOf("# Product Rendering Syntax");
+        int productDocs = combined.indexOf("# Product Documentation");
+        int devEnvironment = combined.indexOf("# Backend Build Environment");
 
         assertTrue(renderSyntax >= 0, "缺渲染语法段");
         assertTrue(productDocs >= 0, "缺产品文档段");
@@ -50,9 +50,9 @@ class ProductPromptSectionsTest {
                 emptyRenderSyntax, new ProductDocsPrompt(), new DevEnvironmentPrompt(), new BundledPythonPrompt());
 
         String combined = sections.load();
-        assertFalse(combined.contains("# 产品渲染语法"), "空段不该凭空出现标题");
+        assertFalse(combined.contains("# Product Rendering Syntax"), "空段不该凭空出现标题");
         assertFalse(combined.startsWith("\n\n"), "首段为空时不能留下前缀分隔符");
         assertEquals(-1, combined.indexOf("\n\n\n"), "过滤空段后不该出现连续空行");
-        assertTrue(combined.startsWith("# 产品文档"), "空段被过滤后，剩下的段应顶到最前面");
+        assertTrue(combined.startsWith("# Product Documentation"), "空段被过滤后，剩下的段应顶到最前面");
     }
 }

@@ -108,7 +108,7 @@ class EditWikiToolTest {
                 .args(mapper.writeValueAsString(Map.of("wikiName", "a.md",
                         "edits", List.of(Map.of("type", "DELETE", "oldText", "x"))))).build());
         assertFalse(unbound.isSuccess());
-        assertTrue(unbound.getToolOutput().contains("当前会话未指定项目"), unbound.getToolOutput());
+        assertTrue(unbound.getToolOutput().contains("No project workspace is bound to this session"), unbound.getToolOutput());
 
         // 新建归 write_wiki：edit_wiki 只作用于已有篇目。
         ToolExecuteResult missing = execute(editor, workspace, Map.of(

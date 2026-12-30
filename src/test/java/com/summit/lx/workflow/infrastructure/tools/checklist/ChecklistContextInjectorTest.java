@@ -41,8 +41,8 @@ class ChecklistContextInjectorTest {
 
         assertEquals(1, execution.getMessages().size());
         String text = execution.getMessages().getFirst().text();
-        assertTrue(text.contains("当前进行中：stepId 1002"));
-        assertTrue(text.contains("下一待处理：stepId 1003"));
+        assertTrue(text.contains("Currently in progress: stepId 1002"));
+        assertTrue(text.contains("Next pending: stepId 1003"));
         assertFalse(text.contains("stepId 1001"));
         assertFalse(text.contains("stepId 1004"));
         assertTrue(text.contains("…"));
@@ -66,9 +66,9 @@ class ChecklistContextInjectorTest {
 
         injector.injectIfNeeded(context, execution);
         String firstNotice = execution.getMessages().getLast().text();
-        assertTrue(firstNotice.contains("当前进行中：stepId 1102"));
-        assertTrue(firstNotice.contains("另有 1 个进行中步骤"));
-        assertTrue(firstNotice.contains("下一待处理：stepId 1104"));
+        assertTrue(firstNotice.contains("Currently in progress: stepId 1102"));
+        assertTrue(firstNotice.contains("1 more in-progress step(s)"));
+        assertTrue(firstNotice.contains("Next pending: stepId 1104"));
         assertFalse(firstNotice.contains("stepId 1101"));
         assertTrue(firstNotice.contains("continueNextStep=true"));
 
@@ -81,9 +81,9 @@ class ChecklistContextInjectorTest {
 
         injector.injectIfNeeded(context, execution);
         String secondNotice = execution.getMessages().getLast().text();
-        assertTrue(secondNotice.contains("当前进行中：stepId 1102"));
-        assertTrue(secondNotice.contains("其余待处理：stepId 1101"));
-        assertFalse(secondNotice.contains("下一待处理："));
+        assertTrue(secondNotice.contains("Currently in progress: stepId 1102"));
+        assertTrue(secondNotice.contains("Remaining pending: stepId 1101"));
+        assertFalse(secondNotice.contains("Next pending:"));
         assertFalse(secondNotice.contains("continueNextStep=true"));
     }
 
@@ -104,7 +104,7 @@ class ChecklistContextInjectorTest {
 
         String text = execution.getMessages().getFirst().text();
         String focusLine = text.lines()
-                .filter(line -> line.startsWith("当前进行中："))
+                .filter(line -> line.startsWith("Currently in progress:"))
                 .findFirst()
                 .orElseThrow();
         assertFalse(focusLine.contains("第二行内容"));

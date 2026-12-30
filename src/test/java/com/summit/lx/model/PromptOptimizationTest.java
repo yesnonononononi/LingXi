@@ -89,7 +89,7 @@ class PromptOptimizationTest {
         assertFalse(config.getValue().isSendThinking());
         assertEquals(original, content.getValue());
         // 系统提示必须约束成"只输出正文"，否则模型会回答原文里的任务。
-        assertTrue(systemPrompt.getValue().contains("仅输出优化后的提示词正文"));
+        assertTrue(systemPrompt.getValue().contains("Output only the optimized prompt text"));
     }
 
     @Test
