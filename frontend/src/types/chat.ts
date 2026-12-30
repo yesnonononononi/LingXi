@@ -1364,6 +1364,13 @@ export interface ChatAcceptance {
    */
   userAttachments?: MessageAttachment[] | null;
   userInputSchemas?: ChatInputSchema[] | null;
+  /**
+   * 受理后会话的权威物理工作目录。
+   *
+   * <p>首条命令要求在新工作树中启动时，服务端已在受理事务里建树并把会话的 cwd 迁到
+   * 工作树目录（落点由后端目录规则算出，前端无从预测）；本地会话据此改到新目录。
+   */
+  cwd?: string | null;
   historyRevision?: string | null;
   invalidatedTurnIds?: string[] | null;
   invalidatedExecutionIds?: string[] | null;
@@ -1371,14 +1378,14 @@ export interface ChatAcceptance {
 
 export type ChatCommandReceipt =
   | ChatAcceptance
-  | {sessionId: string; pendingId: string}
+  | {sessionId: string; pendingId: string; cwd?: string | null}
   /**
    * 已被用户停止：服务端什么都没落库（解析窗口里点了停止）。
    *
    * <p>没有 turnId 也没有 pendingId，界面必须撤掉乐观消息且**不报发送失败** ——
    * 报失败会诱导用户重发一条他刚刚主动放弃的内容。</p>
    */
-  | {sessionId: string; stopped: true};
+  | {sessionId: string; stopped: true; cwd?: string | null};
 
 /** 一条排队消息；`status` 决定面板给不给「继续」按钮。 */
 export interface PendingTaskEntry {

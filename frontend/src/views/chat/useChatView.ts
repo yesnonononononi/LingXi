@@ -525,26 +525,6 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     preparingSend.value = true;
     const requestedSessionId = localActiveId.value;
     try {
-      let preparedSession: ChatSession | null = null;
-      if (beforeSendPrepareHook) {
-        const prepared = await beforeSendPrepareHook();
-        if (!prepared.proceed) {
-          return false;
-        }
-        if (prepared.sessionOverride) {
-          const draftResult = await ensureDraftSession(undefined, true, prepared.sessionOverride);
-          if (!draftResult.ok) {
-            throw new Error(draftResult.message || t('chat.view.createSessionFailed'));
-          }
-          const created = localSessions.value.find(item => item.id === draftResult.sessionId);
-          if (!created) {
-            throw new Error(t('chat.view.createSessionFailed'));
-          }
-          // 保住输入区已有正文与附件，不让新建工作树草稿的切换把内容冲掉。
-          draft.adoptSession(created.id);
-          preparedSession = created;
-        }
-      }
       const draftImages = images ?? [];
       const uploadedAttachments = attachments ?? [];
       const submittedSchemas = cloneInputSchemas(inputSchemas);
@@ -553,9 +533,25 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
         || uploadedAttachments.map(item => item.name).join('、')
         || (submittedSchemas.length ? '图片/代码评论' : '');
       // 1. 若当前会话未绑定，取（幂等建）草稿会话（拿权威雪花 id）
-      const session = preparedSession ?? await ensureBoundSession();
-      if (!preparedSession && localActiveId.value !== requestedSessionId && requestedSessionId !== null) {
+      const session = await ensureBoundSession();
+      if (localActiveId.value !== requestedSessionId && requestedSessionId !== null) {
         // 会话在等待期间被用户切走：命令必须落到发起时那个会话，否则会串到别人头上。
+        return false;
+      }
+      // 2. 发送前置钩子：只做本地意图校验并交回工作树意图，建树由服务端在受理事务里完成。
+      let worktreeIntent: { branch: string; createBranch: boolean } | null = null;
+      let commitWorktree: (() => void) | undefined;
+      if (beforeSendPrepareHook) {
+        const prepared = await beforeSendPrepareHook();
+        if (!prepared.proceed) {
+          return false;
+        }
+        worktreeIntent = prepared.worktree ?? null;
+        commitWorktree = prepared.commit;
+      }
+      if (worktreeIntent && !session.isDraft) {
+        // 工作树只对待发草稿会话成立：已转正的会话有自己的历史与工作目录。
+        void notice(t('chat.input.branchWorktreeDraftOnly'));
         return false;
       }
       streamRouter.bindRootSession(session);
@@ -585,7 +581,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
       // 在发送动作上强制贴底，顺带把 shouldAutoScroll 打开，后续运行骨架与流式增量才会继续跟随。
       if (optimistic) scrollToBottomForce();
 
-      // 2. 同步受理：先等该根会话订阅就绪（READY），再 POST /a/completion/commands。
+      // 3. 同步受理：先等该根会话订阅就绪（READY），再 POST /a/completion/commands。
       //    受理返回的 sessionId / turnId 是权威值，后续事件与历史都按 turnId 对齐。
       //    预期入队时这一步只做短等待（见 useChatSending.QUEUE_READY_TIMEOUT_MS）。
       const command = buildCommand(
@@ -596,6 +592,7 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
         submittedSchemas,
       );
       command.sessionId = session.id;
+      if (worktreeIntent) command.worktree = worktreeIntent;
       const acceptance = await sending.handleSendMessage(command, {expectQueued});
       if (!acceptance) {
         // 用户在这些本地等待里点了取消：命令从未发出，服务端没有这条消息。
@@ -619,6 +616,15 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
         // 走到这里说明这一条其实被直投执行了：预判入队时我们跳过了就绪等待，
         // 必须补一次（这次用正常超时），否则首帧事件会推给空桶。只在误判窗口发生。
         if (expectQueued) await ensureSubscribed(acceptance.sessionId);
+        // 首条命令在新工作树中启动：服务端已在受理事务里建树并把会话 cwd 迁到工作树目录，
+        // 把这个权威目录写回本地会话，并收口本轮的工作树意图。
+        if (acceptance.cwd && acceptance.cwd !== session.cwd) {
+          session.cwd = acceptance.cwd;
+          session.workDir = acceptance.cwd;
+        }
+        if (worktreeIntent) {
+          commitWorktree?.();
+        }
         if (optimistic) {
           const displayed = session.messages.find(message => message.id === optimistic.id);
           if (displayed) {

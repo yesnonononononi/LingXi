@@ -6,15 +6,22 @@ import {isOk} from '../../utils/api';
 import {t} from '../../i18n';
 import type {WorkspaceBranchState, WorkspaceVO} from '../../types/chat';
 
-/** 待建工作树意图：用户开启「在新工作树中工作」并选定/新建分支后暂存，首次发送时落盘。 */
+/** 待建工作树意图：用户开启「在新工作树中工作」并选定/新建分支后暂存，首次发送时随命令下发。 */
 export interface PendingWorktreeIntent {
   name: string;
   create: boolean;
 }
 
-/** 发送前置钩子返回：proceed=false 时中止本次发送；sessionOverride 非空时按该目录建草稿会话。 */
+/**
+ * 发送前置钩子返回：proceed=false 时中止本次发送；
+ * worktree 非空时把它随本轮命令下发给服务端，commit 在受理成功后清掉本地的待建意图。
+ */
 export type BeforeSendPrepareResult =
-  | { proceed: true; sessionOverride?: { cwd: string; projectDir: string } }
+  | {
+      proceed: true;
+      worktree?: { branch: string; createBranch: boolean };
+      commit?: () => void;
+    }
   | { proceed: false };
 
 export interface WorkspaceBranchOptions {
@@ -24,8 +31,6 @@ export interface WorkspaceBranchOptions {
   projectName: ComputedRef<string>;
   /** 当前会话的实际物理工作目录（无会话时回落项目目录） */
   activeWorkspaceDir: ComputedRef<string | null>;
-  /** 当前激活项目的逻辑目录（工作树会话创建时写入 session.projectDir） */
-  activeProjectDir: ComputedRef<string | null>;
   /** 轻提示回调 */
   toast: (message: string, tone?: ToastType) => void;
 }
@@ -62,11 +67,11 @@ const extractGitError = (err: unknown, fallback: string): string => {
  * 当前激活工作区的本地 Git 分支与工作树意图管理。
  *
  * <p>工作树模式下选择/新建分支只记录 {@link pendingWorktree} 意图、不调用 {@code switchBranch}，
- * 主工作树检出保持不动；直到用户首次发送消息时经 {@link prepareSend} 调 {@code POST /git/worktrees}
- * 落盘新工作树，并把工作树路径与归属项目目录交回发送链路建草稿会话。</p>
+ * 主工作树检出保持不动；直到用户首次发送消息时，由 {@link prepareSend} 把意图交给发送链路，
+ * 服务端在受理事务里建出工作树并把会话的 cwd 迁到新目录。</p>
  */
 export function useWorkspaceBranch(options: WorkspaceBranchOptions) {
-  const {activeWorkspace, projectName, activeWorkspaceDir, activeProjectDir, toast} = options;
+  const {activeWorkspace, projectName, activeWorkspaceDir, toast} = options;
 
   const workspaceIsGitRepo = ref(false);
   const localWorkspaceBranches = ref<string[]>([]);
@@ -246,10 +251,20 @@ export function useWorkspaceBranch(options: WorkspaceBranchOptions) {
     }
   };
 
+  /** 受理成功后的交接：工作树已建、会话 cwd 已迁过去，本地的待建意图到此用完。 */
+  const handleWorktreeCommitted = (): void => {
+    useWorkspaceWorktree.value = false;
+    pendingWorktree.value = null;
+  };
+
   /**
-   * 发送前置钩子：工作树模式下把待建意图落盘为真实工作树，返回目录覆写供发送链路建草稿会话。
+   * 发送前置钩子：只做本地意图校验，并把待建意图交给发送链路。
    *
-   * <p>未开开关直接放行；已开开关但未选/新建分支时提示并中止发送；建工作树失败时原样 toast 并中止。</p>
+   * <p><b>这里不创建工作树</b>：建树在服务端的受理事务里完成，才能与草稿转正、
+   * 执行登记同生共死—— 前端先建的话，后续任何一次拒绝都会在盘上留下一个孤儿工作树。</p>
+   *
+   * <p>未开开关直接放行；已开开关但未选/新建分支时提示并中止发送；
+   * 此时不清空本地意图，受理失败后用户可以直接重试或取消勾选。</p>
    */
   const prepareSend = async (): Promise<BeforeSendPrepareResult> => {
     if (!useWorkspaceWorktree.value) {
@@ -260,33 +275,11 @@ export function useWorkspaceBranch(options: WorkspaceBranchOptions) {
       toast(t('chat.input.branchWorktreeNeedBranch'), 'info');
       return { proceed: false };
     }
-    const cwd = activeWorkspaceDir.value;
-    if (!cwd) {
-      toast(t('chat.input.branchWorktreeNoRepo'), 'danger');
-      return { proceed: false };
-    }
-    const projectDir = activeProjectDir.value || cwd;
-    try {
-      const res = await GitAPI.addWorktree({
-        cwd,
-        branch: intent.name,
-        createBranch: intent.create,
-        startPoint: null,
-      });
-      if (!isOk(res.code) || !res.data?.path) {
-        toast(res.errMsg || t('chat.input.branchWorktreeCreateFailed'), 'danger');
-        return { proceed: false };
-      }
-      useWorkspaceWorktree.value = false;
-      pendingWorktree.value = null;
-      return {
-        proceed: true,
-        sessionOverride: { cwd: res.data.path, projectDir },
-      };
-    } catch (err: unknown) {
-      toast(extractGitError(err, t('chat.input.branchWorktreeCreateFailed')), 'danger');
-      return { proceed: false };
-    }
+    return {
+      proceed: true,
+      worktree: { branch: intent.name, createBranch: intent.create },
+      commit: handleWorktreeCommitted,
+    };
   };
 
   return {

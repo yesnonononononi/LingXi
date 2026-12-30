@@ -34,5 +34,12 @@ export interface ChatCommand {
    *
    * <p>服务端按它回放已受理的轮次，换键就等于新开一轮，历史里会出现两条相同提问。</p>
    */
-  commandId?: string
+  commandId?: string,
+  /**
+   * 首条命令在新工作树中启动的意图：服务端在受理事务里建出工作树、
+   * 把会话的 cwd 迁到新目录并完成草稿转正。
+   *
+   * <p>只对待发草稿会话成立；服务端是判定方，前端声明意图不等于获准。</p>
+   */
+  worktree?: { branch: string; createBranch: boolean }
 }

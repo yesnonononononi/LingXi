@@ -61,6 +61,11 @@ const toChatForm = (command: ChatCommand): FormData => {
   if (command.inputSchemas && command.inputSchemas.length > 0) {
     appendFormValue(form, 'inputSchemas', serializeInputSchemasForSubmit(command.inputSchemas));
   }
+  // 工作树意图只在真有值时才下发：空串会被服务端当成一个待校验的分支名。
+  if (command.worktree) {
+    appendFormValue(form, 'worktreeBranch', command.worktree.branch);
+    appendFormValue(form, 'worktreeCreateBranch', command.worktree.createBranch);
+  }
   return form;
 };
 

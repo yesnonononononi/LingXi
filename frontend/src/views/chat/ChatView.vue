@@ -1262,7 +1262,7 @@ const activeWorkspace = computed(() => {
 /** 顶部横条左侧展示的项目名：按「项目名 / 会话名」前置；未绑定工作区时为空，不渲染多余斜杠。 */
 const headerProjectName = computed<string>(() => resolveWorkspaceDisplayName(activeWorkspace.value));
 
-/** 当前激活项目的逻辑目录（工作树会话建草稿时写入 projectDir）。 */
+/** 当前激活项目的逻辑目录（会话归属项目的默认真源）。 */
 const activeProjectDir = computed<string | null>(() => {
   const dir = (activeWorkspace.value?.hostDir || activeWorkspace.value?.workDir || '').trim();
   return dir || null;
@@ -1676,7 +1676,6 @@ const {
   activeWorkspace,
   projectName: headerProjectName,
   activeWorkspaceDir,
-  activeProjectDir,
   toast,
 });
 setBeforeSendPrepare(prepareWorktreeSend);

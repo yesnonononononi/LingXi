@@ -115,7 +115,10 @@ export function useChatSending(options: ChatSendingOptions) {
   );
 
   /**
-   * 取本次发送的幂等键：同一「会话 + 完整载荷（正文/图片/附件/Schema）」的重试复用上次的键。
+   * 取本次发送的幂等键：同一「会话 + 完整载荷（正文/图片/附件/Schema/工作树意图）」的重试复用上次的键。
+   *
+   * <p>工作树意图也进载荷指纹：带意图与不带意图是两条不同的命令，
+   * 用同一个键会让后一条被回放成先那条（结果就是“没建工作树”）。</p>
    *
    * <p>只在受理失败后有意义；成功后由 {@link clearAttempt} 清掉，避免把用户的显式重复发送
    * 也判成重试。</p>
@@ -128,6 +131,7 @@ export function useChatSending(options: ChatSendingOptions) {
       command.imageUrl ?? [],
       command.attachmentIds ?? [],
       command.inputSchemas ?? [],
+      command.worktree ?? null,
     ]);
     if (lastAttemptKey !== key || !lastAttemptCommandId) {
       lastAttemptKey = key;
@@ -258,6 +262,7 @@ export function useChatSending(options: ChatSendingOptions) {
       const acceptance = {
         sessionId: String(data.sessionId),
         turnId: String(data.turnId),
+        cwd: data.cwd ?? null,
         userAttachments: data.userAttachments ?? undefined,
         userInputSchemas: data.userInputSchemas ?? undefined,
       };
