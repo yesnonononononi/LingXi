@@ -56,7 +56,7 @@ public class GitExecutableResolver {
                 return new ResolvedGit(system, List.of());
             }
         }
-        throw new ClientException("未找到可用的 Git：请在「设置 → 插件扩展 → 版本控制」安装 Git 运行时，或在本机 PATH 中安装 git");
+        throw new ClientException("未找到可用的 Git：请在「设置 → 系统 → 版本控制」安装 Git 运行时，或在本机 PATH 中安装 git");
     }
 
     private List<String> runtimeEntries() {
