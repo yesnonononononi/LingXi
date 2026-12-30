@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {computed, nextTick, ref, watch} from 'vue';
 import LxListCard from '../../../components/common/LxListCard.vue';
+import LxCardIdentity from '../../../components/common/LxCardIdentity.vue';
 import LxSkeleton from '../../../components/common/LxSkeleton.vue';
 import {useTeamsTab} from './useTeamsTab';
 import TeamsAdvancedSettings from './TeamsAdvancedSettings.vue';
@@ -203,23 +204,12 @@ const teamAvatarInitial = computed(() => {
           :key="team.id"
         >
           <div class="flex items-start justify-between gap-3">
-            <div class="space-y-1.5 min-w-0 flex-1">
-              <div class="flex items-center gap-2 flex-wrap">
-                <!-- 头像：URL 走 <img>，其余按 Emoji 文本渲染 -->
-                <img
-                  v-if="isImageAvatar(team.avatar)"
-                  :src="team.avatar"
-                  :alt="team.name"
-                  class="w-5 h-5 rounded-full object-cover shrink-0"
-                />
-                <span
-                  v-else-if="team.avatar"
-                  class="w-5 h-5 rounded-full flex items-center justify-center text-xs leading-none shrink-0 select-none"
-                  :class="isDark ? 'bg-lx-surface-hover' : 'bg-lx-surface-active/80'"
-                >{{ team.avatar }}</span>
-                <span class="text-sm font-semibold text-lx-primary">
-                  {{ team.name }}
-                </span>
+            <LxCardIdentity
+              :avatar="team.avatar"
+              :name="team.name"
+              :description="team.description || t('settings.teams.noDescription')"
+            >
+              <template #badges>
                 <!-- 管理者徽章 -->
                 <span
                   class="px-2 py-0.5 rounded-full text-lx-fs-xs font-medium border flex items-center gap-1"
@@ -245,12 +235,7 @@ const teamAvatarInitial = computed(() => {
                 >
                   {{ t('settings.teams.memberCount', { count: team.agents?.length || 0 }) }}
                 </span>
-              </div>
-
-              <!-- 团队描述展示 -->
-                            <p class="text-xs text-lx-muted line-clamp-2">
-                {{ team.description || t('settings.teams.noDescription') }}
-              </p>
+              </template>
 
               <!-- 团队规则展示：全员提示词注入列，非空才展示 -->
               <p v-if="team.rules" class="text-xs text-lx-tertiary line-clamp-2">
@@ -292,7 +277,7 @@ const teamAvatarInitial = computed(() => {
                 </div>
                 <span v-else class="text-lx-fs-sm text-lx-muted italic">{{ t('settings.teams.noMemberDetail') }}</span>
               </div>
-            </div>
+            </LxCardIdentity>
 
             <!-- 操作按键：编辑 & 删除 -->
             <div class="flex items-center gap-1 shrink-0">

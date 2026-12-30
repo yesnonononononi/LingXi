@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import LxListCard from '../../../components/common/LxListCard.vue';
+import LxCardIdentity from '../../../components/common/LxCardIdentity.vue';
 import LxSkeleton from '../../../components/common/LxSkeleton.vue';
 import ToolAssignGrid from '../../../components/common/ToolAssignGrid.vue';
 import { useAgentsTab } from './useAgentsTab';
@@ -302,85 +303,68 @@ const avatarFallbackChar = computed(() => {
                 class="mt-0.5"
                 @update:model-value="toggleAgentSelection(agent.id)"
               />
-              <!-- 头像与「名称 + 描述」列水平排列 -->
-              <div class="flex items-start gap-3 min-w-0 flex-1">
-                <!-- 头像：URL 走 <img>，其余按 Emoji 文本渲染 -->
-                <img
-                  v-if="isImageAvatar(agent.avatar)"
-                  :src="agent.avatar"
-                  :alt="agent.name"
-                  class="w-10 h-10 rounded-full object-cover shrink-0"
-                />
-                <span
-                  v-else-if="agent.avatar"
-                  class="w-10 h-10 rounded-full flex items-center justify-center text-xl leading-none shrink-0 select-none"
-                  :class="isDark ? 'bg-lx-surface-hover' : 'bg-lx-surface-active/80'"
-                >{{ agent.avatar }}</span>
-                <!-- 名称行与描述垂直排列 -->
-                <div class="space-y-1.5 min-w-0 flex-1">
-                  <div class="flex items-center gap-2 flex-wrap">
-                    <span class="text-sm font-semibold truncate text-lx-primary">
-                      {{ agent.name }}
-                    </span>
-                    <!-- 内置标记：出厂自带，可编辑与禁用但不可删除 -->
-                    <span
-                      v-if="agent.builtinKey"
-                      data-testid="agent-builtin-badge"
-                      class="px-2 py-0.5 rounded-full text-lx-fs-xs font-medium border"
-                      :class="[
-                        isDark
-                          ? 'bg-lx-surface-active border-lx-border-strong text-lx-primary-soft'
-                          : 'bg-lx-canvas-subtle border-lx-border text-lx-secondary'
-                      ]"
-                      :title="isDefaultAgent(agent) ? t('settings.agents.defaultAgentHint') : t('settings.agents.builtinHint')"
-                    >
-                      {{ t('settings.agents.builtinBadge') }}
-                    </span>
-                    <!-- 外部智能体标记：由「外部连接」设置管理 -->
-                    <span
-                      v-if="isExternalAgent(agent)"
-                      data-testid="agent-external-badge"
-                      class="px-2 py-0.5 rounded-full text-lx-fs-xs font-medium border"
-                      :class="[
-                        isDark
-                          ? 'bg-lx-accent/15 border-lx-accent/30 text-lx-accent'
-                          : 'bg-lx-accent-soft border-lx-accent-soft text-lx-accent'
-                      ]"
-                      title="由「外部连接」设置中的 ACP 节点同步生成"
-                    >
-                      外部 ACP
-                    </span>
-                    <span
-                      v-if="!isExternalAgent(agent)"
-                      class="px-2 py-0.5 rounded-full text-lx-fs-xs font-medium border"
-                      :class="[
-                        isDark
-                          ? 'bg-lx-surface-hover border-lx-border-subtle text-lx-primary'
-                          : 'bg-lx-accent-soft border-lx-accent-soft text-lx-accent'
-                      ]"
-                    >
-                      {{ getModelName(agent.modelId, agent.followDefaultModel) }}
-                    </span>
-                    <!-- 通用标记：只有标记过的 Agent 才会进入非团队会话的委派目录 -->
-                    <span
-                      v-if="agent.delegatable"
-                      data-testid="agent-delegatable-badge"
-                      class="px-2 py-0.5 rounded-full text-lx-fs-xs font-medium border"
-                      :class="[
-                        isDark
-                          ? 'bg-lx-success/15 border-lx-success/30 text-lx-success'
-                          : 'bg-lx-success/10 border-lx-success/25 text-lx-success'
-                      ]"
-                      :title="t('settings.agents.delegatableHint')"
-                    >
-                      {{ t('settings.agents.delegatableBadge') }}
-                    </span>
-                  </div>
-                  <p class="text-xs line-clamp-2 text-lx-muted">
-                    {{ agent.description || t('settings.agents.noDescription') }}
-                  </p>
-                </div>
-              </div>
+              <!-- 标识区：头像 + 名称/描述列 -->
+              <LxCardIdentity
+                :avatar="agent.avatar"
+                :name="agent.name"
+                :description="agent.description || t('settings.agents.noDescription')"
+              >
+                <template #badges>
+                  <!-- 内置标记：出厂自带，可编辑与禁用但不可删除 -->
+                  <span
+                    v-if="agent.builtinKey"
+                    data-testid="agent-builtin-badge"
+                    class="px-2 py-0.5 rounded-full text-lx-fs-xs font-medium border"
+                    :class="[
+                      isDark
+                        ? 'bg-lx-surface-active border-lx-border-strong text-lx-primary-soft'
+                        : 'bg-lx-canvas-subtle border-lx-border text-lx-secondary'
+                    ]"
+                    :title="isDefaultAgent(agent) ? t('settings.agents.defaultAgentHint') : t('settings.agents.builtinHint')"
+                  >
+                    {{ t('settings.agents.builtinBadge') }}
+                  </span>
+                  <!-- 外部智能体标记：由「外部连接」设置管理 -->
+                  <span
+                    v-if="isExternalAgent(agent)"
+                    data-testid="agent-external-badge"
+                    class="px-2 py-0.5 rounded-full text-lx-fs-xs font-medium border"
+                    :class="[
+                      isDark
+                        ? 'bg-lx-accent/15 border-lx-accent/30 text-lx-accent'
+                        : 'bg-lx-accent-soft border-lx-accent-soft text-lx-accent'
+                    ]"
+                    title="由「外部连接」设置中的 ACP 节点同步生成"
+                  >
+                    外部 ACP
+                  </span>
+                  <span
+                    v-if="!isExternalAgent(agent)"
+                    class="px-2 py-0.5 rounded-full text-lx-fs-xs font-medium border"
+                    :class="[
+                      isDark
+                        ? 'bg-lx-surface-hover border-lx-border-subtle text-lx-primary'
+                        : 'bg-lx-accent-soft border-lx-accent-soft text-lx-accent'
+                    ]"
+                  >
+                    {{ getModelName(agent.modelId, agent.followDefaultModel) }}
+                  </span>
+                  <!-- 通用标记：只有标记过的 Agent 才会进入非团队会话的委派目录 -->
+                  <span
+                    v-if="agent.delegatable"
+                    data-testid="agent-delegatable-badge"
+                    class="px-2 py-0.5 rounded-full text-lx-fs-xs font-medium border"
+                    :class="[
+                      isDark
+                        ? 'bg-lx-success/15 border-lx-success/30 text-lx-success'
+                        : 'bg-lx-success/10 border-lx-success/25 text-lx-success'
+                    ]"
+                    :title="t('settings.agents.delegatableHint')"
+                  >
+                    {{ t('settings.agents.delegatableBadge') }}
+                  </span>
+                </template>
+              </LxCardIdentity>
 
               <!-- 操作按键 -->
               <div class="flex items-center gap-1 shrink-0">
