@@ -514,11 +514,25 @@ export function useVirtualScroll<T extends object>(options: VirtualScrollOptions
     }, {flush: 'sync'});
   }
 
+  // 同作用域列表插入/重排（如在末条助手气泡前插入补充要求、前置加载历史）：
+  // 必须在组件渲染前（flush: 'pre'）同步更新渲染窗口，否则渲染帧仍按旧 [start, end) 切片，
+  // 会把后移的既有行暂时切出窗口导致组件实例卸载重建、丢失展开/折叠等本地状态。
+  // 首次建立窗口或切换 resetKey 后（lastHeadKey === null）DOM 尚未清理或挂载，交由 post 阶段对齐。
   watch(slotKeys, (keys) => {
     pruneHeights(keys);
     passes = 0;
-    observeTargets();
-    sync();
+    if (lastHeadKey !== null) {
+      observeTargets();
+      sync();
+    }
+  }, {flush: 'pre'});
+
+  watch(slotKeys, () => {
+    if (lastHeadKey === null) {
+      passes = 0;
+      observeTargets();
+      sync();
+    }
   }, {flush: 'post'});
 
   watch(() => Boolean(options.suspended?.()), (isSuspended) => {

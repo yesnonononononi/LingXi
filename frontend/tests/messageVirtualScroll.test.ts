@@ -674,3 +674,161 @@ test('连续上滑时原生 scroll 抢在 ResizeObserver 之前到达，仍能�
   );
   assert.equal(ctx.world.containerEl.scrollTop, m20Offset - wheelUpPx + grownPx);
 });
+
+test('在末条助手气泡前插入补充要求时，窗口在渲染前同步更新，不卸载既有气泡也不丢失其展开状态', async t => {
+  const {defineComponent, h, onBeforeUnmount, onMounted} = await import('vue');
+
+  const observers: Array<{callback: () => void; targets: Set<unknown>}> = [];
+  const frames = new Map<number, () => void>();
+  let frameId = 0;
+
+  const savedKeys = ['ResizeObserver', 'requestAnimationFrame', 'cancelAnimationFrame'] as const;
+  const savedDescriptors = savedKeys.map(key => Object.getOwnPropertyDescriptor(globalThis, key));
+  (globalThis as Record<string, unknown>).requestAnimationFrame = (cb: () => void) => {
+    frames.set(++frameId, cb);
+    return frameId;
+  };
+  (globalThis as Record<string, unknown>).cancelAnimationFrame = (id: number) => {
+    frames.delete(id);
+  };
+  (globalThis as Record<string, unknown>).ResizeObserver = class {
+    targets = new Set<unknown>();
+    callback: () => void;
+    constructor(callback: () => void) {
+      this.callback = callback;
+      observers.push(this);
+    }
+    observe(target: unknown) {
+      this.targets.add(target);
+    }
+    disconnect() {
+      this.targets.clear();
+    }
+  };
+
+  const world = createFakeScrollWorld(400);
+  const messages = ref<ChatMessage[]>([
+    {id: 'user-s1-turn-1', role: 'user', content: '原提问', timestamp: 1, turnId: '1'},
+    {id: 'bubble-s1-1', role: 'assistant', content: '', timestamp: 2, turnId: '1'},
+  ]);
+  const sessionId = ref<string>('s1');
+  const containerRef = shallowRef<HTMLElement | null>(world.containerEl as unknown as HTMLElement);
+  const listRef = shallowRef<HTMLElement | null>(world.listEl as unknown as HTMLElement);
+
+  const mountedCounts = new Map<string, number>();
+  const unmountedCounts = new Map<string, number>();
+  const expandedState = new Map<string, ReturnType<typeof ref<boolean>>>();
+
+  // 模拟带本地折叠状态的 ChatMessageItem + ChatProcessSegment
+  const StatefulRow = defineComponent({
+    props: {messageId: {type: String, required: true}},
+    setup(props) {
+      const expanded = ref(false);
+      expandedState.set(props.messageId, expanded);
+      onMounted(() => {
+        mountedCounts.set(props.messageId, (mountedCounts.get(props.messageId) ?? 0) + 1);
+      });
+      onBeforeUnmount(() => {
+        unmountedCounts.set(props.messageId, (unmountedCounts.get(props.messageId) ?? 0) + 1);
+      });
+      return () => h('div', {'data-row': props.messageId, 'data-expanded': String(expanded.value)});
+    },
+  });
+
+  let api!: ReturnType<typeof useMessageVirtualScroll>;
+  const renderer = createRenderer({
+    createComment: () => ({}),
+    insert() {},
+    remove() {},
+    parentNode: () => null,
+    nextSibling: () => null,
+    createElement: () => ({}),
+    createText: () => ({}),
+    setText() {},
+    setElementText() {},
+    patchProp() {},
+  });
+
+  const app = renderer.createApp({
+    setup() {
+      api = useMessageVirtualScroll({
+        messages: () => messages.value,
+        sessionId: () => sessionId.value,
+        container: () => containerRef.value,
+        list: () => listRef.value,
+        followBottom: () => true,
+      });
+      world.bind(api.plan, api.slotKeys);
+      return () => {
+        const list = messages.value;
+        const keys = api.slotKeys.value;
+        const visible = !api.ready.value
+          ? list.map((message, index) => ({message, index, key: keys[index]}))
+          : list.slice(
+            Math.min(Math.max(api.plan.value.start, 0), list.length),
+            Math.min(Math.max(api.plan.value.end, Math.min(Math.max(api.plan.value.start, 0), list.length)), list.length),
+          ).map((message, offset) => {
+            const start = Math.min(Math.max(api.plan.value.start, 0), list.length);
+            return {message, index: start + offset, key: keys[start + offset]};
+          });
+        return h('div', visible.map(entry => h(StatefulRow, {key: entry.key, messageId: entry.key})));
+      };
+    },
+  });
+  app.mount({});
+
+  t.after(() => {
+    app.unmount();
+    savedKeys.forEach((key, index) => {
+      const desc = savedDescriptors[index];
+      if (desc) Object.defineProperty(globalThis, key, desc);
+      else delete (globalThis as Record<string, unknown>)[key];
+    });
+  });
+
+  await nextTick();
+  await nextTick();
+  assert.equal(api.ready.value, true);
+  assert.deepEqual({start: api.plan.value.start, end: api.plan.value.end}, {start: 0, end: 2});
+
+  // 用户手动展开助手气泡内的过程段
+  expandedState.get('bubble-s1-1')!.value = true;
+  assert.equal(mountedCounts.get('bubble-s1-1'), 1);
+  assert.equal(unmountedCounts.get('bubble-s1-1') ?? 0, 0);
+
+  // 发送补充要求：upsertResumeSupplements 在助手气泡前原地 splice 一条补充消息
+  messages.value.splice(1, 0, {
+    id: 'user-s1-message-999',
+    serverMessageId: '999',
+    role: 'user',
+    turnId: '1',
+    content: '直接按系统提示词中的语法输出就行了',
+    isResumeSupplement: true,
+    timestamp: 3,
+  });
+  await nextTick();
+  await nextTick();
+
+  assert.equal(
+    unmountedCounts.get('bubble-s1-1') ?? 0,
+    0,
+    '在助手气泡前插入补充要求时，不得因旧渲染窗口越界而短暂卸载助手气泡',
+  );
+  assert.equal(mountedCounts.get('bubble-s1-1'), 1, '助手气泡应保持同一组件实例');
+  assert.equal(
+    expandedState.get('bubble-s1-1')?.value,
+    true,
+    '助手气泡内的过程展开态在插入补充要求后必须保留',
+  );
+  assert.equal(api.plan.value.end, 3);
+
+  // 切换会话（resetKey 变化）时，仍必须干净卸载旧会话节点并切到新会话窗口
+  sessionId.value = 's2';
+  messages.value = [
+    {id: 'user-s2-turn-2', role: 'user', content: '新会话', timestamp: 4, turnId: '2'},
+  ];
+  await nextTick();
+  await nextTick();
+  assert.equal(unmountedCounts.get('bubble-s1-1'), 1, '切换会话后旧气泡应正常卸载');
+  assert.equal(mountedCounts.get('user-s2-turn-2'), 1, '新会话气泡应正常挂载');
+});
