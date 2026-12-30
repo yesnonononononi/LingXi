@@ -2,6 +2,7 @@
 import {computed, onBeforeUnmount, onMounted, ref, shallowRef, watch} from 'vue';
 import type {PreviewPanelActions} from './contract';
 import {getFileName, is3DModelPath, SUPPORTED_3D_EXTENSIONS, useHostContext} from './host';
+import {t} from './i18n';
 import {ModelEngine, type EditToolMode, type EngineSnapshot} from './modelEngine';
 
 const props = defineProps<{
@@ -73,7 +74,7 @@ async function loadModelBytes(bytes: Uint8Array, name: string): Promise<void> {
       ctx.previewTabs.update(props.pluginTabId, {title: name});
     }
   } catch (err) {
-    errorText.value = err instanceof Error ? err.message : '加载 3D 模型失败';
+    errorText.value = err instanceof Error ? err.message : t('model3dPlugin.viewer.readFailed');
   } finally {
     loading.value = false;
   }
@@ -83,7 +84,7 @@ async function loadFromWorkspacePath(path: string): Promise<void> {
   const sourceKey = `${props.sessionId ?? ''}|${path}`;
   if (!path || sourceKey === loadedSourceKey) return;
   if (!ctx.workspace?.readBinaryFile) {
-    errorText.value = '当前环境不支持直接读取工作区二进制文件，可拖拽或点击「打开」加载本地模型。';
+    errorText.value = t('model3dPlugin.viewer.workspaceUnsupported');
     return;
   }
   loadedSourceKey = sourceKey;
@@ -94,14 +95,17 @@ async function loadFromWorkspacePath(path: string): Promise<void> {
     await loadModelBytes(res.bytes, res.name || getFileName(path));
   } catch (err) {
     loadedSourceKey = '';
-    errorText.value = err instanceof Error ? err.message : '读取工作区模型文件失败';
+    errorText.value = err instanceof Error ? err.message : t('model3dPlugin.viewer.readWorkspaceFailed');
     loading.value = false;
   }
 }
 
 async function loadFromBrowserFile(file: File): Promise<void> {
   if (!is3DModelPath(file.name)) {
-    errorText.value = `不支持的文件类型：${file.name}（支持 ${SUPPORTED_3D_EXTENSIONS.join(' / ')}）`;
+    errorText.value = t('model3dPlugin.viewer.unsupportedType', {
+      name: file.name,
+      exts: SUPPORTED_3D_EXTENSIONS.join(' / '),
+    });
     return;
   }
   const buf = await file.arrayBuffer();
@@ -159,10 +163,10 @@ async function handleExportGlb(): Promise<void> {
     const blob = await current.exportGlb();
     // 保存走宿主受控通道：桌面端弹系统对话框，插件不得自己用 `<a download>`
     const saved = await ctx.system.saveFile(blob, suggestedName, 'model');
-    if (saved.outcome === 'saved') showStatus(`已导出 ${suggestedName}`);
-    else if (saved.outcome === 'failed') errorText.value = saved.error || '保存 GLB 失败';
+    if (saved.outcome === 'saved') showStatus(t('model3dPlugin.viewer.exported', {name: suggestedName}));
+    else if (saved.outcome === 'failed') errorText.value = saved.error || t('model3dPlugin.viewer.exportFailed');
   } catch (err) {
-    errorText.value = err instanceof Error ? err.message : '导出 GLB 失败';
+    errorText.value = err instanceof Error ? err.message : t('model3dPlugin.viewer.exportFailed');
   }
 }
 
@@ -174,12 +178,14 @@ async function handleSendScreenshot(): Promise<void> {
     const baseName = (fileName.value || 'model').replace(/\.[^.]+$/, '');
     const file = new File([blob], `${baseName}-viewport.png`, {type: 'image/png'});
     props.actions.sendToChat({
-      prompt: `请查看这个 3D 模型当前视口截图（${fileName.value || '未命名模型'}）`,
+      prompt: t('model3dPlugin.viewer.screenshotPrompt', {
+        name: fileName.value || t('model3dPlugin.viewer.untitled'),
+      }),
       files: [file],
     });
-    showStatus('已将当前视口截图发送到对话框');
+    showStatus(t('model3dPlugin.viewer.screenshotSent'));
   } catch (err) {
-    errorText.value = err instanceof Error ? err.message : '视口截图失败';
+    errorText.value = err instanceof Error ? err.message : t('model3dPlugin.viewer.screenshotFailed');
   }
 }
 
@@ -271,64 +277,64 @@ onBeforeUnmount(() => {
 
     <div :class="$style.toolbar">
       <div :class="$style.group">
-        <button type="button" :class="$style.btn" title="打开本地 3D 模型" @click="triggerFilePicker">
-          打开
+        <button type="button" :class="$style.btn" :title="t('model3dPlugin.viewer.openTitle')" @click="triggerFilePicker">
+          {{ t('model3dPlugin.viewer.open') }}
         </button>
         <span :class="$style.divider" />
         <button
           type="button"
           :class="[$style.btn, snapshot.toolMode === 'select' && $style.active]"
           :disabled="!snapshot.hasModel"
-          title="选择模式 (Q)"
+          :title="t('model3dPlugin.viewer.selectTitle')"
           @click="setTool('select')"
         >
-          选择
+          {{ t('model3dPlugin.viewer.select') }}
         </button>
         <button
           type="button"
           :class="[$style.btn, snapshot.toolMode === 'translate' && $style.active]"
           :disabled="!snapshot.hasModel"
-          title="移动节点 (W)"
+          :title="t('model3dPlugin.viewer.translateTitle')"
           @click="setTool('translate')"
         >
-          移动
+          {{ t('model3dPlugin.viewer.translate') }}
         </button>
         <button
           type="button"
           :class="[$style.btn, snapshot.toolMode === 'rotate' && $style.active]"
           :disabled="!snapshot.hasModel"
-          title="旋转节点 (E)"
+          :title="t('model3dPlugin.viewer.rotateTitle')"
           @click="setTool('rotate')"
         >
-          旋转
+          {{ t('model3dPlugin.viewer.rotate') }}
         </button>
         <button
           type="button"
           :class="[$style.btn, snapshot.toolMode === 'scale' && $style.active]"
           :disabled="!snapshot.hasModel"
-          title="缩放节点 (R)"
+          :title="t('model3dPlugin.viewer.scaleTitle')"
           @click="setTool('scale')"
         >
-          缩放
+          {{ t('model3dPlugin.viewer.scale') }}
         </button>
         <span :class="$style.divider" />
         <button
           type="button"
           :class="$style.btn"
           :disabled="!snapshot.canUndo"
-          title="撤销 (Ctrl+Z)"
+          :title="t('model3dPlugin.viewer.undoTitle')"
           @click="engine?.undo()"
         >
-          撤销
+          {{ t('model3dPlugin.viewer.undo') }}
         </button>
         <button
           type="button"
           :class="$style.btn"
           :disabled="!snapshot.canRedo"
-          title="重做 (Ctrl+Y)"
+          :title="t('model3dPlugin.viewer.redoTitle')"
           @click="engine?.redo()"
         >
-          重做
+          {{ t('model3dPlugin.viewer.redo') }}
         </button>
       </div>
 
@@ -337,36 +343,36 @@ onBeforeUnmount(() => {
           type="button"
           :class="[$style.btn, snapshot.wireframe && $style.active]"
           :disabled="!snapshot.hasModel"
-          title="切换线框模式"
+          :title="t('model3dPlugin.viewer.wireframeTitle')"
           @click="engine?.setWireframe(!snapshot.wireframe)"
         >
-          线框
+          {{ t('model3dPlugin.viewer.wireframe') }}
         </button>
         <button
           type="button"
           :class="[$style.btn, snapshot.showGrid && $style.active]"
-          title="显示/隐藏网格"
+          :title="t('model3dPlugin.viewer.gridTitle')"
           @click="engine?.setShowGrid(!snapshot.showGrid)"
         >
-          网格
+          {{ t('model3dPlugin.viewer.grid') }}
         </button>
         <button
           type="button"
           :class="$style.btn"
           :disabled="!snapshot.hasModel"
-          title="重置视角 (F)"
+          :title="t('model3dPlugin.viewer.resetViewTitle')"
           @click="engine?.fitCameraToModel()"
         >
-          复位
+          {{ t('model3dPlugin.viewer.resetView') }}
         </button>
         <button
           type="button"
           :class="[$style.btn, inspectorOpen && $style.active]"
           :disabled="!snapshot.hasModel"
-          title="节点与材质检查器"
+          :title="t('model3dPlugin.viewer.inspectorTitle')"
           @click="inspectorOpen = !inspectorOpen"
         >
-          检查器
+          {{ t('model3dPlugin.viewer.inspector') }}
         </button>
         <span :class="$style.divider" />
         <button
@@ -374,19 +380,19 @@ onBeforeUnmount(() => {
           type="button"
           :class="$style.btn"
           :disabled="!snapshot.hasModel"
-          title="截取当前视口并发送到对话框"
+          :title="t('model3dPlugin.viewer.askScreenshotTitle')"
           @click="handleSendScreenshot"
         >
-          截图提问
+          {{ t('model3dPlugin.viewer.askScreenshot') }}
         </button>
         <button
           type="button"
           :class="$style.btn"
           :disabled="!snapshot.hasModel"
-          title="导出为二进制 GLB 模型"
+          :title="t('model3dPlugin.viewer.exportGlbTitle')"
           @click="handleExportGlb"
         >
-          导出 GLB
+          {{ t('model3dPlugin.viewer.exportGlb') }}
         </button>
       </div>
     </div>
@@ -397,16 +403,16 @@ onBeforeUnmount(() => {
 
         <div v-if="!snapshot.hasModel && !loading" :class="$style.emptyOverlay">
           <div :class="$style.emptyCard">
-            <div :class="$style.emptyTitle">拖入 3D 模型或点击打开</div>
-            <div :class="$style.emptyDesc">支持 GLB、GLTF、FBX、OBJ、STL，支持视角观察、节点变换与材质微调</div>
+            <div :class="$style.emptyTitle">{{ t('model3dPlugin.viewer.emptyTitle') }}</div>
+            <div :class="$style.emptyDesc">{{ t('model3dPlugin.viewer.emptyDesc') }}</div>
             <button type="button" :class="$style.primaryBtn" @click="triggerFilePicker">
-              选择模型文件
+              {{ t('model3dPlugin.viewer.emptyAction') }}
             </button>
           </div>
         </div>
 
-        <div v-if="loading" :class="$style.centerBadge">正在解析 3D 模型…</div>
-        <div v-if="draggingOver" :class="$style.dropOverlay">松开以加载 3D 模型</div>
+        <div v-if="loading" :class="$style.centerBadge">{{ t('model3dPlugin.viewer.parsing') }}</div>
+        <div v-if="draggingOver" :class="$style.dropOverlay">{{ t('model3dPlugin.viewer.dropHint') }}</div>
 
         <div v-if="errorText" :class="$style.errorBanner">
           <span>{{ errorText }}</span>
@@ -417,7 +423,7 @@ onBeforeUnmount(() => {
 
         <div v-if="snapshot.animation.names.length > 0" :class="$style.animBar">
           <button type="button" :class="$style.btn" @click="engine?.toggleAnimation()">
-            {{ snapshot.animation.playing ? '暂停' : '播放' }}
+            {{ snapshot.animation.playing ? t('model3dPlugin.viewer.pause') : t('model3dPlugin.viewer.play') }}
           </button>
           <select
             :class="$style.animSelect"
@@ -438,7 +444,7 @@ onBeforeUnmount(() => {
 
       <aside v-if="inspectorOpen && snapshot.hasModel" :class="$style.inspector">
         <div :class="$style.section">
-          <div :class="$style.sectionTitle">场景节点（{{ snapshot.nodes.length }}）</div>
+          <div :class="$style.sectionTitle">{{ t('model3dPlugin.inspector.nodes', {count: snapshot.nodes.length}) }}</div>
           <div :class="$style.nodeList">
             <div
               v-for="node in snapshot.nodes"
@@ -451,21 +457,21 @@ onBeforeUnmount(() => {
               <button
                 type="button"
                 :class="[$style.visBtn, !node.visible && $style.visOff]"
-                :title="node.visible ? '隐藏节点' : '显示节点'"
+                :title="node.visible ? t('model3dPlugin.inspector.hideNode') : t('model3dPlugin.inspector.showNode')"
                 @click.stop="engine?.toggleNodeVisibility(node.uuid)"
               >
-                {{ node.visible ? '显' : '隐' }}
+                {{ node.visible ? t('model3dPlugin.inspector.visibleShort') : t('model3dPlugin.inspector.hiddenShort') }}
               </button>
             </div>
           </div>
         </div>
 
         <div :class="$style.section">
-          <div :class="$style.sectionTitle">材质属性</div>
+          <div :class="$style.sectionTitle">{{ t('model3dPlugin.inspector.materialTitle') }}</div>
           <div v-if="snapshot.material" :class="$style.matForm">
             <div :class="$style.selectedHint">{{ snapshot.selectedName }}</div>
             <label :class="$style.field">
-              <span>颜色</span>
+              <span>{{ t('model3dPlugin.inspector.color') }}</span>
               <input
                 type="color"
                 :value="snapshot.material.color"
@@ -476,7 +482,7 @@ onBeforeUnmount(() => {
               />
             </label>
             <label v-if="snapshot.material.hasPbr" :class="$style.field">
-              <span>金属度 {{ snapshot.material.metalness.toFixed(2) }}</span>
+              <span>{{ t('model3dPlugin.inspector.metalness', {value: snapshot.material.metalness.toFixed(2)}) }}</span>
               <input
                 type="range"
                 min="0"
@@ -489,7 +495,7 @@ onBeforeUnmount(() => {
               />
             </label>
             <label v-if="snapshot.material.hasPbr" :class="$style.field">
-              <span>粗糙度 {{ snapshot.material.roughness.toFixed(2) }}</span>
+              <span>{{ t('model3dPlugin.inspector.roughness', {value: snapshot.material.roughness.toFixed(2)}) }}</span>
               <input
                 type="range"
                 min="0"
@@ -502,7 +508,7 @@ onBeforeUnmount(() => {
               />
             </label>
             <label :class="$style.field">
-              <span>不透明度 {{ snapshot.material.opacity.toFixed(2) }}</span>
+              <span>{{ t('model3dPlugin.inspector.opacity', {value: snapshot.material.opacity.toFixed(2)}) }}</span>
               <input
                 type="range"
                 min="0.05"
@@ -515,7 +521,7 @@ onBeforeUnmount(() => {
               />
             </label>
           </div>
-          <div v-else :class="$style.matEmpty">点击场景中的网格或左侧节点以编辑材质</div>
+          <div v-else :class="$style.matEmpty">{{ t('model3dPlugin.inspector.materialHint') }}</div>
         </div>
       </aside>
     </div>

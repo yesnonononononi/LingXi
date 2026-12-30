@@ -1,4 +1,5 @@
 import type {PluginCtx} from './contract';
+import {t} from './i18n';
 
 export const PLUGIN_ID = 'lingxi-3d-viewer';
 
@@ -51,7 +52,7 @@ export function createModelTab(
 ): string {
   tabSequence += 1;
   const id = `scene-${tabSequence}`;
-  const title = options?.title || (options?.filePath ? getFileName(options.filePath) : '3D 模型');
+  const title = options?.title || (options?.filePath ? getFileName(options.filePath) : t('model3dPlugin.defaultTabTitle'));
   return ctx.previewTabs.open({
     id,
     title,

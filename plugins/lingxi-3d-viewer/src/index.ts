@@ -2,6 +2,7 @@ import {markRaw} from 'vue';
 import {selectModelContent} from './claim';
 import type {Disposable, PluginCtx} from './contract';
 import {bindHostContext, createModelTab, releaseHostContext} from './host';
+import {t} from './i18n';
 import ModelContentClaim from './ModelContentClaim.vue';
 import ModelViewerLayer from './ModelViewerLayer.vue';
 import NewTabCard from './NewTabCard.vue';
@@ -35,7 +36,7 @@ export function activate(ctx: PluginCtx): Disposable {
     ctx.commands.register({
       key: 'lingxi-3d-viewer.open',
       name: '3d',
-      desc: '在预览面板中打开 3D 模型查看与轻量编辑器',
+      desc: t('model3dPlugin.commandDesc'),
       run: () => {
         createModelTab(ctx);
       },

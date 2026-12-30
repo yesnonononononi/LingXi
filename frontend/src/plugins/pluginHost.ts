@@ -953,6 +953,10 @@ const PLUGIN_I18N_KEYS: Readonly<Record<string, { readonly name: string; readonl
     name: 'terminalPlugin.name',
     description: 'terminalPlugin.description',
   },
+  'lingxi-3d-viewer': {
+    name: 'model3dPlugin.name',
+    description: 'model3dPlugin.description',
+  },
 };
 
 function resolvePluginName(plugin: LingXiPlugin): string {

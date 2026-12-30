@@ -4,6 +4,7 @@ import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {OBJLoader} from 'three/examples/jsm/loaders/OBJLoader.js';
 import {STLLoader} from 'three/examples/jsm/loaders/STLLoader.js';
 import {getFileExtension} from './host';
+import {t} from './i18n';
 import type {ModelStats} from './modelTypes';
 
 /** 解析产物：场景根节点与该文件自带的动画片段。 */
@@ -39,7 +40,7 @@ export async function loadModelFromBytes(bytes: Uint8Array, fileName: string): P
     mesh.name = fileName.replace(/\.[^.]+$/, '') || 'STL Mesh';
     return {root: mesh, animations: []};
   }
-  throw new Error(`暂不支持的模型格式：${ext || fileName}`);
+  throw new Error(t('model3dPlugin.engine.unsupportedFormat', {ext: ext || fileName}));
 }
 
 /**

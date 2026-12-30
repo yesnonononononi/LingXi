@@ -14,6 +14,7 @@ import {
   type TransformSnapshot,
 } from './editHistory';
 import {computeModelStats, createModelWrapper, disposeObjectResources, loadModelFromBytes} from './modelIo';
+import {t} from './i18n';
 import {SceneRenderer} from './sceneRenderer';
 import type {EditToolMode, EngineSnapshot, MaterialPatch, ModelStats, SceneNodeInfo} from './modelTypes';
 
@@ -261,12 +262,12 @@ export class ModelEngine {
 
   async exportGlb(): Promise<Blob> {
     if (!this.modelRoot) {
-      throw new Error('当前没有可导出的 3D 模型');
+      throw new Error(t('model3dPlugin.engine.noModelToExport'));
     }
     const exporter = new GLTFExporter();
     const result = await exporter.parseAsync(this.modelRoot, {binary: true});
     if (!(result instanceof ArrayBuffer)) {
-      throw new Error('导出 GLB 失败');
+      throw new Error(t('model3dPlugin.viewer.exportFailed'));
     }
     return new Blob([result], {type: 'model/gltf-binary'});
   }
@@ -284,7 +285,7 @@ export class ModelEngine {
     helper.visible = prevHelperVis;
     if (this.selectionBox) this.selectionBox.visible = prevBoxVis;
     this.core.renderNow();
-    if (!blob) throw new Error('视口截图生成失败');
+    if (!blob) throw new Error(t('model3dPlugin.engine.captureFailed'));
     return blob;
   }
 
@@ -463,7 +464,7 @@ export class ModelEngine {
       stats: this.stats,
       nodes: this.nodes,
       selectedUuid: this.selectedObject?.uuid ?? null,
-      selectedName: this.selectedObject?.name?.trim() || (this.selectedObject ? '已选节点' : ''),
+      selectedName: this.selectedObject?.name?.trim() || (this.selectedObject ? t('model3dPlugin.engine.selectedNode') : ''),
       material: readMaterialState(this.getSelectedMesh()),
       toolMode: this.toolMode,
       wireframe: this.wireframe,
@@ -471,7 +472,7 @@ export class ModelEngine {
       canUndo: this.history.canUndo,
       canRedo: this.history.canRedo,
       animation: {
-        names: this.clips.map((c, idx) => c.name || `动画 ${idx + 1}`),
+        names: this.clips.map((c, idx) => c.name || t('model3dPlugin.engine.animationFallback', {index: idx + 1})),
         activeIndex: this.activeClipIndex,
         playing: this.playing,
       },
