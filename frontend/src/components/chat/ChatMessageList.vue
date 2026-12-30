@@ -78,18 +78,18 @@
             name="conversation.message.item"
             kind="single"
             :owner="{
-              message: entry.message,
+              message: entry.item,
               taskRecipientName,
               subSessions,
               sessionId,
               isDark: !!isDark,
-              turn: turnMap?.get(entry.message)?.turn ?? null,
-              isGroupTail: turnMap ? (turnMap.get(entry.message)?.isGroupTail ?? false) : undefined,
+              turn: turnMap?.get(entry.item)?.turn ?? null,
+              isGroupTail: turnMap ? (turnMap.get(entry.item)?.isGroupTail ?? false) : undefined,
               isLastAssistant: entry.index === computedLastAssistantIndex,
               isSending: !!isSending,
               canResend: Boolean(allowResend && !isSending),
               resendDisabledReason,
-              branchDisabledReason: resolveBranchDisabledReason(turnMap?.get(entry.message)?.turn ?? null),
+              branchDisabledReason: resolveBranchDisabledReason(turnMap?.get(entry.item)?.turn ?? null),
               dockPendingInteractionCards: !!dockPendingInteractionCards,
               onSelectSubSession: (id: string | number) => emit('selectSubSession', id),
               onResendUnsent: (id: string) => emit('resendUnsent', id),
@@ -100,18 +100,18 @@
             <component
               :is="injectedMessageItem"
               v-if="injectedMessageItem"
-              :message="entry.message"
+              :message="entry.item"
               :taskRecipientName="taskRecipientName"
               :subSessions="subSessions"
               :sessionId="sessionId"
               :isDark="isDark"
-              :turn="turnMap?.get(entry.message)?.turn ?? null"
-              :isGroupTail="turnMap ? (turnMap.get(entry.message)?.isGroupTail ?? false) : undefined"
+              :turn="turnMap?.get(entry.item)?.turn ?? null"
+              :isGroupTail="turnMap ? (turnMap.get(entry.item)?.isGroupTail ?? false) : undefined"
               :isLastAssistant="entry.index === computedLastAssistantIndex"
               :isSending="isSending"
               :canResend="allowResend && !isSending"
               :resendDisabledReason="resendDisabledReason"
-              :branchDisabledReason="resolveBranchDisabledReason(turnMap?.get(entry.message)?.turn ?? null)"
+              :branchDisabledReason="resolveBranchDisabledReason(turnMap?.get(entry.item)?.turn ?? null)"
               :dockPendingInteractionCards="dockPendingInteractionCards"
               :onSelectSubSession="(id: string | number) => emit('selectSubSession', id)"
               :onResendUnsent="(id: string) => emit('resendUnsent', id)"
@@ -120,18 +120,18 @@
             />
             <ChatMessageItem
               v-else
-              :message="entry.message"
+              :message="entry.item"
               :taskRecipientName="taskRecipientName"
               :subSessions="subSessions"
               :sessionId="sessionId"
               :isDark="isDark"
-              :turn="turnMap?.get(entry.message)?.turn ?? null"
-              :isGroupTail="turnMap ? (turnMap.get(entry.message)?.isGroupTail ?? false) : undefined"
+              :turn="turnMap?.get(entry.item)?.turn ?? null"
+              :isGroupTail="turnMap ? (turnMap.get(entry.item)?.isGroupTail ?? false) : undefined"
               :isLastAssistant="entry.index === computedLastAssistantIndex"
               :isSending="isSending"
               :canResend="allowResend && !isSending"
               :resendDisabledReason="resendDisabledReason"
-              :branchDisabledReason="resolveBranchDisabledReason(turnMap?.get(entry.message)?.turn ?? null)"
+              :branchDisabledReason="resolveBranchDisabledReason(turnMap?.get(entry.item)?.turn ?? null)"
               :dockPendingInteractionCards="dockPendingInteractionCards"
               @selectSubSession="(id) => emit('selectSubSession', id)"
               @resendUnsent="(id) => emit('resendUnsent', id)"
@@ -262,7 +262,7 @@ const rowGapPx = `${MESSAGE_ROW_GAP_PX}px`;
 const {
   ready: windowReady,
   plan: windowPlan,
-  slotKeys,
+  visibleEntries: visibleMessages,
   handleScroll: handleWindowScroll,
   scrollToBottom: scrollWindowToBottom,
   scrollToMessage: scrollWindowToMessage,
@@ -273,21 +273,6 @@ const {
   list: () => listRef.value,
   suspended: () => Boolean(props.isLoading || props.loadError),
   followBottom: () => props.followBottom,
-});
-
-const visibleMessages = computed(() => {
-  const messages = props.messages ?? [];
-  const keys = slotKeys.value;
-  if (!windowReady.value) {
-    return messages.map((message, index) => ({message, index, key: keys[index]}));
-  }
-  const start = Math.min(Math.max(windowPlan.value.start, 0), messages.length);
-  const end = Math.min(Math.max(windowPlan.value.end, start), messages.length);
-  return messages.slice(start, end).map((message, offset) => ({
-    message,
-    index: start + offset,
-    key: keys[start + offset],
-  }));
 });
 
 const topSpacerHeight = computed(() => (windowReady.value ? windowPlan.value.topSpacer : 0));

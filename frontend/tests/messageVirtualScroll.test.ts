@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createRenderer, nextTick, ref, shallowRef} from 'vue';
+import {createRenderer, defineComponent, h, nextTick, onBeforeUnmount, onMounted, ref, shallowRef} from 'vue';
 import type {ChatMessage} from '../src/types/chat';
 import {DEFAULT_ROW_HEIGHT_PX, MESSAGE_ROW_GAP_PX} from '../src/views/chat/messageWindow';
 import {useVirtualScroll} from '../src/composables/useVirtualScroll';
@@ -118,15 +118,10 @@ function createFakeScrollWorld(initialHeight = 400) {
   };
 }
 
-function mountVirtualScroll(
-  t: test.TestContext,
-  initialMessages: ChatMessage[],
-  opts?: {
-    containerHeight?: number;
-    followBottom?: boolean | undefined;
-    suspended?: boolean;
-  },
-) {
+/**
+ * 安装 rAF / ResizeObserver 全局桩：把帧回调与观察者交给用例手动推进，用例结束还原原有全局属性。
+ */
+function installDomStubs(t: test.TestContext) {
   const observers: Array<{callback: () => void; targets: Set<unknown>}> = [];
   const frames = new Map<number, () => void>();
   let frameId = 0;
@@ -155,16 +150,20 @@ function mountVirtualScroll(
     }
   };
 
-  const world = createFakeScrollWorld(opts?.containerHeight ?? 400);
-  const messages = ref<ChatMessage[]>(initialMessages);
-  const sessionId = ref<string>('s1');
-  const suspended = ref<boolean>(opts?.suspended ?? false);
-  const followBottom = ref<boolean | undefined>(opts?.followBottom);
-  const containerRef = shallowRef<HTMLElement | null>(world.containerEl as unknown as HTMLElement);
-  const listRef = shallowRef<HTMLElement | null>(world.listEl as unknown as HTMLElement);
+  t.after(() => {
+    savedKeys.forEach((key, index) => {
+      const desc = savedDescriptors[index];
+      if (desc) Object.defineProperty(globalThis, key, desc);
+      else delete (globalThis as Record<string, unknown>)[key];
+    });
+  });
 
-  let api!: ReturnType<typeof useMessageVirtualScroll>;
-  const renderer = createRenderer({
+  return {observers, frames};
+}
+
+/** 不落真实节点的 Vue 渲染器：只驱动组件挂载/更新/卸载，供验证行实例存续的用例使用。 */
+function createHeadlessRenderer() {
+  return createRenderer({
     createComment: () => ({}),
     insert() {},
     remove() {},
@@ -176,6 +175,29 @@ function mountVirtualScroll(
     setElementText() {},
     patchProp() {},
   });
+}
+
+function mountVirtualScroll(
+  t: test.TestContext,
+  initialMessages: ChatMessage[],
+  opts?: {
+    containerHeight?: number;
+    followBottom?: boolean | undefined;
+    suspended?: boolean;
+  },
+) {
+  const {observers, frames} = installDomStubs(t);
+
+  const world = createFakeScrollWorld(opts?.containerHeight ?? 400);
+  const messages = ref<ChatMessage[]>(initialMessages);
+  const sessionId = ref<string>('s1');
+  const suspended = ref<boolean>(opts?.suspended ?? false);
+  const followBottom = ref<boolean | undefined>(opts?.followBottom);
+  const containerRef = shallowRef<HTMLElement | null>(world.containerEl as unknown as HTMLElement);
+  const listRef = shallowRef<HTMLElement | null>(world.listEl as unknown as HTMLElement);
+
+  let api!: ReturnType<typeof useMessageVirtualScroll>;
+  const renderer = createHeadlessRenderer();
 
   const app = renderer.createApp({
     setup() {
@@ -194,14 +216,7 @@ function mountVirtualScroll(
   });
   app.mount({});
 
-  t.after(() => {
-    app.unmount();
-    savedKeys.forEach((key, index) => {
-      const desc = savedDescriptors[index];
-      if (desc) Object.defineProperty(globalThis, key, desc);
-      else delete (globalThis as Record<string, unknown>)[key];
-    });
-  });
+  t.after(() => app.unmount());
 
   const flushFrames = async (rounds = 10) => {
     for (let i = 0; i < rounds; i++) {
@@ -676,35 +691,7 @@ test('连续上滑时原生 scroll 抢在 ResizeObserver 之前到达，仍能�
 });
 
 test('在末条助手气泡前插入补充要求时，窗口在渲染前同步更新，不卸载既有气泡也不丢失其展开状态', async t => {
-  const {defineComponent, h, onBeforeUnmount, onMounted} = await import('vue');
-
-  const observers: Array<{callback: () => void; targets: Set<unknown>}> = [];
-  const frames = new Map<number, () => void>();
-  let frameId = 0;
-
-  const savedKeys = ['ResizeObserver', 'requestAnimationFrame', 'cancelAnimationFrame'] as const;
-  const savedDescriptors = savedKeys.map(key => Object.getOwnPropertyDescriptor(globalThis, key));
-  (globalThis as Record<string, unknown>).requestAnimationFrame = (cb: () => void) => {
-    frames.set(++frameId, cb);
-    return frameId;
-  };
-  (globalThis as Record<string, unknown>).cancelAnimationFrame = (id: number) => {
-    frames.delete(id);
-  };
-  (globalThis as Record<string, unknown>).ResizeObserver = class {
-    targets = new Set<unknown>();
-    callback: () => void;
-    constructor(callback: () => void) {
-      this.callback = callback;
-      observers.push(this);
-    }
-    observe(target: unknown) {
-      this.targets.add(target);
-    }
-    disconnect() {
-      this.targets.clear();
-    }
-  };
+  installDomStubs(t);
 
   const world = createFakeScrollWorld(400);
   const messages = ref<ChatMessage[]>([
@@ -736,18 +723,7 @@ test('在末条助手气泡前插入补充要求时，窗口在渲染前同步�
   });
 
   let api!: ReturnType<typeof useMessageVirtualScroll>;
-  const renderer = createRenderer({
-    createComment: () => ({}),
-    insert() {},
-    remove() {},
-    parentNode: () => null,
-    nextSibling: () => null,
-    createElement: () => ({}),
-    createText: () => ({}),
-    setText() {},
-    setElementText() {},
-    patchProp() {},
-  });
+  const renderer = createHeadlessRenderer();
 
   const app = renderer.createApp({
     setup() {
@@ -759,32 +735,14 @@ test('在末条助手气泡前插入补充要求时，窗口在渲染前同步�
         followBottom: () => true,
       });
       world.bind(api.plan, api.slotKeys);
-      return () => {
-        const list = messages.value;
-        const keys = api.slotKeys.value;
-        const visible = !api.ready.value
-          ? list.map((message, index) => ({message, index, key: keys[index]}))
-          : list.slice(
-            Math.min(Math.max(api.plan.value.start, 0), list.length),
-            Math.min(Math.max(api.plan.value.end, Math.min(Math.max(api.plan.value.start, 0), list.length)), list.length),
-          ).map((message, offset) => {
-            const start = Math.min(Math.max(api.plan.value.start, 0), list.length);
-            return {message, index: start + offset, key: keys[start + offset]};
-          });
-        return h('div', visible.map(entry => h(StatefulRow, {key: entry.key, messageId: entry.key})));
-      };
+      return () => h('div', api.visibleEntries.value.map(entry =>
+        h(StatefulRow, {key: entry.key, messageId: entry.key}),
+      ));
     },
   });
   app.mount({});
 
-  t.after(() => {
-    app.unmount();
-    savedKeys.forEach((key, index) => {
-      const desc = savedDescriptors[index];
-      if (desc) Object.defineProperty(globalThis, key, desc);
-      else delete (globalThis as Record<string, unknown>)[key];
-    });
-  });
+  t.after(() => app.unmount());
 
   await nextTick();
   await nextTick();

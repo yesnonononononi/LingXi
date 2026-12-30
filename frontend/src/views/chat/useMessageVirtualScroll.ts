@@ -24,12 +24,16 @@ export interface VirtualMessageScrollOptions {
 /**
  * 消息列表的窗口化渲染适配器：复用通用 {@link useVirtualScroll}，
  * 只保留消息域的字段映射与按 `serverMessageId / id` 定位的薄封装。
+ *
+ * <p>渲染切片直接导出 {@link visibleEntries}，调用方不得自行按 `plan` 再切一次，
+ * 否则窗口算术会出现第二份实现。</p>
  */
 export function useMessageVirtualScroll(options: VirtualMessageScrollOptions) {
   const {
     ready,
     plan,
     slotKeys,
+    visibleEntries,
     sync,
     handleScroll,
     scrollToBottom,
@@ -62,5 +66,5 @@ export function useMessageVirtualScroll(options: VirtualMessageScrollOptions) {
     return scrollToIndex(targetIndex, 0.25);
   };
 
-  return {ready, plan, slotKeys, sync, handleScroll, scrollToBottom, scrollToMessage};
+  return {ready, plan, slotKeys, visibleEntries, sync, handleScroll, scrollToBottom, scrollToMessage};
 }
