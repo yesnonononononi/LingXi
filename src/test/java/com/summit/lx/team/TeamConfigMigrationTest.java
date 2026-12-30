@@ -6,12 +6,15 @@ import com.summit.lx.team.infrastructure.repository.TeamRepositoryImpl;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.core.env.MapPropertySource;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -145,5 +148,21 @@ class TeamConfigMigrationTest {
         assertTrue(failure.getCause() instanceof IllegalArgumentException,
                 "要报出是 agentIds 形态不对，而不是笼统的读写异常：" + failure.getCause());
         assertEquals(content, Files.readString(file), "迁移失败不得留下半成品文件");
+    }
+
+    @Test
+    @DisplayName("Spring 容器能通过 @Value 唯一构造器实例化 TeamRepositoryImpl")
+    void springContainerInstantiatesTeamRepositoryImpl() throws IOException {
+        Path file = teamsFile(LEGACY_FILE);
+        try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext()) {
+            context.getEnvironment().getPropertySources().addFirst(
+                    new MapPropertySource("test", Map.of("lingxi.config.team.path", file.toString())));
+            context.register(TeamRepositoryImpl.class);
+            context.refresh();
+
+            TeamRepositoryImpl repository = context.getBean(TeamRepositoryImpl.class);
+            Team team = repository.findById(2L).orElseThrow();
+            assertEquals(List.of(6L, 7L, 10L), team.getMembers().stream().map(TeamMember::agentId).toList());
+        }
     }
 }

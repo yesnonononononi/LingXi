@@ -27,13 +27,9 @@ public class TeamRepositoryImpl extends AbstractJsonRepository<Team, TeamPO>
 
     public TeamRepositoryImpl(
             @Value("${lingxi.config.team.path:${user.home}/.lingxi/config/teams.json}") String path) {
-        this(Path.of(path));
-    }
-
-    private TeamRepositoryImpl(Path path) {
-        super(path, TeamPO.class);
+        super(Path.of(path), TeamPO.class);
         // 必须在任何读取之前：新 PO 已不认 legacy 键，读旧文件会在反序列化上直接失败。
-        new TeamConfigMigration(path).migrateIfNeeded();
+        new TeamConfigMigration(Path.of(path)).migrateIfNeeded();
     }
 
     @Override
