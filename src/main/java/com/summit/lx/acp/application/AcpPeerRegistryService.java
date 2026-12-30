@@ -236,6 +236,10 @@ public class AcpPeerRegistryService {
 
     public void delete(Long id) {
         repository.findById(id).ifPresent(peer -> {
+            // 先校验团队归属再动会话与节点：拦下时什么都没发生，用户把 Agent 移出团队后可以重试。
+            if (externalAgentSyncService != null) {
+                externalAgentSyncService.assertNotInTeams(peer.getPeerKey());
+            }
             lastProbeByKey.remove(peer.getPeerKey());
             purgeSessionsQuietly(peer.getPeerKey());
             repository.delete(peer);

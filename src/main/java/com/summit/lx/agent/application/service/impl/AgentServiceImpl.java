@@ -119,9 +119,12 @@ public class AgentServiceImpl implements AgentService {
      *
      * <p>前置校验一次判完所有勾选项：有一条不可删就整批拒掉，不做部分成功 ——
      * 半删的批次在列表里看不出究竟删掉了谁，用户只会以为「都删了」。</p>
+     *
+     * <p><b>不开事务</b>：本方法没有任何数据库写入，唯一的持久化是一份 JSON 文件的原子写；
+     * 而事务里读一份还没落盘的配置文件会让框架把它的写锁持到提交，随后写 {@code agents.json}
+     * 就撞上锁序校验。事务在这里不提供原子性，只提供一类必然的失败。</p>
      */
     @Override
-    @Transactional(rollbackFor = Exception.class)
     public Result<Integer> batchDel(AgentBatchDeleteCommand command) {
         String error = validator.validateForBatchDelete(command);
         if (error != null) throw new ClientException(error);
@@ -278,8 +281,7 @@ public class AgentServiceImpl implements AgentService {
                 }
                 List<String> teams = boundTeams.get(agent.getId());
                 if (teams != null && !teams.isEmpty()) {
-                    blockers.add("「" + agent.getName() + "」仍是团队「" + String.join("、", teams)
-                            + "」的成员，请先在「团队」设置里把它移出团队再删除");
+                    blockers.add(TeamMembershipQuery.blockerMessage(agent.getName(), teams));
                 }
             }
         }

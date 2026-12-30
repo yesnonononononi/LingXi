@@ -14,7 +14,18 @@ public interface TeamMembershipQuery {
 
     /**
      * @param agentIds 待查的 Agent 标识
-     * @return agentId → 以它为成员的团队名（同一 Agent 可在多个团队里）；无引用的不在结果里
+     * @return agentId → 以它为成员（或为指挥者）的团队名；同一团队只出现一次；无引用的不在结果里
      */
     Map<Long, List<String>> teamNamesByAgentIds(Collection<Long> agentIds);
+
+    /**
+     * 被团队挡住删除时的统一说法：智能体删除与外部连接删除共用一份文案。
+     *
+     * @param agentName 被挡下的智能体名
+     * @param teamNames 挡住它的团队名
+     */
+    static String blockerMessage(String agentName, Collection<String> teamNames) {
+        return "「" + agentName + "」仍是团队「" + String.join("、", teamNames)
+                + "」的成员，请先在「团队」设置里把它移出团队再删除";
+    }
 }

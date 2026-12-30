@@ -112,11 +112,16 @@ export function useTeamsTab(emit: (e: 'modelUpdated') => void) {
       agentId: member.agentId,
       responsibility: member.responsibility ?? '',
     }));
-    const commanderAgentId = team.commanderAgentId ?? members[0]?.agentId ?? '';
-    // 指挥者必须在成员里：后端已校验，但历史数据可能缺上，这里补一条避免保存时才报错。
+    // 指挥者只在「成员里有它」或「它确实还在 Agent 列表里」时成立：已删指挥者与空团队都不得补进一条
+    // 幽灵成员 —— 它会因按 Agent 列表过滤而在界面上看不见，提交时又被后端判为 Agent 不存在。
+    const commanderExists = !!team.commanderAgentId
+      && agentsList.value.some(agent => String(agent.id) === String(team.commanderAgentId));
+    const commanderAgentId = commanderExists ? team.commanderAgentId! : members[0]?.agentId ?? '';
     const teamAgents = members.some(member => String(member.agentId) === String(commanderAgentId))
       ? members
-      : [{agentId: commanderAgentId, responsibility: ''}, ...members];
+      : commanderExists
+        ? [{agentId: commanderAgentId, responsibility: ''}, ...members]
+        : members;
     teamForm.value = {
       name: team.name || '',
       description: team.description || '',

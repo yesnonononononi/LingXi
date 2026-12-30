@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -30,13 +31,30 @@ public class TeamMembershipQueryImpl implements TeamMembershipQuery {
         Set<Long> wanted = new HashSet<>(agentIds);
         Map<Long, List<String>> teamNames = new HashMap<>();
         for (Team team : repository.findAll()) {
-            if (team == null || team.getMembers() == null) {
+            if (team == null) {
                 continue;
             }
-            for (TeamMember member : team.getMembers()) {
-                if (member != null && wanted.contains(member.agentId())) {
-                    teamNames.computeIfAbsent(member.agentId(), id -> new ArrayList<>()).add(team.getName());
+            // 指挥者也算归属：历史数据里可能出现指挥者不在成员关联记录里的团队，
+            // 删掉那个 Agent 同样会把团队指到一个不存在的执行身份上。
+            Set<Long> involved = new LinkedHashSet<>();
+            if (team.getCommanderAgentId() != null) {
+                involved.add(team.getCommanderAgentId());
+            }
+            if (team.getMembers() != null) {
+                for (TeamMember member : team.getMembers()) {
+                    if (member != null && member.agentId() != null) {
+                        involved.add(member.agentId());
+                    }
                 }
+            }
+            involved.retainAll(wanted);
+            if (involved.isEmpty()) {
+                continue;
+            }
+            // 以集合去重，同一团队对一个 Agent 只会出现一次；无名的历史记录不能拼成字面量 null。
+            String name = team.getName() == null ? "#" + team.getId() : team.getName();
+            for (Long id : involved) {
+                teamNames.computeIfAbsent(id, key -> new ArrayList<>()).add(name);
             }
         }
         return teamNames;

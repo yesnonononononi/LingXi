@@ -12,6 +12,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * {@code teams.json} 的存储格式收敛：把历史记录改写成当前 PO 认识的结构。
@@ -81,7 +83,7 @@ final class TeamConfigMigration {
     private boolean migrateRecord(ObjectNode record, Instant now) {
         boolean changed = false;
         if (record.has(LEGACY_AGENT_IDS)) {
-            if (!record.has(FIELD_TEAM_AGENTS)) {
+            if (!record.hasNonNull(FIELD_TEAM_AGENTS)) {
                 record.set(FIELD_TEAM_AGENTS, legacyMembers(record.get(LEGACY_AGENT_IDS)));
             }
             record.remove(LEGACY_AGENT_IDS);
@@ -96,16 +98,27 @@ final class TeamConfigMigration {
         return changed;
     }
 
-    /** 逗号分隔 id 串 → 关联记录数组；空白与重复 id 直接丢弃，坏数字让迁移失败而不是静默少人。 */
+    /** 逗号分隔 id 串 → 关联记录数组；空白与重复 id 直接丢弃，解析不出的内容让迁移失败而不是静默少人。 */
     private ArrayNode legacyMembers(JsonNode legacy) {
         ArrayNode members = mapper.createArrayNode();
-        String raw = legacy == null || legacy.isNull() ? "" : legacy.asText();
-        for (String part : raw.split(",")) {
+        if (legacy == null || legacy.isNull()) {
+            return members;
+        }
+        if (!legacy.isTextual()) {
+            throw new IllegalArgumentException(
+                    LEGACY_AGENT_IDS + " 应为逗号分隔的 id 字符串，实际是 " + legacy.getNodeType());
+        }
+        Set<Long> seen = new HashSet<>();
+        for (String part : legacy.asText().split(",")) {
             String id = part.trim();
             if (id.isEmpty()) {
                 continue;
             }
-            members.addObject().put(FIELD_AGENT_ID, Long.parseLong(id));
+            long agentId = Long.parseLong(id);
+            if (!seen.add(agentId)) {
+                continue;
+            }
+            members.addObject().put(FIELD_AGENT_ID, agentId);
         }
         return members;
     }

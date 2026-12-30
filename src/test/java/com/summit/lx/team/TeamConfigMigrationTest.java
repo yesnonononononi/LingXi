@@ -75,4 +75,75 @@ class TeamConfigMigrationTest {
 
         assertEquals(afterFirstOpen, Files.readString(file), "幂等判据是文件里已无 legacy 键与坏时间戳，不该反复重写");
     }
+
+    @Test
+    @DisplayName("时间戳本来就合理的旧记录：只转成员，不拿迁移时刻覆盖正常时间")
+    void saneTimestampsSurviveMigration() throws IOException {
+        Path file = teamsFile("""
+                [ { "id" : 2, "name" : "队", "commanderAgentId" : 6, "agentIds" : "6",
+                    "createTime" : "2026-01-02T03:04:05Z", "updateTime" : "2026-02-03T04:05:06Z" } ]
+                """);
+
+        Team team = new TeamRepositoryImpl(file.toString()).findById(2L).orElseThrow();
+
+        assertEquals(Instant.parse("2026-01-02T03:04:05Z"), team.getCreateAt());
+        assertEquals(Instant.parse("2026-02-03T04:05:06Z"), team.getUpdateAt());
+        assertFalse(Files.readString(file).contains("agentIds"), "成员转换必须真的落盘，不能因时间戳无需修正就不写回");
+    }
+
+    @Test
+    @DisplayName("历史 id 串里的重复成员只落一条关联记录")
+    void duplicatedLegacyIdsCollapseIntoOneRecord() throws IOException {
+        Path file = teamsFile("""
+                [ { "id" : 2, "name" : "队", "commanderAgentId" : 6, "agentIds" : "6, 7, 6" } ]
+                """);
+
+        Team team = new TeamRepositoryImpl(file.toString()).findById(2L).orElseThrow();
+
+        assertEquals(List.of(6L, 7L), team.getMembers().stream().map(TeamMember::agentId).toList());
+        assertNotNull(team.getCreateAt(), "缺失的时间戳要落成迁移时刻，不能留空");
+        assertNotNull(team.getUpdateAt());
+    }
+
+    @Test
+    @DisplayName("已是新结构的文件：即使牌版不同也不重写")
+    void alreadyMigratedFileIsNeverRewritten() throws IOException {
+        String content = "[{\"id\":2,\"name\":\"队\",\"commanderAgentId\":6,"
+                + "\"teamAgents\":[{\"agentId\":6,\"responsibility\":null}],"
+                + "\"createTime\":\"2026-01-02T03:04:05Z\",\"updateTime\":\"2026-02-03T04:05:06Z\"}]";
+        Path file = teamsFile(content);
+
+        new TeamRepositoryImpl(file.toString());
+
+        assertEquals(content, Files.readString(file), "无事可做时不得拿迁移器的牌版重写用户的文件");
+    }
+
+    @Test
+    @DisplayName("teamAgents 为显式 null 时仍按 agentIds 转成关联记录，不丢成员")
+    void explicitNullTeamAgentsDoesNotSwallowLegacyMembers() throws IOException {
+        Path file = teamsFile("""
+                [ { "id" : 2, "name" : "队", "commanderAgentId" : 6,
+                    "agentIds" : "6,7", "teamAgents" : null } ]
+                """);
+
+        Team team = new TeamRepositoryImpl(file.toString()).findById(2L).orElseThrow();
+
+        assertEquals(List.of(6L, 7L), team.getMembers().stream().map(TeamMember::agentId).toList());
+    }
+
+    @Test
+    @DisplayName("agentIds 不是 id 字符串：迁移直接失败，原文件一字不改")
+    void nonTextLegacyIdsFailWithoutTouchingTheFile() throws IOException {
+        String content = """
+                [ { "id" : 2, "name" : "队", "commanderAgentId" : 6, "agentIds" : [6, 7] } ]
+                """;
+        Path file = teamsFile(content);
+
+        IllegalStateException failure = assertThrows(IllegalStateException.class,
+                () -> new TeamRepositoryImpl(file.toString()));
+
+        assertTrue(failure.getCause() instanceof IllegalArgumentException,
+                "要报出是 agentIds 形态不对，而不是笼统的读写异常：" + failure.getCause());
+        assertEquals(content, Files.readString(file), "迁移失败不得留下半成品文件");
+    }
 }

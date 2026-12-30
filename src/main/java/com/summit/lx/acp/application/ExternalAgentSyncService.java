@@ -2,10 +2,12 @@ package com.summit.lx.acp.application;
 
 import com.summit.lx.acp.domain.AcpPeer;
 import com.summit.lx.acp.domain.AcpPeerRepository;
+import com.summit.lx.agent.application.port.TeamMembershipQuery;
 import com.summit.lx.agent.domain.model.Agent;
 import com.summit.lx.agent.domain.model.AgentKind;
 import com.summit.lx.agent.domain.repository.AgentRepository;
 import com.summit.lx.session.domain.repo.SessionRepository;
+import com.summit.lx.shared.exception.ClientException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.ApplicationArguments;
@@ -31,6 +33,7 @@ public class ExternalAgentSyncService implements ApplicationRunner {
     private final AcpPeerRepository acpPeerRepository;
     private final AgentRepository agentRepository;
     private final SessionRepository sessionRepository;
+    private final TeamMembershipQuery teamMembershipQuery;
 
     @Override
     public void run(ApplicationArguments args) {
@@ -76,6 +79,26 @@ public class ExternalAgentSyncService implements ApplicationRunner {
                 .status(peer.isEnabled() ? Agent.STATUS_ENABLED : 0)
                 .build();
         agentRepository.save(created);
+    }
+
+    /**
+     * 删除外部节点前的团队归属校验：镜像 Agent 还是某个团队的指挥者或成员时直接拒绝并点名团队。
+     *
+     * <p>与智能体删除同一口径：外部智能体可以作为团队指挥者与成员，删节点不拦就会在
+     * {@code teams.json} 里留下指不到人的成员。必须在节点落删之前调用。</p>
+     */
+    public void assertNotInTeams(String peerKey) {
+        if (peerKey == null || peerKey.isBlank()) {
+            return;
+        }
+        agentRepository.findByExternalPeerKey(peerKey).ifPresent(agent -> {
+            List<String> teams = teamMembershipQuery
+                    .teamNamesByAgentIds(List.of(agent.getId()))
+                    .get(agent.getId());
+            if (teams != null && !teams.isEmpty()) {
+                throw new ClientException(TeamMembershipQuery.blockerMessage(agent.getName(), teams));
+            }
+        });
     }
 
     /**

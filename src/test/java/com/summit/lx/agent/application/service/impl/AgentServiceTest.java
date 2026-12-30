@@ -365,6 +365,21 @@ class AgentServiceTest {
     }
 
     @Test
+    @DisplayName("批量删除：有一个勾选项仍是团队成员就整批拒掉，且团队反查只做一次")
+    void batchDelRejectsWhenAnyAgentIsTeamMember() {
+        when(repository.findList(any())).thenReturn(List.of(plainAgent(1L, "甲"), plainAgent(2L, "乙")));
+        when(teamMembershipQuery.teamNamesByAgentIds(anyCollection()))
+                .thenReturn(Map.of(2L, List.of("软件开发团队")));
+
+        ClientException error = assertThrows(ClientException.class,
+                () -> service.batchDel(batchDelete(List.of(1L, 2L))));
+
+        assertTrue(error.getMessage().contains("软件开发团队"), "拒绝文案要点名是哪个团队挡住的：" + error.getMessage());
+        verify(teamMembershipQuery, times(1)).teamNamesByAgentIds(anyCollection());
+        verify(repository, never()).deleteByIds(any());
+    }
+
+    @Test
     @DisplayName("批量删除：有标识查不到就整体失败，不得删掉半个批次")
     void batchDelRejectsPartialMissing() {
         when(repository.findList(any())).thenReturn(List.of(plainAgent(1L, "甲")));
