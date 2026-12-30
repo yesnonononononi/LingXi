@@ -141,26 +141,24 @@ function openOutput(task: BackgroundTask): void {
         <li v-if="filtered.length === 0" class="task-empty">
           {{ t('chat.backgroundTasks.filterEmpty') }}
         </li>
-        <li v-for="task in filtered" :key="task.id" class="task-row" data-slot="background-tasks-row" :data-status="task.status" :data-task-id="task.id">
+        <li v-for="task in filtered" :key="task.id" class="task-row" :class="{ 'is-deletable': !isTaskActive(task) }" data-slot="background-tasks-row" :data-status="task.status" :data-task-id="task.id">
           <button type="button" class="task-open" :title="task.command" @click="openOutput(task)">
             <span class="task-dot" aria-hidden="true" />
             <span class="task-name">{{ title(task) }}</span>
             <span class="task-meta">
               <span class="task-state">{{ t(`chat.backgroundTasks.status.${task.status}`) }}</span>
-              <span class="task-duration" data-testid="background-task-duration">{{ durationText(task) }}</span>
+              <span v-if="durationText(task)" class="task-duration" data-testid="background-task-duration">{{ durationText(task) }}</span>
             </span>
           </button>
-          <span class="task-action-slot">
-            <button v-if="task.status === 'RUNNING'" type="button" class="task-stop" data-testid="background-task-stop"
-              :disabled="!!stoppingId" :aria-label="t('chat.backgroundTasks.stopNamed', { name: title(task) })" @click="stop(task.id)">
-              {{ stoppingId === task.id ? t('chat.backgroundTasks.stopping') : t('chat.backgroundTasks.stop') }}
-            </button>
-            <button v-else-if="!isTaskActive(task)" type="button" class="task-delete" data-testid="background-task-delete"
-              :disabled="!!deletingId" :title="t('chat.backgroundTasks.delete')"
-              :aria-label="t('chat.backgroundTasks.deleteNamed', { name: title(task) })" @click="removeTask(task.id)">
-              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 6.2h12"/><path d="M8.2 6.2V4.7c0-.66.54-1.2 1.2-1.2h1.2c.66 0 1.2.54 1.2 1.2v1.5"/><path d="m5.8 6.2.7 9.4c.06.9.81 1.6 1.71 1.6h3.58c.9 0 1.65-.7 1.71-1.6l.7-9.4"/><path d="M9 9.4v4.4m2-4.4v4.4"/></svg>
-            </button>
-          </span>
+          <button v-if="task.status === 'RUNNING'" type="button" class="task-stop" data-testid="background-task-stop"
+            :disabled="!!stoppingId" :aria-label="t('chat.backgroundTasks.stopNamed', { name: title(task) })" @click="stop(task.id)">
+            {{ stoppingId === task.id ? t('chat.backgroundTasks.stopping') : t('chat.backgroundTasks.stop') }}
+          </button>
+          <button v-else-if="!isTaskActive(task)" type="button" class="task-delete" data-testid="background-task-delete"
+            :disabled="!!deletingId" :title="t('chat.backgroundTasks.delete')"
+            :aria-label="t('chat.backgroundTasks.deleteNamed', { name: title(task) })" @click="removeTask(task.id)">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 6.2h12"/><path d="M8.2 6.2V4.7c0-.66.54-1.2 1.2-1.2h1.2c.66 0 1.2.54 1.2 1.2v1.5"/><path d="m5.8 6.2.7 9.4c.06.9.81 1.6 1.71 1.6h3.58c.9 0 1.65-.7 1.71-1.6l.7-9.4"/><path d="M9 9.4v4.4m2-4.4v4.4"/></svg>
+          </button>
         </li>
       </ul>
       <BackgroundTaskOutputView v-if="outputTarget === 'inline' && selectedId" :feed="feed" :task-id="selectedId"
@@ -306,6 +304,7 @@ svg { flex: none; width: 14px; height: 14px; fill: none; stroke: currentColor; s
 }
 
 .task-row {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -330,6 +329,11 @@ svg { flex: none; width: 14px; height: 14px; fill: none; stroke: currentColor; s
   padding: 0;
   color: inherit;
   text-align: left;
+  transition: padding-right .12s ease;
+}
+.task-row.is-deletable:hover .task-open,
+.task-row.is-deletable:focus-within .task-open {
+  padding-right: 30px;
 }
 
 .task-dot {
@@ -371,9 +375,9 @@ svg { flex: none; width: 14px; height: 14px; fill: none; stroke: currentColor; s
 .task-row[data-status='LOST'] .task-name { color: var(--task-muted); }
 
 .task-meta {
-  display: grid;
-  grid-template-columns: 56px 42px;
+  display: inline-flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
   flex: none;
 }
@@ -406,13 +410,6 @@ svg { flex: none; width: 14px; height: 14px; fill: none; stroke: currentColor; s
   font-weight: 500;
 }
 
-.task-action-slot {
-  display: inline-flex;
-  align-items: center;
-  justify-content: flex-end;
-  width: 46px;
-  flex: none;
-}
 
 .task-stop {
   flex: none;
@@ -433,6 +430,10 @@ svg { flex: none; width: 14px; height: 14px; fill: none; stroke: currentColor; s
 }
 
 .task-delete {
+  position: absolute;
+  right: 5px;
+  top: 50%;
+  transform: translateY(-50%);
   display: inline-grid;
   place-items: center;
   flex: none;
@@ -443,10 +444,14 @@ svg { flex: none; width: 14px; height: 14px; fill: none; stroke: currentColor; s
   background: transparent;
   color: var(--task-delete);
   opacity: 0;
+  pointer-events: none;
   transition: opacity .12s ease, background .14s ease, color .14s ease;
 }
 .task-row:hover .task-delete,
-.task-row:focus-within .task-delete { opacity: 1; }
+.task-row:focus-within .task-delete {
+  opacity: 1;
+  pointer-events: auto;
+}
 .task-delete:hover:not(:disabled) {
   background: color-mix(in srgb, var(--lx-danger) 8%, transparent);
   color: var(--lx-danger);
@@ -458,8 +463,8 @@ svg { flex: none; width: 14px; height: 14px; fill: none; stroke: currentColor; s
 @media (max-width: 480px) {
   .task-panel-header { padding: 0 8px 0 10px; gap: 8px; }
   .task-filter-tabs { gap: 10px; }
-  .task-meta { grid-template-columns: 52px 34px; gap: 4px; }
-  .task-action-slot { width: 42px; }
-  .task-delete { opacity: .75; }
+  .task-meta { gap: 6px; }
+  .task-row.is-deletable .task-open { padding-right: 30px; }
+  .task-delete { opacity: .75; pointer-events: auto; }
 }
 </style>
