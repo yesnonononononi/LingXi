@@ -18,12 +18,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.*;
 
-/** 终止子代理：只负责把「终止哪个队员」翻译成一个子会话，取消本身交给共用链路。 */
+/** 终止子代理：按 subSessionId 定位会话，取消本身交给共用链路。 */
 class TerminateSubAgentToolTest {
     private static final long ROOT_SESSION_ID = 500L;
     private static final long CHILD_SESSION_ID = 7001L;
     private static final long COMMANDER_AGENT_ID = 100L;
-    private static final long TARGET_AGENT_ID = 7L;
+    private static final long FOREIGN_ROOT_SESSION_ID = 900L;
 
     private final SessionRepository sessionRepository = mock(SessionRepository.class);
     private final SessionExecutionStopper executionStopper = mock(SessionExecutionStopper.class);
@@ -32,10 +32,10 @@ class TerminateSubAgentToolTest {
 
     @Test
     void terminationGoesThroughTheSharedCancelChainScopedToTheSubSession() {
-        givenSubSession();
+        givenSubSession(ROOT_SESSION_ID);
         when(executionStopper.stopChild(ROOT_SESSION_ID, CHILD_SESSION_ID)).thenReturn(2);
 
-        ToolExecuteResult result = tool.execute(commander(String.valueOf(TARGET_AGENT_ID)));
+        ToolExecuteResult result = tool.execute(commander(CHILD_SESSION_ID));
 
         assertTrue(result.isSuccess(), result.getToolOutput());
         // 取消链路只此一条：工具不得自己发取消，也不得自己找执行标识。
@@ -46,29 +46,42 @@ class TerminateSubAgentToolTest {
 
     @Test
     void nothingRunningIsReportedInsteadOfPretendingToCancel() {
-        givenSubSession();
+        givenSubSession(ROOT_SESSION_ID);
         when(executionStopper.stopChild(ROOT_SESSION_ID, CHILD_SESSION_ID)).thenReturn(0);
 
-        ToolExecuteResult result = tool.execute(commander(String.valueOf(TARGET_AGENT_ID)));
+        ToolExecuteResult result = tool.execute(commander(CHILD_SESSION_ID));
 
         assertTrue(result.isSuccess(), result.getToolOutput());
-        assertTrue(result.getToolOutput().contains("没有在执行"), result.getToolOutput());
+        assertTrue(result.getToolOutput().contains("no currently running sub-execution"), result.getToolOutput());
     }
 
     @Test
-    void unknownTeammateNeverReachesTheCancelChain() {
-        when(sessionRepository.findByRootAndAgent(ROOT_SESSION_ID, TARGET_AGENT_ID)).thenReturn(Optional.empty());
+    void unknownSubSessionNeverReachesTheCancelChain() {
+        when(sessionRepository.findById(CHILD_SESSION_ID)).thenReturn(Optional.empty());
 
-        ToolExecuteResult result = tool.execute(commander(String.valueOf(TARGET_AGENT_ID)));
+        ToolExecuteResult result = tool.execute(commander(CHILD_SESSION_ID));
 
         assertFalse(result.isSuccess());
+        assertTrue(result.getToolOutput().contains("does not exist"), result.getToolOutput());
+        verifyNoInteractions(executionStopper);
+    }
+
+    @Test
+    void subSessionOfAnotherCollaborationIsNeverTerminated() {
+        givenSubSession(FOREIGN_ROOT_SESSION_ID);
+
+        ToolExecuteResult result = tool.execute(commander(CHILD_SESSION_ID));
+
+        assertFalse(result.isSuccess());
+        assertTrue(result.getToolOutput().contains("does not belong to the current collaboration session"),
+                result.getToolOutput());
         verifyNoInteractions(executionStopper);
     }
 
     @Test
     void subExecutionCannotTerminateOtherExecutions() {
         ToolExecuteResult result = tool.execute(ToolExecution.builder().executionId("1234")
-                .attributes(memberAttributes()).args(args(TARGET_AGENT_ID)).build());
+                .attributes(memberAttributes()).args(args(CHILD_SESSION_ID)).build());
 
         assertFalse(result.isSuccess());
         verifyNoInteractions(sessionRepository, executionStopper);
@@ -76,38 +89,38 @@ class TerminateSubAgentToolTest {
 
     @Test
     void commanderCannotTerminateItself() {
-        ToolExecuteResult result = tool.execute(commander(String.valueOf(COMMANDER_AGENT_ID)));
+        ToolExecuteResult result = tool.execute(commander(ROOT_SESSION_ID));
 
         assertFalse(result.isSuccess());
-        verifyNoInteractions(executionStopper);
+        verifyNoInteractions(sessionRepository, executionStopper);
     }
 
     @Test
-    void missingAgentIdIsRejectedWithoutTouchingTheCancelChain() {
-        ToolExecuteResult result = tool.execute(commander(""));
+    void missingSubSessionIdIsRejectedWithoutTouchingTheCancelChain() {
+        ToolExecuteResult result = tool.execute(ToolExecution.builder().executionId("900")
+                .attributes(commanderAttributes()).args("{}").build());
 
         assertFalse(result.isSuccess());
+        assertTrue(result.getToolOutput().contains("subSessionId is required"), result.getToolOutput());
         verifyNoInteractions(sessionRepository, executionStopper);
         verify(executionStopper, never()).stopChild(anyLong(), anyLong());
     }
 
-    private void givenSubSession() {
+    private void givenSubSession(long ownerRootSessionId) {
         Session subSession = mock(Session.class);
         when(subSession.getId()).thenReturn(CHILD_SESSION_ID);
-        when(sessionRepository.findByRootAndAgent(ROOT_SESSION_ID, TARGET_AGENT_ID)).thenReturn(Optional.of(subSession));
+        when(subSession.getName()).thenReturn("worker");
+        when(subSession.ownerRootSessionId()).thenReturn(ownerRootSessionId);
+        when(sessionRepository.findById(CHILD_SESSION_ID)).thenReturn(Optional.of(subSession));
     }
 
-    private static ToolExecution commander(String agentId) {
-        return ToolExecution.builder().executionId("900").attributes(commanderAttributes()).args(args(agentId)).build();
+    private static ToolExecution commander(long subSessionId) {
+        return ToolExecution.builder().executionId("900").attributes(commanderAttributes())
+                .args(args(subSessionId)).build();
     }
 
-    private static String args(long agentId) {
-        return args(String.valueOf(agentId));
-    }
-
-    /** 空串表示模型没给 agentId：工具必须自己拒绝，不能拿空参去查库。 */
-    private static String args(String agentId) {
-        return agentId.isEmpty() ? "{}" : "{\"agentId\":" + agentId + "}";
+    private static String args(long subSessionId) {
+        return "{\"subSessionId\":" + subSessionId + "}";
     }
 
     private static Map<String, Object> commanderAttributes() {
@@ -117,7 +130,7 @@ class TerminateSubAgentToolTest {
 
     /** 子执行带 {@code ROOT_SESSION_ID}：它本身是被委派方，没有终止权。 */
     private static Map<String, Object> memberAttributes() {
-        return Map.of(ExecutionAttributes.AGENT_ID, String.valueOf(TARGET_AGENT_ID),
+        return Map.of(ExecutionAttributes.AGENT_ID, String.valueOf(COMMANDER_AGENT_ID),
                 ExecutionAttributes.SESSION_ID, String.valueOf(CHILD_SESSION_ID),
                 ExecutionAttributes.ROOT_SESSION_ID, String.valueOf(ROOT_SESSION_ID));
     }
