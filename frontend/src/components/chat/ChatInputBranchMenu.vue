@@ -15,8 +15,12 @@ import {computed, nextTick, ref} from 'vue';
 import {Cancel01Icon, Delete02Icon, PlusSignIcon, Tick02Icon} from '@hugeicons/core-free-icons';
 import {HugeiconsIcon, type IconArray} from '@hugeicons/vue';
 import SlotOutlet from '../../extensions/slots/SlotOutlet.vue';
+import ActionMenu from '../common/ActionMenu.vue';
+import type {ActionMenuItem} from '../common/actionMenu';
 import LxSkeleton from '../common/LxSkeleton.vue';
 import LxTooltip from '../common/LxTooltip.vue';
+import {toast} from '../../composables/useToast';
+import type {CheckedOutBranchWorktree, RemoveBranchWorktreeRequest} from '../../types/chat';
 import {MUTED} from '../../utils/promptBarStyles';
 import {t} from '../../i18n';
 
@@ -28,8 +32,8 @@ const props = defineProps<{
   currentBranch?: string | null;
   /** 本地分支列表 */
   branches?: readonly string[];
-  /** 已被其他工作树检出的分支 → 该工作树目录；这些分支在当前工作区不可切换、不可删除 */
-  checkedOutBranches?: Readonly<Record<string, string>>;
+  /** 已被其他工作树检出的分支 → 检出该分支的工作树信息；这些分支在当前工作区不可切换、不可直接删分支 */
+  checkedOutBranches?: Readonly<Record<string, CheckedOutBranchWorktree>>;
   /** 是否已选择「在新工作树中工作」 */
   useWorktree?: boolean;
   /** 工作树模式下选定或新建的待建分支名 */
@@ -43,12 +47,66 @@ const emit = defineEmits<{
   (e: 'toggleWorktree'): void;
   (e: 'createBranch', name: string): void;
   (e: 'deleteBranch', branch: string): void;
+  (e: 'removeWorktree', request: RemoveBranchWorktreeRequest): void;
 }>();
 
 const localBranches = computed<readonly string[]>(() => props.branches ?? []);
 
+/** 检出该分支的工作树信息；空值表示未被其他工作树检出。 */
+const checkedOutWorktree = (branch: string): CheckedOutBranchWorktree | null =>
+  props.checkedOutBranches?.[branch] ?? null;
+
 /** 检出该分支的工作树目录；空串表示未被其他工作树检出。 */
-const checkedOutPath = (branch: string): string => props.checkedOutBranches?.[branch] ?? '';
+const checkedOutPath = (branch: string): string => checkedOutWorktree(branch)?.path ?? '';
+
+/** 复制文本到剪贴板并轻提示；剪贴板被拒时只打日志，用户可重试。 */
+const copyText = async (text: string, copiedMessage: string): Promise<void> => {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast(copiedMessage);
+  } catch (err) {
+    console.error('复制到剪贴板失败:', err);
+  }
+};
+
+/** 已被其他工作树检出的分支行操作菜单：复制（分支名 / 工作树路径）、删除（仅工作树 / 分支及其工作树）。 */
+const worktreeMenuItems = (branch: string, worktree: CheckedOutBranchWorktree): ActionMenuItem[] => [
+  {
+    key: 'copy',
+    label: t('chat.input.branchWorktreeCopy'),
+    children: [
+      {
+        key: 'copy-branch',
+        label: t('chat.input.branchWorktreeCopyBranch'),
+        onSelect: () => copyText(branch, t('chat.input.branchWorktreeCopiedBranch')),
+      },
+      {
+        key: 'copy-worktree-path',
+        label: t('chat.input.branchWorktreeCopyPath'),
+        onSelect: () => copyText(worktree.path, t('chat.input.branchWorktreeCopiedPath')),
+      },
+    ],
+  },
+  {
+    key: 'delete',
+    label: t('chat.input.branchWorktreeDelete'),
+    hint: worktree.isMain ? t('chat.input.branchWorktreeMainProtected') : undefined,
+    disabled: worktree.isMain,
+    separatorBefore: true,
+    children: [
+      {
+        key: 'delete-worktree-only',
+        label: t('chat.input.branchWorktreeDeleteOnly'),
+        onSelect: () => emit('removeWorktree', { branch, path: worktree.path, deleteBranch: false }),
+      },
+      {
+        key: 'delete-worktree-and-branch',
+        label: t('chat.input.branchWorktreeDeleteWithBranch'),
+        onSelect: () => emit('removeWorktree', { branch, path: worktree.path, deleteBranch: true }),
+      },
+    ],
+  },
+];
 
 /** 工作树模式下，当前分支与已检出分支都不可选（git 不允许同分支双检出）。 */
 const isBranchDisabled = (branch: string): boolean =>
@@ -268,8 +326,23 @@ const submitCreate = (): void => {
                     class="shrink-0 text-lx-primary"
                   />
                 </button>
+                <!-- 已被其他工作树检出的分支：右侧提供「复制 / 删除」二级操作菜单 -->
+                <span
+                  v-if="checkedOutWorktree(branch)"
+                  class="inline-flex shrink-0 items-center mr-1"
+                  data-testid="chat-branch-worktree-actions"
+                  @mousedown.prevent
+                  @click.stop
+                >
+                  <ActionMenu
+                    :items="worktreeMenuItems(branch, checkedOutWorktree(branch)!)"
+                    :label="t('chat.input.branchWorktreeActions')"
+                    trigger-size="sm"
+                    align="start"
+                  />
+                </span>
                 <button
-                  v-if="canDeleteBranch(branch)"
+                  v-else-if="canDeleteBranch(branch)"
                   type="button"
                   data-testid="chat-branch-delete"
                   class="grid h-6 w-6 shrink-0 mr-1 place-items-center rounded-md border-0 bg-transparent text-lx-primary/60 opacity-0 outline-none cursor-pointer transition-all hover:bg-lx-primary/10 hover:text-lx-primary group-hover:opacity-100 focus-visible:opacity-100"

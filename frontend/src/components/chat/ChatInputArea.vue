@@ -29,6 +29,7 @@ import type {
   McpVO,
   ModelConfig,
   ReasoningEffort,
+  RemoveBranchWorktreeRequest,
   TeamVO,
   WorkspaceBranchState,
   WorkspaceEnvType
@@ -268,6 +269,8 @@ const emit = defineEmits<{
   (e: 'createBranch', name: string): void;
   /** 删除本地分支（意图交给宿主处理） */
   (e: 'deleteBranch', branch: string): void;
+  /** 移除分支关联工作树（可选连同删除本地分支，意图交给宿主处理） */
+  (e: 'removeWorktree', request: RemoveBranchWorktreeRequest): void;
   /** 手工压缩当前会话上下文（/compact）：宿主负责调接口并回填用量与审计 */
   (e: 'compactContext'): void;
   /** 设定会话目标（/goal 正文）：宿主负责落库并回读权威快照 */
@@ -1841,6 +1844,10 @@ const selectCommand = (cmd: CommandItem) => {
 
 const handleClickOutside = (event: MouseEvent) => {
   const target = event.target as Node;
+  // Teleport 到 body 的动作菜单属于当前浮层的延伸，点击其面板内条目不得提前卸载分支菜单。
+  if (target instanceof Element && target.closest('[data-action-menu-panel]')) {
+    return;
+  }
   if (commandContainerRef.value && !commandContainerRef.value.contains(target)) {
     closeCommandMenu();
     isAgentMenuOpen.value = false;
@@ -3324,6 +3331,7 @@ defineExpose({
               @toggle-worktree="handleToggleWorktree"
               @create-branch="emit('createBranch', $event)"
               @delete-branch="emit('deleteBranch', $event)"
+              @remove-worktree="emit('removeWorktree', $event)"
             />
           </span>
         </div>

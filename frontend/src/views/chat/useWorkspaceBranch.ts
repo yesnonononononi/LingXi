@@ -1,10 +1,16 @@
 import {computed, ref, watch, type ComputedRef, type Ref} from 'vue';
+import {useConfirm} from '../../composables/useConfirm';
 import type {ToastType} from '../../composables/useToast';
 import {GitAPI, type GitWorktree} from '../../services/git';
 import {ApiError} from '../../services/interceptor';
 import {isOk} from '../../utils/api';
 import {t} from '../../i18n';
-import type {WorkspaceBranchState, WorkspaceVO} from '../../types/chat';
+import type {
+  CheckedOutBranchWorktree,
+  RemoveBranchWorktreeRequest,
+  WorkspaceBranchState,
+  WorkspaceVO,
+} from '../../types/chat';
 
 /** 待建工作树意图：用户开启「在新工作树中工作」并选定/新建分支后暂存，首次发送时随命令下发。 */
 export interface PendingWorktreeIntent {
@@ -36,7 +42,7 @@ export interface WorkspaceBranchOptions {
 }
 
 /**
- * 已被检出分支的归属表：分支 → 检出它的工作树目录。
+ * 已被检出分支的归属表：分支 → 检出它的工作树信息（路径与是否为主工作树）。
  *
  * <p>当前分支（本工作区自己的检出）不进表：普通模式下它以当前分支的勾选态表达，
  * 工作树模式下再由菜单组件将其与表内分支一并置灰不可选。</p>
@@ -44,14 +50,21 @@ export interface WorkspaceBranchOptions {
 const collectCheckedOutBranches = (
   worktrees: readonly GitWorktree[],
   currentBranch: string | null,
-): Record<string, string> => {
-  const map: Record<string, string> = {};
+): Record<string, CheckedOutBranchWorktree> => {
+  const map: Record<string, CheckedOutBranchWorktree> = {};
   for (const worktree of worktrees) {
     if (!worktree.branch || worktree.branch === currentBranch) continue;
-    map[worktree.branch] = worktree.path;
+    map[worktree.branch] = { path: worktree.path, isMain: worktree.isMain };
   }
   return map;
 };
+
+/** 后端固定以 {@code LC_ALL=C} 调用 git：据此识别可由用户二次确认后强删的保护性拒绝。 */
+const isWorktreeDirtyError = (reason: string): boolean =>
+  !/locked/i.test(reason) && /contains modified or untracked files|use --force/i.test(reason);
+
+const isBranchNotMergedError = (reason: string): boolean =>
+  /not fully merged|git branch -D/i.test(reason);
 
 const extractGitError = (err: unknown, fallback: string): string => {
   if (err instanceof ApiError) {
@@ -72,13 +85,14 @@ const extractGitError = (err: unknown, fallback: string): string => {
  */
 export function useWorkspaceBranch(options: WorkspaceBranchOptions) {
   const {activeWorkspace, projectName, activeWorkspaceDir, toast} = options;
+  const {confirm} = useConfirm();
 
   const workspaceIsGitRepo = ref(false);
   const localWorkspaceBranches = ref<string[]>([]);
   const selectedWorkspaceBranch = ref<string | null>(null);
   const useWorkspaceWorktree = ref(false);
   const pendingWorktree: Ref<PendingWorktreeIntent | null> = ref(null);
-  const checkedOutBranches = ref<Record<string, string>>({});
+  const checkedOutBranches = ref<Record<string, CheckedOutBranchWorktree>>({});
   const workspaceBranchesLoading = ref(false);
   let branchLoadSeq = 0;
 
@@ -205,7 +219,7 @@ export function useWorkspaceBranch(options: WorkspaceBranchOptions) {
     if (!trimmed || !cwd) return;
     if (useWorkspaceWorktree.value) {
       if (trimmed === selectedWorkspaceBranch.value || Boolean(checkedOutBranches.value[trimmed])) {
-        const path = checkedOutBranches.value[trimmed];
+        const path = checkedOutBranches.value[trimmed]?.path;
         toast(
           path
             ? t('chat.input.branchCheckedOutTip', { path })
@@ -230,24 +244,157 @@ export function useWorkspaceBranch(options: WorkspaceBranchOptions) {
     }
   };
 
+  const tryRemoveWorktree = async (
+    cwd: string,
+    targetPath: string,
+    force: boolean,
+  ): Promise<{ ok: true } | { ok: false; reason: string }> => {
+    try {
+      const res = await GitAPI.removeWorktree({ cwd, targetPath, force });
+      if (isOk(res.code)) return { ok: true };
+      return { ok: false, reason: res.errMsg || t('chat.input.branchRemoveWorktreeFailed') };
+    } catch (err: unknown) {
+      return { ok: false, reason: extractGitError(err, t('chat.input.branchRemoveWorktreeFailed')) };
+    }
+  };
+
+  const tryDeleteBranch = async (
+    cwd: string,
+    branch: string,
+    force: boolean,
+  ): Promise<{ ok: true; branches: string[] } | { ok: false; reason: string }> => {
+    try {
+      const res = await GitAPI.deleteBranch({ cwd, name: branch, force });
+      if (isOk(res.code) && res.data) {
+        return {
+          ok: true,
+          branches: res.data.items.filter(item => !item.remote).map(item => item.name),
+        };
+      }
+      return { ok: false, reason: res.errMsg || '删除分支失败' };
+    } catch (err: unknown) {
+      return { ok: false, reason: extractGitError(err, '删除分支失败') };
+    }
+  };
+
+  const applyDeletedBranchList = (branch: string, branches: string[]): void => {
+    localWorkspaceBranches.value = branches;
+    if (pendingWorktree.value?.name === branch) {
+      pendingWorktree.value = null;
+    }
+  };
+
+  /** 删除本地分支：默认安全删除（-d），若因未合并被拒则二次确认后走强删（-D）。 */
+  const deleteBranchWithConfirm = async (
+    cwd: string,
+    branch: string,
+    afterWorktreeRemoved: boolean,
+  ): Promise<'deleted' | 'kept' | 'failed'> => {
+    const safeResult = await tryDeleteBranch(cwd, branch, false);
+    if (safeResult.ok) {
+      applyDeletedBranchList(branch, safeResult.branches);
+      return 'deleted';
+    }
+    if (!isBranchNotMergedError(safeResult.reason)) {
+      toast(safeResult.reason, 'danger');
+      return 'failed';
+    }
+    const forceConfirmed = await confirm({
+      title: t('chat.input.branchForceDeleteTitle'),
+      content: t(
+        afterWorktreeRemoved
+          ? 'chat.input.branchForceDeleteAfterWorktreeContent'
+          : 'chat.input.branchForceDeleteContent',
+        { branch, reason: safeResult.reason },
+      ),
+      warning: t('chat.input.branchForceDeleteWarning'),
+      type: 'danger',
+      confirmText: t('chat.input.branchForceDeleteAction'),
+    });
+    if (!forceConfirmed) {
+      return 'kept';
+    }
+    const forceResult = await tryDeleteBranch(cwd, branch, true);
+    if (forceResult.ok) {
+      applyDeletedBranchList(branch, forceResult.branches);
+      return 'deleted';
+    }
+    toast(forceResult.reason, 'danger');
+    return 'failed';
+  };
+
   /** 删除分支：分支列表以删除后的服务端回执为准，不在本地推算。 */
   const handleDeleteBranch = async (branch: string): Promise<void> => {
     const cwd = activeWorkspaceDir.value;
     if (!cwd) return;
-    try {
-      const res = await GitAPI.deleteBranch({ cwd, name: branch });
-      if (isOk(res.code) && res.data) {
-        localWorkspaceBranches.value = res.data.items
-          .filter(item => !item.remote)
-          .map(item => item.name);
-        if (pendingWorktree.value?.name === branch) {
-          pendingWorktree.value = null;
-        }
-      } else {
-        toast(res.errMsg || '删除分支失败', 'danger');
+    await deleteBranchWithConfirm(cwd, branch, false);
+  };
+
+  /**
+   * 移除工作树（可选连同删除本地分支）：
+   * 1) 展示完整工作树路径做操作确认；
+   * 2) 优先走安全移除，若工作树含未提交改动则二次确认后强制移除；
+   * 3) 若需要连同删除分支，再走安全删分支并在未合并时提供二次强制确认。
+   */
+  const handleRemoveWorktree = async (request: RemoveBranchWorktreeRequest): Promise<void> => {
+    const cwd = activeWorkspaceDir.value;
+    if (!cwd) return;
+    const {branch, path, deleteBranch} = request;
+
+    const confirmed = await confirm(
+      deleteBranch
+        ? {
+            title: t('chat.input.branchWorktreeRemoveWithBranchConfirmTitle'),
+            content: t('chat.input.branchWorktreeRemoveWithBranchConfirmContent', { branch, path }),
+            warning: t('chat.input.branchWorktreeRemoveWithBranchConfirmWarning', { branch }),
+            type: 'danger',
+            confirmText: t('chat.input.branchWorktreeRemoveWithBranchConfirmAction'),
+          }
+        : {
+            title: t('chat.input.branchWorktreeRemoveConfirmTitle'),
+            content: t('chat.input.branchWorktreeRemoveConfirmContent', { branch, path }),
+            type: 'warning',
+            confirmText: t('chat.input.branchWorktreeRemoveConfirmAction'),
+          },
+    );
+    if (!confirmed) return;
+
+    let removeResult = await tryRemoveWorktree(cwd, path, false);
+    if (!removeResult.ok) {
+      if (!isWorktreeDirtyError(removeResult.reason)) {
+        toast(removeResult.reason, 'danger');
+        return;
       }
-    } catch (err: unknown) {
-      toast(extractGitError(err, '删除分支失败'), 'danger');
+      const forceRemoveConfirmed = await confirm({
+        title: t('chat.input.branchWorktreeForceRemoveTitle'),
+        content: t('chat.input.branchWorktreeForceRemoveContent', { path, reason: removeResult.reason }),
+        warning: t('chat.input.branchWorktreeForceRemoveWarning'),
+        type: 'danger',
+        confirmText: t('chat.input.branchWorktreeForceRemoveAction'),
+      });
+      if (!forceRemoveConfirmed) return;
+
+      removeResult = await tryRemoveWorktree(cwd, path, true);
+      if (!removeResult.ok) {
+        toast(removeResult.reason, 'danger');
+        return;
+      }
+    }
+
+    if (!deleteBranch) {
+      await loadWorkspaceBranches(cwd, { silent: true });
+      toast(t('chat.input.branchWorktreeRemoved'), 'success');
+      return;
+    }
+
+    // 工作树已移除，先同步一次视图，避免后续分支强制删除弹窗取消时界面仍误标为已检出。
+    await loadWorkspaceBranches(cwd, { silent: true });
+    const branchResult = await deleteBranchWithConfirm(cwd, branch, true);
+    if (branchResult === 'deleted') {
+      await loadWorkspaceBranches(cwd, { silent: true });
+      toast(t('chat.input.branchWorktreeRemovedWithBranch', { branch }), 'success');
+    } else if (branchResult === 'kept') {
+      toast(t('chat.input.branchWorktreeRemovedBranchKept', { branch }), 'info');
     }
   };
 
@@ -290,6 +437,7 @@ export function useWorkspaceBranch(options: WorkspaceBranchOptions) {
     handleToggleWorktree,
     handleCreateBranch,
     handleDeleteBranch,
+    handleRemoveWorktree,
     prepareSend,
   };
 }

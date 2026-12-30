@@ -249,6 +249,7 @@ function onSubmenuItemMouseEnter(subIndex: number): void {
 function onPanelKeydown(event: KeyboardEvent): void {
   if (event.key === 'Escape') {
     event.preventDefault();
+    event.stopPropagation();
     closeMenu();
     return;
   }
@@ -365,6 +366,7 @@ const triggerSizes = computed(() => (props.triggerSize === 'sm' ? 'action-menu__
       <div
         v-if="open"
         ref="panelRef"
+        data-action-menu-panel
         class="action-menu__panel lx-material-popover"
         role="menu"
         :aria-label="label"
@@ -400,6 +402,7 @@ const triggerSizes = computed(() => (props.triggerSize === 'sm' ? 'action-menu__
       <div
         v-if="open && activeSubmenuItem"
         ref="submenuPanelRef"
+        data-action-menu-panel
         class="action-menu__panel action-menu__submenu lx-material-popover"
         role="menu"
         :aria-label="activeSubmenuItem.label"

@@ -933,6 +933,24 @@ export interface WorkspaceVO {
   image?: string;
 }
 
+/** 已被其他工作树检出的本地分支归属信息。 */
+export interface CheckedOutBranchWorktree {
+  /** 检出该分支的工作树目录 */
+  readonly path: string;
+  /** 是否为主工作树（主工作树受 git 保护，不可移除） */
+  readonly isMain: boolean;
+}
+
+/** 从分支菜单发起的工作树移除意图。 */
+export interface RemoveBranchWorktreeRequest {
+  /** 检出在该工作树上的分支名 */
+  readonly branch: string;
+  /** 工作树绝对路径 */
+  readonly path: string;
+  /** true=连同本地分支一并删除；false=仅移除工作树 */
+  readonly deleteBranch: boolean;
+}
+
 /**
  * 工作区本地 Git 分支与工作树状态（输入区「当前分支」上拉框的数据契约）。
  *
@@ -946,12 +964,12 @@ export interface WorkspaceBranchState {
   /** 本地分支列表 */
   branches?: readonly string[];
   /**
-   * 已被其他工作树检出的分支 → 该工作树目录。
+   * 已被其他工作树检出的分支 → 检出该分支的工作树信息。
    *
    * <p>这些分支在菜单里置灰不可切换：git 不允许同一分支在两个工作树同时检出。
    * 当前工作区自己检出的分支不在其中（它就是 {@link currentBranch}）。</p>
    */
-  checkedOutBranches?: Readonly<Record<string, string>>;
+  checkedOutBranches?: Readonly<Record<string, CheckedOutBranchWorktree>>;
   /** 是否启用「在新工作树中工作」 */
   useWorktree?: boolean;
   /** 工作树模式下用户选定或新建的待建分支名（首次发送时建工作树；未选时为空） */

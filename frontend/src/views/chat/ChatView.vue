@@ -626,6 +626,7 @@
               @toggleWorktree="handleToggleWorktree"
               @createBranch="handleCreateBranch"
               @deleteBranch="handleDeleteBranch"
+              @removeWorktree="handleRemoveWorktree"
               @openSideChat="handleToggleSideChatFromInput"
               @openScheduledTasks="isScheduledTasksModalOpen = true"
             />
@@ -1672,6 +1673,7 @@ const {
   handleToggleWorktree,
   handleCreateBranch,
   handleDeleteBranch,
+  handleRemoveWorktree,
   prepareSend: prepareWorktreeSend,
 } = useWorkspaceBranch({
   activeWorkspace,

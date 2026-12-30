@@ -186,6 +186,7 @@ export interface GitBranchSwitchCommand {
 export interface GitBranchDeleteCommand {
   cwd: string;
   name: string;
+  force?: boolean;
 }
 
 /** 创建工作树；落点目录由后端按 Git 设置的工作树根目录生成，请求不带目录。 */

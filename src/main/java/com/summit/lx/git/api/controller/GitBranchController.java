@@ -43,7 +43,7 @@ public class GitBranchController {
         return Result.success(service.switchTo(command));
     }
 
-    /** 安全删除分支。 */
+    /** 删除本地分支（支持安全删与确认后的强制删）。 */
     @Operation(summary = "删除分支")
     @PostMapping("/delete")
     public Result<GitBranchListVO> delete(@RequestBody GitBranchDeleteCommand command) {

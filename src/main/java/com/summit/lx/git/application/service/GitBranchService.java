@@ -18,10 +18,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 分支：列表、切换/新建、安全删除。
+ * 分支：列表、切换/新建、删除。
  *
- * <p>删除只走 {@code git branch -d}：未合并的分支被 git 拒绝，错误原样透出，
- * 不提供强删入口。</p>
+ * <p>默认走 {@code git branch -d} 安全删除（未合并时由 git 拒绝并透出原因）；
+ * 仅当调用方显式指定 {@code force=true}（经用户二次确认后）才走 {@code git branch -D}。</p>
  */
 @Service
 @RequiredArgsConstructor
@@ -74,15 +74,16 @@ public class GitBranchService {
     }
 
     /**
-     * 安全删除分支。
+     * 删除本地分支；{@code force=false} 走 {@code -d}，{@code force=true} 走 {@code -D}。
      *
-     * @param command 分支名
+     * @param command 分支名与强制标记
      * @return 删除后的分支列表
      */
     public GitBranchListVO delete(GitBranchDeleteCommand command) {
         Path root = locator.requireRoot(GitRepositoryLocator.directoryOf(command.cwd()));
         String name = GitRefNames.requireBranch(command.name());
-        executor.executeOrThrow(GitCommand.local(root, "branch", "-d", name));
+        String flag = command.force() ? "-D" : "-d";
+        executor.executeOrThrow(GitCommand.local(root, "branch", flag, name));
         return list(command.cwd(), true);
     }
 }
