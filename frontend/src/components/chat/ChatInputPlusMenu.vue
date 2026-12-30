@@ -131,7 +131,7 @@ const GROUPS: PlusGroupEntry[] = [
 const ROW = 'flex items-center gap-2.5 w-full px-2 py-1.5 rounded-lg text-lx-fs-lg leading-[18px] text-left bg-transparent border-0 outline-none cursor-pointer transition-colors hover:bg-lx-primary/8';
 /** 禁用行：降透明度，光标改成不可用，hover 背景不再响应（`disabled:` 变体特异性高于 ROW 的 `cursor-pointer`）。 */
 const LOCKED_ROW = 'opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent';
-const PANEL_SHELL = 'absolute left-full top-0 ml-2 w-[280px] p-2 rounded-[14px] border border-lx-border-subtle lx-material-popover [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both] motion-reduce:[animation:none]';
+const PANEL_SHELL = 'absolute left-full top-0 ml-2 w-[280px] p-2 rounded-[14px] border border-lx-border-subtle dark:border-transparent lx-material-popover [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both] motion-reduce:[animation:none]';
 
 const activeGroup = ref<PlusPanelGroup | null>(null);
 const teamQuery = ref('');
@@ -286,7 +286,7 @@ const runPluginToggle = (plugin: RegisteredPluginInfo): void => {
   <div
     data-slot="chat-input-plus-menu"
     class="bottom-full z-50 absolute left-0 p-1.5 rounded-[14px] border border-lx-border-subtle lx-material-popover [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both] motion-reduce:[animation:none]"
-    :class="isDark !== false ? 'border-lx-border-subtle text-lx-secondary' : 'border-lx-border text-lx-primary-soft'"
+    :class="isDark !== false ? 'border-transparent text-lx-secondary' : 'border-lx-border text-lx-primary-soft'"
     role="menu"
   >
     <div class="w-[188px]">

@@ -112,6 +112,9 @@ const slotOwner = computed<PreviewPanelTabMenuOwner>(() => ({
   color: var(--lx-preview-ink-hover);
   font-size: var(--lx-font-size-md);
 }
+.preview-tab-menu.is-dark {
+  border-color: transparent;
+}
 .preview-tab-menu-item {
   display: flex;
   align-items: center;

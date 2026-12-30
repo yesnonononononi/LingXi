@@ -176,7 +176,7 @@ const submitCreate = (): void => {
         data-slot="chat-input-branch-menu"
         data-testid="chat-branch-menu"
         class="w-[268px] rounded-[14px] border lx-material-popover origin-bottom overflow-hidden [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both] motion-reduce:[animation:none]"
-        :class="isDark !== false ? 'border-lx-border-subtle text-lx-secondary' : 'border-lx-border text-lx-primary-soft'"
+        :class="isDark !== false ? 'border-transparent text-lx-secondary' : 'border-lx-border text-lx-primary-soft'"
         role="menu"
         :aria-label="t('chat.input.branchSelectTip')"
       >

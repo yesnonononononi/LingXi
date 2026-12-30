@@ -862,7 +862,7 @@ const emit = emitShim as TreeEmitShim;
                 v-if="activeMenuWorkspace"
                 data-slot="tree-menu"
                 :style="{ top: `${workspaceMenuPos.top}px`, left: `${workspaceMenuPos.left}px` }"
-                class="fixed w-max min-w-[144px] py-1 rounded-xl border lx-material-popover border-lx-border text-lx-secondary z-50 text-xs"
+                class="fixed w-max min-w-[144px] py-1 rounded-xl border lx-material-popover border-lx-border dark:border-transparent text-lx-secondary z-50 text-xs"
               >
                 <button
                   v-if="workspaceDir(activeMenuWorkspace)"

@@ -356,7 +356,7 @@ const selectContextWindow = (value: ContextWindowPreset, closeParent: () => void
           :aria-label="activeSubmenu === 'effort' ? t('chat.input.reasoningEffort') : t('chat.input.contextWindow')"
           :style="submenuStyle"
           class="fixed z-[1010] p-1 rounded-[12px] border lx-material-popover shadow-none grid gap-px outline-none select-none [animation:prompt-bar-pop_150ms_cubic-bezier(0.23,1,0.32,1)_both] motion-reduce:[animation:none]"
-          :class="props.isDark ? 'dark border-lx-border-subtle text-lx-secondary' : 'light border-lx-border text-lx-primary-soft'"
+          :class="props.isDark ? 'dark border-transparent text-lx-secondary' : 'light border-lx-border text-lx-primary-soft'"
           @pointerdown.stop
           @focusout="onSubmenuFocusOut"
           @keydown.esc.stop="onSubmenuEscape"

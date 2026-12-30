@@ -118,7 +118,7 @@ const toggle = () => props.onOpenChange(!props.open);
       <div
         data-slot="chat-input-effort-menu"
         class="bottom-full z-50 absolute left-0 w-[236px] p-3 origin-bottom-left rounded-[14px] border lx-material-popover [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both] motion-reduce:[animation:none]"
-        :class="isDark ? 'border-lx-border-subtle text-lx-secondary' : 'border-lx-border text-lx-primary-soft'"
+        :class="isDark ? 'border-transparent text-lx-secondary' : 'border-lx-border text-lx-primary-soft'"
         role="dialog"
         aria-label="Effort"
       >

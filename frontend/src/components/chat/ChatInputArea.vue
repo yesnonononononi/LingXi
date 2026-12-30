@@ -2691,7 +2691,7 @@ defineExpose({
       >
         <div
           data-slot="chat-input-shell"
-          class="relative w-full transition-all border border-lx-border-subtle rounded-lx-lg shadow-lx-2 bg-lx-field-bg"
+          class="relative w-full transition-all border border-lx-border-subtle dark:border-transparent rounded-lx-lg shadow-lx-2 bg-lx-field-bg"
         >
       <div
         ref="commandContainerRef"
@@ -2720,7 +2720,7 @@ defineExpose({
       <div
         data-testid="chat-command-menu"
         data-slot="chat-input-command-menu"
-        class="bottom-full z-40 absolute inset-x-0 p-1.5 lx-material-popover-flat rounded-lg border border-lx-border-subtle [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both]"
+        class="bottom-full z-40 absolute inset-x-0 p-1.5 lx-material-popover-flat rounded-lg border border-lx-border-subtle dark:border-transparent [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both]"
       >
         <div class="px-2.5 pt-1 pb-1.5 text-xs font-medium select-none" :class="MUTED">
                     {{ t('chat.input.quickCommands') }}
@@ -2771,7 +2771,7 @@ defineExpose({
         ref="agentMenuRef"
         data-slot="chat-input-agent-menu"
         class="bottom-[calc(100%+8px)] z-50 absolute inset-x-0 lx-material-popover p-1.5 rounded-lg border [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both]"
-        :class="isDark !== false ? 'border-lx-border-subtle text-lx-secondary' : 'border-lx-border text-lx-primary-soft'"
+        :class="isDark !== false ? 'border-transparent text-lx-secondary' : 'border-lx-border text-lx-primary-soft'"
       >
         <div
           class="px-2.5 pt-1.5 shrink-0"

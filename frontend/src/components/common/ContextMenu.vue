@@ -241,7 +241,7 @@ const itemClass = (active: boolean): string[] => [
       aria-orientation="vertical"
       data-slot="context-menu"
       popover="manual"
-      class="lx-context-menu fixed z-[1000] flex flex-col gap-0.5 min-w-[8.5rem] rounded-lx-md border p-1 lx-material-popover border-lx-border-strong overflow-visible"
+      class="lx-context-menu fixed z-[1000] flex flex-col gap-0.5 min-w-[8.5rem] rounded-lx-md border p-1 lx-material-popover border-lx-border-strong dark:border-transparent overflow-visible"
       :style="{left: position.x + 'px', top: position.y + 'px'}"
       @pointerdown.prevent
       @contextmenu.prevent
@@ -286,7 +286,7 @@ const itemClass = (active: boolean): string[] => [
           aria-orientation="vertical"
           data-slot="context-submenu"
           :class="[
-            'absolute -top-1 z-[1001] flex flex-col gap-0.5 min-w-[7.5rem] rounded-lx-md border p-1 lx-material-popover border-lx-border-strong',
+            'absolute -top-1 z-[1001] flex flex-col gap-0.5 min-w-[7.5rem] rounded-lx-md border p-1 lx-material-popover border-lx-border-strong dark:border-transparent',
             submenuFlipLeft ? 'right-[calc(100%+4px)]' : 'left-[calc(100%+4px)]',
           ]"
         >

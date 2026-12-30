@@ -72,7 +72,7 @@ const modeWarn = (mode: AgentPermissionMode): boolean => isAccessModeMismatch(mo
   <div
     data-slot="chat-input-access-menu"
     class="w-[228px] p-1 rounded-[14px] border lx-material-popover origin-bottom [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both] motion-reduce:[animation:none]"
-    :class="isDark !== false ? 'border-lx-border-subtle text-lx-secondary' : 'border-lx-border text-lx-primary-soft'"
+    :class="isDark !== false ? 'border-transparent text-lx-secondary' : 'border-lx-border text-lx-primary-soft'"
     role="menu"
   >
     <div class="flex items-center gap-1 px-2 pt-1 pb-1 select-none">

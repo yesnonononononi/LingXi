@@ -488,6 +488,9 @@ const triggerSizes = computed(() => (props.triggerSize === 'sm' ? 'action-menu__
   box-shadow: 0 10px 24px rgb(0 0 0 / 0.16);
   outline: none;
 }
+:global(.dark) .action-menu__panel {
+  border-color: transparent;
+}
 .action-menu__submenu {
   min-width: 13rem;
   max-width: 18rem;

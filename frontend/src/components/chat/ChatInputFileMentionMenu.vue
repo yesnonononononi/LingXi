@@ -52,7 +52,7 @@ watch(
     role="listbox"
     :aria-label="t('chat.input.fileMentionTitle')"
     class="bottom-[calc(100%+8px)] z-50 absolute inset-x-0 lx-material-popover p-1.5 rounded-xl border [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both]"
-    :class="isDark ? 'border-lx-border-subtle text-lx-secondary' : 'border-lx-border text-lx-primary-soft'"
+    :class="isDark ? 'border-transparent text-lx-secondary' : 'border-lx-border text-lx-primary-soft'"
   >
     <div class="flex items-center justify-between gap-2 px-2.5 pt-1 pb-1.5 text-xs font-medium select-none border-b border-lx-border-subtle">
       <span :class="MUTED">

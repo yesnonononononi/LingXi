@@ -100,6 +100,9 @@ const editLabel = computed(() => {
   color: var(--lx-preview-ink-hover);
   font-size: var(--lx-font-size-md);
 }
+.code-line-menu.is-dark {
+  border-color: transparent;
+}
 .code-line-menu-item {
   display: flex;
   align-items: center;
