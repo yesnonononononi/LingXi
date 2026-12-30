@@ -775,8 +775,13 @@ test('分段呈现：摘要行两段都在，运行段展示最新一步，收�
   await nextTick();
   assert.equal(headers[0].props['aria-expanded'], true);
   assert.equal(findAll(root, node => node.props?.['data-testid'] === 'process-segment-details').length, 1);
+  assert.equal(findAll(root, node => node.tag === 'markdown' && node.props.thinkingText).length, 0,
+    '展开段不等于展开思考：运行中的思考默认收起');
+  const thoughtToggle = find(root, node => node.props?.['data-testid'] === 'thought-step-toggle');
+  thoughtToggle.props.onClick();
+  await nextTick();
   assert.equal(findAll(root, node => node.tag === 'markdown' && node.props.thinkingText).length, 1,
-    '展开后才渲染细节正文');
+    '手动展开思考后才渲染细节正文');
 });
 
 /**
@@ -974,7 +979,7 @@ test('过程区行样式统一：终端描述与工具行同字号同色，深�
       answer.thoughtSteps[0].status = status === 'calling' ? 'running' : 'success';
       await nextTick();
       const description = find(root, node => node.tag === 'button' && text(node) === '检查工作目录');
-      const thinking = find(root, node => node.tag === 'button' && text(node) === '深度思考');
+      const thinking = find(root, node => node.props?.['data-testid'] === 'thought-step-toggle');
       assert.ok(description);
       assert.ok(thinking);
       // 过程区同一层级的行必须同字号：`text-lx-fs-lg` 即 13px（`--lx-font-size-lg`，
@@ -1031,21 +1036,26 @@ test('深度思考标题：只在运行时加载扫光，结束后静态标题�
     { id: 'thinking-gradient', title: '思考', content: '思考正文', status: 'running', order: 0 },
   ] });
   const root = await mountExpanded(t, answer);
-  const title = find(root, node => text(node) === '深度思考' && String(node.props.class ?? '').includes('lx-sweep-text'));
-  assert.ok(title, '思考标题应使用 lx-sweep-text 扫光');
-  const header = find(root, node => node.tag === 'button' && text(node).includes('深度思考'));
+  const resolveThoughtAnimation = () => {
+    const toggle = find(root, node => node.props?.['data-testid'] === 'thought-step-toggle');
+    return toggle
+      ? find(toggle, node => text(node) === '深度思考' && String(node.props.class ?? '').includes('lx-sweep-text'))
+      : undefined;
+  };
+  assert.ok(resolveThoughtAnimation(), '思考标题应使用 lx-sweep-text 扫光');
+  const header = find(root, node => node.props?.['data-testid'] === 'thought-step-toggle');
   assert.equal(Boolean(find(header, node => String(node.props.class ?? '').includes('animate-ping'))), false);
   assert.match(text(find(root, node => node.props?.['data-testid'] === 'process-segment-details')), /思考正文/);
 
   answer.thoughtSteps[0].status = 'success';
   await nextTick();
   assert.doesNotMatch(text(find(root, node => node.props?.['data-testid'] === 'process-segment-details')), /思考正文/);
-  const toggle = find(root, node => node.tag === 'button' && text(node).includes('深度思考'));
+  const toggle = find(root, node => node.props?.['data-testid'] === 'thought-step-toggle');
   assert.ok(toggle);
   toggle.props.onClick();
   await nextTick();
   assert.match(text(find(root, node => node.props?.['data-testid'] === 'process-segment-details')), /思考正文/);
-  assert.equal(Boolean(find(root, node => text(node) === '深度思考' && String(node.props.class ?? '').includes('lx-sweep-text'))), false);
+  assert.equal(Boolean(resolveThoughtAnimation()), false);
   toggle.props.onClick();
   await nextTick();
   assert.doesNotMatch(text(find(root, node => node.props?.['data-testid'] === 'process-segment-details')), /思考正文/);
@@ -1058,7 +1068,12 @@ test('深度思考动效：挂起、终态和历史不加载，运行中的对�
   ] });
   const turn = reactive({ status: 'RUNNING' });
   const root = await mountExpanded(t, answer, { turn });
-  const resolveAnimation = () => find(root, node => text(node) === '深度思考' && String(node.props.class ?? '').includes('lx-sweep-text'));
+  const resolveAnimation = () => {
+    const toggle = find(root, node => node.props?.['data-testid'] === 'thought-step-toggle');
+    return toggle
+      ? find(toggle, node => text(node) === '深度思考' && String(node.props.class ?? '').includes('lx-sweep-text'))
+      : undefined;
+  };
   assert.ok(resolveAnimation());
   assert.equal(Boolean(find(root, node => text(node) === '旧思考' && String(node.props.class ?? '').includes('lx-sweep-text'))), false);
 
@@ -1483,18 +1498,17 @@ test('★ 展开工具详情暂停过程框贴底，滚回底部后恢复跟随'
     else global.ResizeObserver = previousObserver;
   });
 
-  const answer = message({ isComplete: true, isThinking: false, aiMessages: [], thoughtSteps: [],
+  const answer = message({ isComplete: false, isThinking: false, content: '', aiMessages: [], thoughtSteps: [],
     toolCalls: [{ id: 'edit-detail', toolName: AgentToolName.EditFile, order: 1, status: 'success',
       args: { path: '/repo/mcp.json' }, result: '写入完成' }] });
   const root = await mountExpanded(t, answer);
   const box = find(root, node => node.props?.['data-testid'] === 'process-segment-details');
   assert.ok(box, '展开段后才有的滚动框');
   assert.ok(observers.length >= 1, '过程框必须观察内容尺寸，否则流式排版无法跟随');
-  const observer = observers.at(-1);
   const notifyContentResize = async (contentHeight, viewportHeight) => {
     box.scrollHeight = contentHeight;
     box.clientHeight = viewportHeight;
-    observer.callback([]);
+    for (const entry of observers) entry.callback([]);
     await nextTick();
   };
 
