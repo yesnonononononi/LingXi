@@ -11,6 +11,7 @@ import type {
     ThemeTokenOverrides,
 } from '../extensions';
 import type {TerminalMenuCommand, TextEditCommand} from '../utils/contextMenu';
+import type {SaveArtifactKind, UserFileSaveOutcome} from '../utils/platform';
 import type {ImageProcessItem} from '../utils/readImageTools';
 import type {RendererContext} from '../components/chat/process/processRenderers';
 import type {ChatBackgroundSlots} from '../types/backgroundSlots';
@@ -323,6 +324,13 @@ export interface ScopedWindowsApi {
 
 export interface PluginSystemApi {
   prefersReducedMotion: () => Promise<boolean>;
+  /**
+   * 把产物交给用户保存：桌面端弹系统保存对话框，Web 端退回浏览器下载。
+   *
+   * <p>插件不得自己用 `<a download>`：桌面端没人接管 WebView 下载，文件会静默落进系统
+   * 下载目录，用户看不到对话框也看不到结果。载荷只有字节、建议名与类别，没有路径入参。</p>
+   */
+  saveFile: (blob: Blob, suggestedName: string, kind: SaveArtifactKind) => Promise<UserFileSaveOutcome>;
 }
 
 export interface MenuItemSpec {

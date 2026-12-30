@@ -24,6 +24,23 @@ export interface PluginStorage {
   set: (key: string, value: unknown) => void;
 }
 
+/** 与宿主 `SaveArtifactKind` 对齐的产物类别。 */
+export type SaveArtifactKind = 'profile' | 'image' | 'markdown' | 'model';
+
+/** 与宿主 `UserFileSaveOutcome` 对齐：`canceled` 也是正常结局。 */
+export type UserFileSaveOutcome =
+  | {readonly outcome: 'saved'; readonly path?: string}
+  | {readonly outcome: 'canceled'}
+  | {readonly outcome: 'failed'; readonly error?: string};
+
+export interface PluginSystemApi {
+  readonly saveFile: (
+    blob: Blob,
+    suggestedName: string,
+    kind: SaveArtifactKind,
+  ) => Promise<UserFileSaveOutcome>;
+}
+
 export interface PluginTabView {
   readonly key: string;
   readonly kind: string;
@@ -111,6 +128,7 @@ export interface ListSlotItem {
 export interface PluginCtx {
   readonly pluginId: string;
   readonly storage: PluginStorage;
+  readonly system: PluginSystemApi;
   readonly workspace?: PluginWorkspaceApi;
   readonly previewTabs: ScopedPreviewTabsApi;
   readonly slots: {

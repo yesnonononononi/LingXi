@@ -927,7 +927,7 @@ export async function runTextEditCommand(command: TextEditCommand): Promise<bool
 }
 
 /** 用户可见产物的保存类别：主进程据此定扩展名过滤与内容校验。 */
-export type SaveArtifactKind = 'profile' | 'image' | 'markdown';
+export type SaveArtifactKind = 'profile' | 'image' | 'markdown' | 'model';
 
 /** 主进程保存结果的 IPC 契约。 */
 export interface UserFileSaveResult {

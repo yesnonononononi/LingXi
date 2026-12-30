@@ -17,6 +17,9 @@ use crate::media::{IMG_ALLOWED_EXTS, IMG_MAX_BYTES};
 const PROFILE_MAGIC: &[u8] = b"LXPROFILE2";
 const PROFILE_HEADER_MIN_LEN: usize = 10 + 4 + 16 + 12;
 const PROFILE_MAX_BYTES: usize = 64 * 1024 * 1024;
+/// GLB 二进制容器头（`glTF` 魔数）：导出端只出二进制 GLB。
+const GLB_MAGIC: &[u8] = b"glTF";
+const MODEL_MAX_BYTES: usize = 64 * 1024 * 1024;
 
 /// 产物类别：决定保存对话框的扩展名过滤、默认扩展名与落盘前的内容校验。
 #[derive(Debug, Clone, Copy, Deserialize)]
@@ -28,6 +31,8 @@ pub enum ArtifactKind {
     Image,
     /// 会话 Markdown
     Markdown,
+    /// 3D 模型（二进制 GLB）
+    Model,
 }
 
 /// 保存结局：`ok` 为假时，`canceled` 表示用户取消，否则看 `error`。
@@ -103,6 +108,12 @@ fn spec(kind: ArtifactKind) -> ArtifactSpec {
             default_extension: ".md",
             fallback_name: "chat-export",
         },
+        ArtifactKind::Model => ArtifactSpec {
+            filter_label: "3D 模型",
+            extensions: &["glb"],
+            default_extension: ".glb",
+            fallback_name: "model",
+        },
     }
 }
 
@@ -129,6 +140,15 @@ fn validate(kind: ArtifactKind, bytes: &[u8]) -> Option<String> {
         }
         // Markdown 由导出端自己拼装，没有需要在这里拦的内容形态。
         ArtifactKind::Markdown => None,
+        ArtifactKind::Model => {
+            if bytes.is_empty() || bytes.len() > MODEL_MAX_BYTES {
+                return Some("模型内容为空或超过 64MB 上限".to_string());
+            }
+            if !bytes.starts_with(GLB_MAGIC) {
+                return Some("模型不是二进制 GLB，无法保存".to_string());
+            }
+            None
+        }
     }
 }
 
@@ -239,6 +259,11 @@ mod tests {
         assert_eq!(sanitize_name(None, &image), "image.png");
         assert_eq!(sanitize_name(Some("截图"), &image), "截图.png");
         assert_eq!(sanitize_name(Some("截图.webp"), &image), "截图.webp");
+
+        let model = spec(ArtifactKind::Model);
+        assert_eq!(sanitize_name(None, &model), "model.glb");
+        assert_eq!(sanitize_name(Some("场景/机械臂"), &model), "机械臂.glb");
+        assert_eq!(sanitize_name(Some("scene.GLB"), &model), "scene.GLB");
     }
 
     #[test]
@@ -256,5 +281,12 @@ mod tests {
         assert!(validate(ArtifactKind::Image, b"").is_some());
         assert!(validate(ArtifactKind::Image, b"not an image").is_some());
         assert_eq!(validate(ArtifactKind::Markdown, b"# t\n"), None);
+
+        assert!(validate(ArtifactKind::Model, b"").is_some());
+        assert!(
+            validate(ArtifactKind::Model, b"{\"scene\":0}").is_some(),
+            "非二进制 GLB 不写成 .glb"
+        );
+        assert_eq!(validate(ArtifactKind::Model, b"glTF.........."), None);
     }
 }

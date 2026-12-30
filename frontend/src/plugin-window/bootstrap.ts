@@ -107,6 +107,8 @@ async function bootstrapPluginWindow(): Promise<void> {
     storage: buildScopedStorage(pluginId),
     system: {
       prefersReducedMotion: () => windowApi.prefersReducedMotion?.() ?? Promise.resolve(false),
+      // 悬浮窗页面没有主窗口的产物保存通道，显式失败，不让插件以为已经落盘
+      saveFile: () => Promise.resolve({outcome: 'failed', error: '插件悬浮窗不支持保存产物'}),
     },
     styles: buildWindowStyles(pluginId),
   });

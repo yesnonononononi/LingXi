@@ -229,6 +229,7 @@ export function apply(ctx) {
 | `ctx.previewTabs.open/update/close/closeAll` | 在右侧预览面板开自己的标签页（见 §11.2） | |
 | `ctx.windows.open/get/list/close` | 访问**自己**的悬浮窗口池 | 权限 `window` |
 | `ctx.system.prefersReducedMotion()` | 用户是否要求减少动效（做动画必须尊重，见 §10） | |
+| `ctx.system.saveFile(blob, name, kind)` | 把产物交给用户：桌面端弹系统保存对话框，Web 端退回浏览器下载；`kind` 为 `profile` / `image` / `markdown` / `model`。**插件不得自己用 `<a download>`**：桌面端没人接管 WebView 下载，文件会静默落进系统下载目录 | |
 | `globalThis.LingXi.vue` | 唯一的 Vue 来源（`defineComponent` / `h` / `ref` / `computed` / `watch`） | |
 | `globalThis.LingXi.components` | 宿主通用组件只读白名单（`LxSelect` / `LxInput`） | |
 | `globalThis.LingXi.i18n.t` | 复用宿主字典（搬运功能时只许用稳定 key） | |

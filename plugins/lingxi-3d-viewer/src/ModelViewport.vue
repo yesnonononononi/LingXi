@@ -153,16 +153,14 @@ function onRangeInput(field: 'metalness' | 'roughness' | 'opacity', event: Event
 async function handleExportGlb(): Promise<void> {
   const current = engine.value;
   if (!current || !snapshot.value.hasModel) return;
+  const baseName = (fileName.value || 'model').replace(/\.[^.]+$/, '');
+  const suggestedName = `${baseName}.glb`;
   try {
     const blob = await current.exportGlb();
-    const baseName = (fileName.value || 'model').replace(/\.[^.]+$/, '');
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `${baseName}.glb`;
-    link.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    showStatus(`已导出 ${baseName}.glb`);
+    // 保存走宿主受控通道：桌面端弹系统对话框，插件不得自己用 `<a download>`
+    const saved = await ctx.system.saveFile(blob, suggestedName, 'model');
+    if (saved.outcome === 'saved') showStatus(`已导出 ${suggestedName}`);
+    else if (saved.outcome === 'failed') errorText.value = saved.error || '保存 GLB 失败';
   } catch (err) {
     errorText.value = err instanceof Error ? err.message : '导出 GLB 失败';
   }

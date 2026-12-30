@@ -1,5 +1,6 @@
 import {type Component, computed, markRaw, shallowReactive, watch} from 'vue';
 import {t} from '../i18n';
+import {saveUserFile} from '../utils/platform';
 import type {ImageProcessItem} from '../utils/readImageTools';
 import type {RendererContext} from '../components/chat/process/processRenderers';
 import type {ChatBackgroundSlots} from '../types/backgroundSlots';
@@ -342,6 +343,9 @@ function buildPluginSystemApi(): PluginSystemApi {
       const api = typeof window !== 'undefined' ? window.desktopAPI?.plugins?.windows : undefined;
       if (!api) return false;
       return Boolean(await api.prefersReducedMotion());
+    },
+    saveFile(blob, suggestedName, kind) {
+      return saveUserFile(blob, suggestedName, kind);
     },
   };
 }
