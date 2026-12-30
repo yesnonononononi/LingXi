@@ -7,13 +7,11 @@ import {toast} from '../../../composables/useToast';
 import {useI18n} from '../../../i18n';
 import {useUserConfigStore} from '../../../stores/userConfigStore';
 
-/**
- * 团队描述上限。**必须与后端 `Team.MAX_DESCRIPTION_LENGTH` 及 `init.sql` 里
- * `team.description` 的列宽一致** —— 这三处曾各写一份，前端这份漂成了 500：
- * 前端先拦、拦不住时后端也放行（后端本就是 1000），最后在 DB 列宽上炸掉。
- * 改这里时三处一起改。
- */
+/** 团队描述上限，与后端 `Team.MAX_DESCRIPTION_LENGTH` 一致；这一列只作展示，不进提示词。 */
 const TEAM_DESCRIPTION_MAX_LENGTH = 1000;
+
+/** 团队规则上限，与后端 `Team.MAX_RULES_LENGTH` 一致；这一列整段注入全员提示词。 */
+const TEAM_RULES_MAX_LENGTH = 2000;
 
 /**
  * 团队规模上限的兜底值。真源是设置页的 {@code teamSize}（后端已解析 yaml 缺省），
@@ -39,6 +37,7 @@ export function useTeamsTab(emit: (e: 'modelUpdated') => void) {
   const teamForm = ref({
     name: '',
     description: '',
+    rules: '',
     avatar: '',
     commanderAgentId: '' as number | string,
     agentIds: [] as (number | string)[],
@@ -90,6 +89,7 @@ export function useTeamsTab(emit: (e: 'modelUpdated') => void) {
     teamForm.value = {
       name: '',
       description: '',
+      rules: '',
       avatar: '',
       commanderAgentId: '',
       agentIds: [],
@@ -104,6 +104,7 @@ export function useTeamsTab(emit: (e: 'modelUpdated') => void) {
     teamForm.value = {
       name: team.name || '',
       description: team.description || '',
+      rules: team.rules || '',
       avatar: team.avatar || '',
       commanderAgentId: team.commanderAgentId ?? (allIds[0] ?? ''),
       agentIds: allIds,
@@ -150,6 +151,11 @@ export function useTeamsTab(emit: (e: 'modelUpdated') => void) {
       toast(t('settings.teams.errDescTooLong', { max: TEAM_DESCRIPTION_MAX_LENGTH }), 'danger');
       return;
     }
+    if (teamForm.value.rules
+      && teamForm.value.rules.trim().length > TEAM_RULES_MAX_LENGTH) {
+      toast(t('settings.teams.errRulesTooLong', { max: TEAM_RULES_MAX_LENGTH }), 'danger');
+      return;
+    }
     // 与后端 Team.MAX_AVATAR_LENGTH 一致（init.sql 列宽同为 255）
     if (teamForm.value.avatar.trim().length > TEAM_AVATAR_MAX_LENGTH) {
       toast(t('settings.teams.errAvatarTooLong', { max: TEAM_AVATAR_MAX_LENGTH }), 'danger');
@@ -179,6 +185,8 @@ export function useTeamsTab(emit: (e: 'modelUpdated') => void) {
           id: editingTeamId.value,
           name: trimmedName,
           description: teamForm.value.description.trim(),
+          // 更新时始终传字符串：空串 = 清空规则
+          rules: teamForm.value.rules.trim(),
           // 更新时始终传字符串：空串 = 清除头像；不传 = 不修改
           avatar: teamForm.value.avatar.trim(),
           commanderAgentId: teamForm.value.commanderAgentId,
@@ -196,6 +204,7 @@ export function useTeamsTab(emit: (e: 'modelUpdated') => void) {
         const res = await TeamAPI.add({
           name: trimmedName,
           description: teamForm.value.description.trim() || undefined,
+          rules: teamForm.value.rules.trim() || undefined,
           avatar: teamForm.value.avatar.trim() || undefined,
           commanderAgentId: teamForm.value.commanderAgentId,
           agentIds: [...teamForm.value.agentIds],

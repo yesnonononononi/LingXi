@@ -252,6 +252,11 @@ const teamAvatarInitial = computed(() => {
                 {{ team.description || t('settings.teams.noDescription') }}
               </p>
 
+              <!-- 团队规则展示：全员提示词注入列，非空才展示 -->
+              <p v-if="team.rules" class="text-xs text-lx-tertiary line-clamp-2">
+                {{ t('settings.teams.rulesSummary', { rules: team.rules }) }}
+              </p>
+
               <!-- 团队成员标签列表 -->
               <div class="pt-1">
                 <div class="text-lx-fs-sm font-medium text-lx-tertiary dark:text-lx-muted mb-1 flex items-center gap-1.5">
@@ -367,11 +372,25 @@ const teamAvatarInitial = computed(() => {
           />
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-[104px_minmax(0,1fr)] items-start sm:items-center gap-1.5 sm:gap-4">
-          <label class="text-xs font-medium text-lx-secondary">
-            {{ t('settings.teams.avatarLabel') }}
+        <div class="grid grid-cols-1 sm:grid-cols-[104px_minmax(0,1fr)] items-start gap-1.5 sm:gap-4">
+          <label class="text-xs font-medium text-lx-secondary sm:pt-2">
+            {{ t('settings.teams.rulesLabel') }}
           </label>
-          <div class="flex items-center gap-2.5 w-full min-w-0">
+          <LxInput
+            v-model="teamForm.rules"
+            multiline
+            rows="3"
+            :placeholder="t('settings.teams.rulesPlaceholder')"
+            class="w-full resize-none leading-relaxed !rounded-lg !border !border-lx-border-subtle focus:!border-lx-border-strong !outline-none !ring-0"
+          />
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-[104px_minmax(0,1fr)] items-start sm:items-center gap-1.5 sm:gap-4">
+          <!-- 头像留在标签列（输入框左侧隔离带），右列整宽让给 URL 输入框，与上方两行输入框左右边界对齐 -->
+          <div class="flex items-center gap-2 sm:justify-between w-full min-w-0">
+            <label class="text-xs font-medium text-lx-secondary">
+              {{ t('settings.teams.avatarLabel') }}
+            </label>
             <div
               class="w-9 h-9 rounded-full border border-lx-border-subtle bg-lx-surface-sunken shrink-0 overflow-hidden flex items-center justify-center text-xs font-semibold text-lx-secondary select-none"
             >
@@ -387,16 +406,19 @@ const teamAvatarInitial = computed(() => {
               </span>
               <span v-else>{{ teamAvatarInitial }}</span>
             </div>
+          </div>
+          <div class="relative w-full min-w-0">
             <LxInput
               v-model="teamForm.avatar"
               :placeholder="t('settings.teams.avatarPlaceholder')"
-              class="flex-1 min-w-0 h-9 !rounded-lg !border !border-lx-border-subtle focus:!border-lx-border-strong !outline-none !ring-0"
+              class="w-full h-9 !rounded-lg !border !border-lx-border-subtle focus:!border-lx-border-strong !outline-none !ring-0"
+              :class="teamForm.avatar.trim() ? '!pr-12' : ''"
             />
             <button
               v-if="teamForm.avatar.trim()"
               type="button"
               @click="teamForm.avatar = ''"
-              class="shrink-0 h-9 px-2.5 rounded-lg text-xs text-lx-muted hover:text-lx-primary transition-colors cursor-pointer"
+              class="absolute right-1.5 top-1/2 -translate-y-1/2 h-7 px-2 rounded-md text-xs text-lx-muted hover:text-lx-primary transition-colors cursor-pointer"
             >
               清空
             </button>

@@ -1259,6 +1259,8 @@ export interface TeamVO {
   commanderAgentId?: number | string;
   commanderName?: string;
   description?: string;
+  /** 团队规则：全员提示词注入列（描述只作展示） */
+  rules?: string;
   /** 头像（Emoji 或图片 URL），可空 */
   avatar?: string;
   agents?: AgentVO[];
@@ -1270,6 +1272,8 @@ export interface CreateTeamRequest {
   commanderAgentId: number | string;
   agentIds: (number | string)[];
   description?: string;
+  /** 团队规则：全员提示词注入列 */
+  rules?: string;
   avatar?: string;
 }
 
@@ -1281,6 +1285,8 @@ export interface UpdateTeamRequest {
   commanderAgentId?: number | string;
   agentIds?: (number | string)[];
   description?: string;
+  /** 团队规则：全员提示词注入列 */
+  rules?: string;
   avatar?: string;
 }
 

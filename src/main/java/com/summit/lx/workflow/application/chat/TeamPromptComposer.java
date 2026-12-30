@@ -30,32 +30,47 @@ public final class TeamPromptComposer {
     }
 
     /**
-     * 一次协作的名单上下文：团队名单、自身 id、主理人所在会话（{@code subSessionId}）与团队描述。
+     * 一次协作的名单上下文：团队名单、自身 id、主理人所在会话（{@code subSessionId}）与团队规则。
      *
      * <p>成员发信与窥探靠 {@code subSessionId} 定位，主理人的那一个就是协作根会话，在提示词里给出；
      * 同根下的每一路队员子会话 id 则由委派回执与邮件注入文本给出。</p>
+     *
+     * <p>{@code teamRules} 是唯一被注入提示词的团队列：团队描述只作界面展示，不进提示词；
+     * 规则为空（null / 空白）时归一为空串，渲染成统一占位文案，不让 {@code null} 字面量落到模型面前。</p>
      */
-    public record TeamContext(List<AgentVO> team, Long selfAgentId, Long commanderSessionId, String teamDescription) {
+    public record TeamContext(List<AgentVO> team, Long selfAgentId, Long commanderSessionId, String teamRules) {
+
+        public TeamContext {
+            teamRules = teamRules == null ? "" : teamRules.trim();
+        }
 
         /** 指挥者视角：自身即主理人，名单从自身剔除；主理人会话就是当前根会话。 */
         public static TeamContext commander(List<AgentVO> team, Long commanderAgentId, Long commanderSessionId,
-                                            String teamDescription) {
-            return new TeamContext(team, commanderAgentId, commanderSessionId, teamDescription);
+                                            String teamRules) {
+            return new TeamContext(team, commanderAgentId, commanderSessionId, teamRules);
         }
+    }
+
+    /** 团队规则为空时的占位文案：指挥者与成员共用一句口径。 */
+    private static final String NO_TEAM_RULES = "(No team rules provided)";
+
+    /** 规则段正文：空白规则给统一占位文案，不让空段或 null 字面量落到模型提示词里。 */
+    private static String rulesText(TeamContext context) {
+        return context.teamRules().isEmpty() ? NO_TEAM_RULES : context.teamRules();
     }
 
     /**
      * 指挥者提示词：人设 + 协作职责 + 可委派队友名单。
      *
      * @param defaultPrompt Agent 自身人设
-     * @param context       团队名单与自身 id（指挥者的 selfAgentId 即主理人 id）
+     * @param context       团队名单、自身 id 与团队规则（指挥者的 selfAgentId 即主理人 id）
      */
     public static String commanderPrompt(String defaultPrompt, TeamContext context) {
         String roster = roster(context.team(), context.selfAgentId(), "(No delegatable teammates available; complete the task yourself)");
         return String.format("""
                 %s
                 #### **TEAM COORDINATION MODE**
-                ### TEAM DESCRIPTION
+                ### TEAM RULES
                 %s
                 ### Commander Responsibilities
                 # Identity:
@@ -75,14 +90,14 @@ public final class TeamPromptComposer {
                  - You own final sign-off: verify files are actually written to disk, match the task, and pass applicable verification gates yourself; for bug fixes, confirm reverting breaks the regression test. A member claiming completion is not acceptance.
                  - If no email arrives, output is empty, or delivery is vague, inspect files and run checks yourself first; if there is genuinely no output or the member failed, fill the gap yourself or re-delegate with the delivery format restated—do not push internal failures onto the user.
                 %s
-                """, defaultPrompt, context.teamDescription(), roster);
+                """, defaultPrompt, rulesText(context), roster);
     }
 
     /**
      * 团队成员提示词：人设 + 协作职责（无委派能力）+ 团队成员名单。
      *
      * @param defaultPrompt Agent 自身人设
-     * @param context       团队名单、自身 id、主理人所在会话（subSessionId）、团队描述
+     * @param context       团队名单、自身 id、主理人所在会话（subSessionId）、团队规则
      * @param writable      本轮是否具备写能力：只读成员不下发「产物必须落盘」要求，改讲只读边界
      */
     public static String memberPrompt(String defaultPrompt, TeamContext context, boolean writable) {
@@ -91,7 +106,7 @@ public final class TeamPromptComposer {
         return String.format("""
                 %s
                 #### **TEAM COORDINATION MODE**
-                ### TEAM DESCRIPTION
+                ### TEAM RULES
                 %s
                 ### Member Responsibilities
                 # Identity:
@@ -101,7 +116,7 @@ public final class TeamPromptComposer {
                 # Notes:
                 %s
                 %s
-                """, defaultPrompt, context.teamDescription(), memberIdentity(writable),
+                """, defaultPrompt, rulesText(context), memberIdentity(writable),
                 bullets(memberCoordination(writable)), bullets(memberNotes(writable, commander)), roster);
     }
 

@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class TeamPromptComposerTest {
 
-    private static final String TEAM_DESCRIPTION = "后端研发协作团队";
+    private static final String TEAM_RULES = "后端研发协作团队规则";
 
     private static final List<AgentVO> TEAM = List.of(
             agent(5L, "产品经理", "负责需求拆解与验收"),
@@ -30,8 +30,8 @@ class TeamPromptComposerTest {
     private static final long COMMANDER_SESSION_ID = 500L;
 
     private static final TeamContext COMMANDER =
-            TeamContext.commander(TEAM, 5L, COMMANDER_SESSION_ID, TEAM_DESCRIPTION);
-    private static final TeamContext MEMBER = new TeamContext(TEAM, 6L, COMMANDER_SESSION_ID, TEAM_DESCRIPTION);
+            TeamContext.commander(TEAM, 5L, COMMANDER_SESSION_ID, TEAM_RULES);
+    private static final TeamContext MEMBER = new TeamContext(TEAM, 6L, COMMANDER_SESSION_ID, TEAM_RULES);
 
     @Test
     @DisplayName("同一份名单渲染：两边共用 roster，行格式完全一致，只剔除自身")
@@ -64,13 +64,13 @@ class TeamPromptComposerTest {
         assertTrue(commander.contains("### Commander Responsibilities"), "指挥者职责段");
         assertTrue(commander.contains("You are the team commander"));
         assertTrue(commander.contains("call_sub_agent"), "指挥者有委派能力");
-        assertTrue(commander.contains(TEAM_DESCRIPTION), "团队描述随提示词下发");
+        assertTrue(commander.contains(TEAM_RULES), "团队规则随提示词下发");
         assertFalse(commander.contains("### Member Responsibilities"), "指挥者不叫「团队成员」");
 
         String member = TeamPromptComposer.memberPrompt("人设", MEMBER, true);
         assertTrue(member.contains("### Member Responsibilities"), "成员职责段");
         assertTrue(member.contains("You do not have delegation capability"), "明确成员不能转派任务");
-        assertTrue(member.contains(TEAM_DESCRIPTION), "团队描述随提示词下发");
+        assertTrue(member.contains(TEAM_RULES), "团队规则随提示词下发");
         assertFalse(member.contains("### Commander Responsibilities"), "成员没有主理人职责这一说");
     }
 
@@ -83,7 +83,7 @@ class TeamPromptComposerTest {
                 "必须显式写出主理人 subSessionId，否则成员只能猜（send_mail_to_agent 的 subSessionId 是必填入参）");
 
         String memberWithoutCommander = TeamPromptComposer.memberPrompt("人设",
-                new TeamContext(TEAM, 6L, null, TEAM_DESCRIPTION), true);
+                new TeamContext(TEAM, 6L, null, TEAM_RULES), true);
         assertTrue(memberWithoutCommander.contains("the commander's subSessionId is not provided"), "缺主理人会话 id 时用占位文案，不产生 null 字面量");
     }
 
@@ -203,10 +203,24 @@ class TeamPromptComposerTest {
                 .startsWith("我是人设"));
 
         assertTrue(TeamPromptComposer.commanderPrompt(null,
-                        TeamContext.commander(List.of(), 5L, COMMANDER_SESSION_ID, TEAM_DESCRIPTION))
+                        TeamContext.commander(List.of(), 5L, COMMANDER_SESSION_ID, TEAM_RULES))
                 .contains("(No delegatable teammates available; complete the task yourself)"));
-        assertTrue(TeamPromptComposer.memberPrompt(null, new TeamContext(null, 6L, COMMANDER_SESSION_ID, TEAM_DESCRIPTION), true)
+        assertTrue(TeamPromptComposer.memberPrompt(null, new TeamContext(null, 6L, COMMANDER_SESSION_ID, TEAM_RULES), true)
                 .contains("(No other team members)"));
+    }
+
+    @Test
+    @DisplayName("团队规则为空时给占位文案，不把 null 字面量送到模型面前")
+    void blankRulesFallBackToPlaceholder() {
+        String commander = TeamPromptComposer.commanderPrompt("人设",
+                TeamContext.commander(TEAM, 5L, COMMANDER_SESSION_ID, null));
+        String member = TeamPromptComposer.memberPrompt("人设",
+                new TeamContext(TEAM, 6L, COMMANDER_SESSION_ID, "   "), true);
+
+        assertTrue(commander.contains("### TEAM RULES\n" + "(No team rules provided)"), "null 规则归一为占位文案");
+        assertTrue(member.contains("### TEAM RULES\n" + "(No team rules provided)"), "空白规则归一为占位文案");
+        assertFalse(commander.contains("null"), "不产生 null 字面量");
+        assertFalse(member.contains("null"), "不产生 null 字面量");
     }
 
     @Test

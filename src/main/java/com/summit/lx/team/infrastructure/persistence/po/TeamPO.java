@@ -21,6 +21,8 @@ public class TeamPO {
     private String agentIds;
     private Integer status;
     private String description;
+    /** 团队规则：全员提示词注入列（描述只作展示，不进提示词） */
+    private String rules;
     private String avatar;
     private Instant createTime;
     private Instant updateTime;

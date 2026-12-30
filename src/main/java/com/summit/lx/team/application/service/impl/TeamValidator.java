@@ -53,6 +53,9 @@ public class TeamValidator {
         String descError = checkDescription(command.getDescription());
         if (descError != null) return descError;
 
+        String rulesError = checkRules(command.getRules());
+        if (rulesError != null) return rulesError;
+
         String avatarError = checkAvatar(command.getAvatar());
         if (avatarError != null) return avatarError;
 
@@ -71,6 +74,10 @@ public class TeamValidator {
         if (command.getDescription() != null) {
             String descError = checkDescription(command.getDescription());
             if (descError != null) return descError;
+        }
+        if (command.getRules() != null) {
+            String rulesError = checkRules(command.getRules());
+            if (rulesError != null) return rulesError;
         }
         if (command.getAvatar() != null) {
             String avatarError = checkAvatar(command.getAvatar());
@@ -92,6 +99,13 @@ public class TeamValidator {
     private String checkDescription(String description) {
         if (description != null && description.trim().length() > Team.MAX_DESCRIPTION_LENGTH) {
             return "团队描述长度不能超过" + Team.MAX_DESCRIPTION_LENGTH;
+        }
+        return null;
+    }
+
+    private String checkRules(String rules) {
+        if (rules != null && rules.trim().length() > Team.MAX_RULES_LENGTH) {
+            return "团队规则长度不能超过" + Team.MAX_RULES_LENGTH;
         }
         return null;
     }

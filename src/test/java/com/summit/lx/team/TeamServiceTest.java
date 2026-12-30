@@ -87,6 +87,11 @@ class TeamServiceTest {
         command.setDescription("这是一个合法的团队描述，明确团队分工与职责。");
         String pass = validator.validateForCreate(command);
         assertNull(pass);
+
+        command.setRules("r".repeat(Team.MAX_RULES_LENGTH + 1));
+        String rulesError = validator.validateForCreate(command);
+        assertNotNull(rulesError);
+        assertTrue(rulesError.contains("团队规则长度不能超过"));
     }
 
     @Test
@@ -116,6 +121,7 @@ class TeamServiceTest {
         TeamCommand request = new TeamCommand();
         request.setName("架构组");
         request.setDescription("负责微服务设计与重构");
+        request.setRules("提交前必须编译通过");
         request.setCommanderAgentId(1L);
         request.setAgentIds(List.of(1L, 2L));
 
@@ -127,6 +133,7 @@ class TeamServiceTest {
         Team saved = captor.getValue();
         assertEquals("架构组", saved.getName());
         assertEquals("负责微服务设计与重构", saved.getDescription());
+        assertEquals("提交前必须编译通过", saved.getRules());
         assertEquals(1L, saved.getCommanderAgentId());
         assertEquals(List.of(1L, 2L), saved.getAgentIds());
     }
@@ -138,6 +145,7 @@ class TeamServiceTest {
                 .id(10L)
                 .name("旧团队名")
                 .description("旧描述")
+                .rules("旧规则")
                 .commanderAgentId(1L)
                 .agentIds(List.of(1L, 2L))
                 .build();
@@ -147,6 +155,7 @@ class TeamServiceTest {
         request.setId(10L);
         request.setName("新团队名");
         request.setDescription("新描述内容");
+        request.setRules("新规则内容");
 
         Result<Void> result = controller.update(request);
         assertEquals(1, result.getCode());
@@ -156,6 +165,7 @@ class TeamServiceTest {
         Team updated = captor.getValue();
         assertEquals("新团队名", updated.getName());
         assertEquals("新描述内容", updated.getDescription());
+        assertEquals("新规则内容", updated.getRules());
     }
 
     @Test

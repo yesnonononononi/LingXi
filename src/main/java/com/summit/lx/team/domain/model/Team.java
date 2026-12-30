@@ -18,6 +18,9 @@ public class Team {
 
     public static final int MAX_DESCRIPTION_LENGTH = 1000;
 
+    /** 团队规则上限：这一列会整段注入全员提示词，给得比展示用的描述宽 */
+    public static final int MAX_RULES_LENGTH = 2000;
+
     /** 头像最大长度（Emoji 或图片 URL） */
     public static final int MAX_AVATAR_LENGTH = 255;
 
@@ -33,6 +36,9 @@ public class Team {
 
     private String description;
 
+    /** 团队规则：全员提示词里唯一被注入的团队列，与只作展示的描述分开 */
+    private String rules;
+
     /** 头像（Emoji 或图片 URL），可空 */
     private String avatar;
 
@@ -43,6 +49,13 @@ public class Team {
         if(description == null) throw new IllegalArgumentException("Description is null");
         if(description.length() > MAX_DESCRIPTION_LENGTH) throw new IllegalArgumentException("Description is too long");
         this.description = description;
+        update();
+    }
+
+    public void changeRules(String rules){
+        if(rules == null) throw new IllegalArgumentException("Rules is null");
+        if(rules.length() > MAX_RULES_LENGTH) throw new IllegalArgumentException("Rules is too long");
+        this.rules = rules;
         update();
     }
 
