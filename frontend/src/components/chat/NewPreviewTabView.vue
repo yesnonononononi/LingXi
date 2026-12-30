@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed, ref} from 'vue';
-import type {FilePreviewTab} from '../../types/filePreview';
+import {FILE_PREVIEW_REVIEW_TAB_ID, type FilePreviewTab} from '../../types/filePreview';
 import type {PlanPreviewTab} from '../../types/previewPanel';
 import type {PreviewNewTabCardOwner} from '../../extensions/points/previewPanelSlots';
 import {useI18n} from '../../i18n';
@@ -28,6 +28,10 @@ const emit = defineEmits<{
 
 const { t } = useI18n();
 const urlDraft = ref('');
+/** 「已打开文件」列表仅展示独立文件标签，排除单标签复用的差异审查页。 */
+const recentFileTabs = computed(() =>
+  props.fileTabs.filter(tab => tab.id !== FILE_PREVIEW_REVIEW_TAB_ID)
+);
 
 /** 插件卡片 owner：只给「是哪一页」与主题，插件用自己 `ctx.previewTabs` 打开标签。 */
 const cardSlotProps = computed<PreviewNewTabCardOwner>(() => ({
@@ -152,9 +156,9 @@ const submitUrl = () => {
 
       <section class="new-tab-section">
         <h3 class="section-label">{{ t('filePreview.recentFiles') }}</h3>
-        <div v-if="fileTabs.length" class="tools-grid">
+        <div v-if="recentFileTabs.length" class="tools-grid">
           <button
-            v-for="file in fileTabs"
+            v-for="file in recentFileTabs"
             :key="file.id"
             type="button"
             class="tool-card"

@@ -9,7 +9,12 @@ import type {
   PreviewPanelTabIconOwner,
   PreviewPanelTopbarOwner,
 } from '../../extensions';
-import type {FilePreviewOpenRequest, FilePreviewReviewFile, FilePreviewTab} from '../../types/filePreview';
+import {
+  FILE_PREVIEW_REVIEW_TAB_ID,
+  type FilePreviewOpenRequest,
+  type FilePreviewReviewFile,
+  type FilePreviewTab,
+} from '../../types/filePreview';
 import type {BackgroundTasksState} from '../../views/chat/useBackgroundTasks';
 import type {
   PlanPreviewTab,
@@ -128,13 +133,17 @@ const emit = defineEmits<{
 
 const effectiveTabs = computed<UnifiedPreviewTab[]>(() => {
   if (props.unifiedTabs) return props.unifiedTabs;
-  return props.tabs.map(tab => ({
-    key: `file:${tab.id}`,
-    kind: 'file' as PreviewTabKind,
-    targetId: tab.id,
-    title: tab.name,
-    address: tab.request.path,
-  }));
+  return props.tabs.map(tab => {
+    const isReview = tab.id === FILE_PREVIEW_REVIEW_TAB_ID;
+    return {
+      key: `file:${tab.id}`,
+      kind: 'file' as PreviewTabKind,
+      targetId: tab.id,
+      title: isReview ? t('filePreview.reviewTabTitle') : tab.name,
+      address: tab.request.path,
+      ...(isReview ? { isReview: true } : {}),
+    };
+  });
 });
 
 const effectiveActiveKey = computed<string>(() => {
@@ -201,7 +210,7 @@ const activeTaskTab = computed<TaskPreviewTab | undefined>(() =>
 const panelTitle = computed(() => {
   if (isPlanMode.value) return t('chat.plan.implementPlanTab');
   if (isTaskMode.value) return activeTaskTab.value?.title ?? t('chat.backgroundTasks.output');
-  if (isReviewMode.value) return t('filePreview.reviewTabTitle');
+  if (isReviewMode.value || activeUnifiedTab.value?.isReview) return t('filePreview.reviewTabTitle');
   if (isPageMode.value) return t('projectPagePreview.title');
   if (isPluginMode.value) return activeUnifiedTab.value?.title ?? t('filePreview.title');
   return t('filePreview.title');
@@ -754,7 +763,7 @@ const resetDiffState = (): void => {
 };
 
 /** 换文件、换编辑记录或换 Git 差异范围时重取差异；默认回到差异视图（带行定位时直接看源码）。 */
-watch([activeFileIdResolved, editIdentity, gitDiffIdentity], () => {
+watch([activeFileIdResolved, () => active.value?.request.path ?? '', editIdentity, gitDiffIdentity], () => {
   resetDiffState();
   void loadDiff('turn');
 }, {immediate: true});
@@ -1111,6 +1120,12 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
               referrerpolicy="no-referrer"
               @error="($event.target as HTMLImageElement).hidden = true"
             />
+            <svg v-else-if="tab.kind === 'review' || tab.isReview" class="unified-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+              <circle cx="6" cy="6" r="2.5" />
+              <circle cx="18" cy="18" r="2.5" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 8.5v9M13 6h3.5A1.5 1.5 0 0 1 18 7.5v8" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="m15 4-2 2 2 2" />
+            </svg>
             <svg v-else-if="tab.kind === 'file'" class="unified-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
               <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h5" />
             </svg>
@@ -1120,12 +1135,6 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
             <svg v-else-if="tab.kind === 'task'" class="unified-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
               <rect x="3" y="4" width="18" height="16" rx="4" />
               <path stroke-linecap="round" stroke-linejoin="round" d="m7 9 3 3-3 3m5 0h4" />
-            </svg>
-            <svg v-else-if="tab.kind === 'review'" class="unified-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
-              <circle cx="6" cy="6" r="2.5" />
-              <circle cx="18" cy="18" r="2.5" />
-              <path stroke-linecap="round" stroke-linejoin="round" d="M6 8.5v9M13 6h3.5A1.5 1.5 0 0 1 18 7.5v8" />
-              <path stroke-linecap="round" stroke-linejoin="round" d="m15 4-2 2 2 2" />
             </svg>
             <!-- 插件标签自带图标（24x24 描边 path），没给就用下面的通用地球图标 -->
             <svg v-else-if="tab.iconPath" class="unified-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">

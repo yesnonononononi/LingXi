@@ -2,7 +2,7 @@ import {computed, onBeforeUnmount, ref} from 'vue';
 import {resolveBackendOrigin} from '../utils/apiConfig';
 import {createLocalId} from '../utils/ids';
 import {t} from '../i18n';
-import {toFilePreviewIpcRequest} from '../types/filePreview';
+import {FILE_PREVIEW_REVIEW_TAB_ID, toFilePreviewIpcRequest} from '../types/filePreview';
 import type {FilePreviewData, FilePreviewOpenRequest, FilePreviewPayload, FilePreviewTab} from '../types/filePreview';
 
 /**
@@ -47,6 +47,13 @@ export function useFilePreview() {
       pendingRefreshes.add(tab.request.watchKey);
       return;
     }
+    const expectedPath = tab.request.path;
+    const expectedSessionId = tab.request.sessionId;
+    const isStale = () =>
+      !fileTabs.value.includes(tab)
+      || tab.request.path !== expectedPath
+      || tab.request.sessionId !== expectedSessionId;
+
     tab.loading = true;
     tab.error = '';
     try {
@@ -54,8 +61,8 @@ export function useFilePreview() {
       if (!api?.previewFile) throw new Error(t('filePreview.desktopRequired'));
       const result = await api.previewFile(toFilePreviewIpcRequest(tab.request));
       if (!result.ok) throw new Error(result.error);
-      // 关闭标签后到达的读取结果必须释放监听，不能重新打开已关闭的文件。
-      if (!fileTabs.value.includes(tab)) {
+      // 关闭标签或审查标签已切到别的文件后到达的结果必须释放监听，不能把旧文件内容盖到新文件上。
+      if (isStale()) {
         if (result.data.watchId) void api.unwatchFile?.(result.data.watchId);
         return;
       }
@@ -63,7 +70,9 @@ export function useFilePreview() {
       releaseTabData(tab.data);
       tab.data = toTabData(result.data);
     } catch (error) {
-      tab.error = error instanceof Error ? error.message : t('filePreview.readFailed');
+      if (!isStale()) {
+        tab.error = error instanceof Error ? error.message : t('filePreview.readFailed');
+      }
     } finally {
       tab.loading = false;
       if (pendingRefreshes.delete(tab.request.watchKey) && fileTabs.value.includes(tab)) void refreshFile(tab);
@@ -76,28 +85,45 @@ export function useFilePreview() {
     const baseUrl = resolveBackendOrigin();
     const normalizedPath = path.replace(/\\/g, '/');
     const isAbsolute = /^(?:[a-zA-Z]:[\\/]|\\\\|\/)/.test(path);
-    const id = isAbsolute
-      ? `abs:${normalizedPath.toLowerCase()}`
-      : `${baseUrl}:${sessionId}:${normalizedPath.toLowerCase()}`;
+    const isReview = Boolean(review?.files?.length);
+    const fileName = normalizedPath.split('/').pop() || path;
+    const nextSessionId = sessionId != null ? String(sessionId) : '';
+    const id = isReview
+      ? FILE_PREVIEW_REVIEW_TAB_ID
+      : (isAbsolute
+        ? `abs:${normalizedPath.toLowerCase()}`
+        : `${baseUrl}:${sessionId}:${normalizedPath.toLowerCase()}`);
     let tab = fileTabs.value.find(item => item.id === id);
     if (!tab) {
       if (fileTabs.value.length >= 12) closeFileTab(fileTabs.value[0]!.id);
       fileTabs.value.push({
-        id, name: normalizedPath.split('/').pop() || path,
+        id, name: fileName,
         request: {
-          sessionId: sessionId != null ? String(sessionId) : '',
+          sessionId: nextSessionId,
           path, baseUrl, watchKey: createLocalId('file-watch'), edit, gitDiff, review
         },
         loading: false, error: '',
       });
       tab = fileTabs.value[fileTabs.value.length - 1]!;
     } else {
+      const targetChanged = tab.request.path !== path || tab.request.sessionId !== nextSessionId;
+      tab.name = fileName;
+      tab.request.sessionId = nextSessionId;
+      tab.request.path = path;
+      tab.request.baseUrl = baseUrl;
       // 同一文件可能被多次编辑：以最后一次打开的编辑上下文为准，传空即回到「只看文件」。
       tab.request.edit = edit;
       // Git 差异上下文同理：同一文件可能在「更改」与「已暂存」间切换查看。
       tab.request.gitDiff = gitDiff;
-      // 同轮清单同理：从另一轮的同名文件点进来，右侧列表必须换成那一轮的，不能还挂着旧轮次。
+      // 同轮清单同理：从另一轮的同名文件点进来，侧栏列表必须换成那一轮的，不能还挂着旧轮次。
       tab.request.review = review;
+      if (targetChanged) {
+        // 审查标签切到另一个文件时立即释放旧文件的监听与缓存，避免旧全文混进新文件的 Diff 折叠计算。
+        if (tab.data?.watchId) void window.desktopAPI?.unwatchFile?.(tab.data.watchId);
+        releaseTabData(tab.data);
+        tab.data = undefined;
+        tab.error = '';
+      }
     }
     if (line && line >= 1) {
       const start = Math.floor(line);

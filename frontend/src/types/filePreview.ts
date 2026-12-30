@@ -249,6 +249,9 @@ export type FilePreviewData = FileTextPreviewData | FileImagePreviewData;
 
 export type NativeFileResult<T> = { ok: true; data: T } | { ok: false; error: string };
 
+/** 变更审查共享标签的固定 ID：同轮/分支改动列表切换文件时动态复用此单一标签。 */
+export const FILE_PREVIEW_REVIEW_TAB_ID = 'review';
+
 export interface FilePreviewTab {
   id: string;
   request: FilePreviewRequest;

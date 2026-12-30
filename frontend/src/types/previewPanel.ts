@@ -20,6 +20,8 @@ export interface UnifiedPreviewTab {
   address?: string;
   favicon?: string;
   isLoading?: boolean;
+  /** 是否为单标签复用的差异审查页（`file:review`），用于在标签栏展示审查图标与标题。 */
+  isReview?: boolean;
   /** 仅 plugin 类型携带：标签归属的插件 id，内容渲染器据此认领（`targetId` 是插件内的标签 id）。 */
   pluginId?: string;
   /** 仅 plugin 类型携带：插件给标签的 24x24 SVG path 图标。 */

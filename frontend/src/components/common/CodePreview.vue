@@ -104,6 +104,8 @@ const totalLines = computed(() => {
   return lines;
 });
 const fileName = computed(() => active.value?.name ?? '');
+/** 文档身份：审查标签动态切文件时 activeId 不变，需连同文件路径一并区分是否换了文档。 */
+const activeDocKey = computed(() => `${props.activeId}::${active.value?.request.path ?? ''}`);
 
 /** 被任何评论区间覆盖的行号集合（用于点亮行号）。 */
 const commentedLineSet = computed(() => {
@@ -694,27 +696,27 @@ const syncLanguage = async (name: string): Promise<void> => {
 const syncDocument = (): void => {
   if (!viewRef) return;
   const text = docContent.value;
-  const currentId = props.activeId;
-  const sameTab = currentId === lastActiveId;
-  lastActiveId = currentId;
+  const currentKey = activeDocKey.value;
+  const sameDoc = currentKey === lastActiveId;
+  lastActiveId = currentKey;
 
-  const keepScrollTop = sameTab ? viewRef.scrollDOM.scrollTop : 0;
+  const keepScrollTop = sameDoc ? viewRef.scrollDOM.scrollTop : 0;
   const currentDoc = viewRef.state.doc.toString();
   if (currentDoc !== text) {
     viewRef.dispatch({
       changes: {from: 0, to: currentDoc.length, insert: text},
     });
   }
-  if (!sameTab) {
+  if (!sameDoc) {
     clearTimeout(flashTimer);
     flashTimer = undefined;
     flashRange.value = null;
   }
   dispatchVisualState();
   void nextTick(() => {
-    if (viewRef && sameTab && !active.value?.lineAnchor) {
+    if (viewRef && sameDoc && !active.value?.lineAnchor) {
       viewRef.scrollDOM.scrollTop = keepScrollTop;
-    } else if (viewRef && !sameTab && !active.value?.lineAnchor) {
+    } else if (viewRef && !sameDoc && !active.value?.lineAnchor) {
       viewRef.scrollDOM.scrollTop = 0;
     }
     revealIfReady();
@@ -788,7 +790,7 @@ onMounted(() => {
   });
 
   window.addEventListener('keydown', handleGlobalKeydown);
-  lastActiveId = props.activeId;
+  lastActiveId = activeDocKey.value;
   dispatchVisualState();
   void syncLanguage(fileName.value);
   void nextTick(() => revealIfReady());
@@ -801,7 +803,7 @@ onBeforeUnmount(() => {
   viewRef = null;
 });
 
-watch([docContent, () => props.activeId], () => syncDocument());
+watch([docContent, activeDocKey], () => syncDocument());
 watch(fileName, name => void syncLanguage(name));
 watch(() => props.isDark, dark => {
   viewRef?.dispatch({

@@ -1,6 +1,6 @@
 import {computed, ref, watch, type Ref} from 'vue';
 import type {ChatSession} from '../types/chat';
-import type {FilePreviewOpenRequest, FilePreviewTab} from '../types/filePreview';
+import {FILE_PREVIEW_REVIEW_TAB_ID, type FilePreviewOpenRequest, type FilePreviewTab} from '../types/filePreview';
 import type {ProjectPagePreviewApi} from '../types/projectPagePreview';
 import type {
   NewPreviewTab,
@@ -223,7 +223,17 @@ export function useUnifiedPreviewTabs(options: UseUnifiedPreviewTabsOptions) {
     for (const key of tabOrder.value) {
       if (key.startsWith('file:')) {
         const tab = fileMap.get(key);
-        if (tab) result.push({ key, kind: 'file', targetId: tab.id, title: tab.name, address: tab.request.path });
+        if (tab) {
+          const isReview = tab.id === FILE_PREVIEW_REVIEW_TAB_ID;
+          result.push({
+            key,
+            kind: 'file',
+            targetId: tab.id,
+            title: isReview ? t('filePreview.reviewTabTitle') : tab.name,
+            address: tab.request.path,
+            ...(isReview ? { isReview: true } : {}),
+          });
+        }
       } else if (key.startsWith('page:')) {
         const tab = pageMap.get(key);
         if (tab) {
