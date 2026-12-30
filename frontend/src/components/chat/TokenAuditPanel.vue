@@ -318,7 +318,7 @@ watch(
       <!-- 头部：标题 + 刷新 + 收起 -->
       <header data-slot="token-audit-header" class="flex shrink-0 items-center justify-between gap-2 border-b border-lx-border-subtle px-3 py-2">
         <h3 class="flex items-center gap-1.5 text-lx-fs-md font-semibold text-lx-primary">
-          <svg class="h-3.5 w-3.5 text-lx-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+          <svg class="-ml-0.5 h-3.5 w-3.5 text-lx-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 19V5m0 14h16M8 15V9m4 6V6m4 9v-4" />
           </svg>
           <span>{{ t('chat.tokenAudit.title') }}</span>
@@ -503,7 +503,6 @@ watch(
                       class="flex min-w-0 items-center gap-1 text-left"
                       @click="toggleToolRow"
                     >
-                      <span :class="['inline-block h-1.5 w-1.5 shrink-0 rounded-lx-full', CATEGORY_DOT_CLASS[row.type]]"></span>
                       <span class="shrink-0 text-lx-fs-sm font-medium text-lx-primary">{{ t(row.labelKey) }}</span>
                       <span class="shrink-0 rounded border border-lx-border-subtle bg-lx-surface-active px-1 text-lx-fs-2xs text-lx-muted">
                         {{ t('chat.tokenAudit.groupKindCount', {count: toolKindCount}) }}
@@ -526,7 +525,6 @@ watch(
                       class="flex min-w-0 items-center gap-1 text-left"
                       @click="toggleDynamicContextRow"
                     >
-                      <span :class="['inline-block h-1.5 w-1.5 shrink-0 rounded-lx-full', CATEGORY_DOT_CLASS[row.type]]"></span>
                       <span class="shrink-0 text-lx-fs-sm font-medium text-lx-primary">{{ t(row.labelKey) }}</span>
                       <svg
                         class="h-2.5 w-2.5 shrink-0 text-lx-faint transition-transform"
@@ -537,7 +535,6 @@ watch(
                       </svg>
                     </button>
                     <div v-else class="flex min-w-0 items-center gap-1">
-                      <span :class="['inline-block h-1.5 w-1.5 shrink-0 rounded-lx-full', CATEGORY_DOT_CLASS[row.type]]"></span>
                       <span class="truncate text-lx-fs-sm text-lx-secondary">{{ t(row.labelKey) }}</span>
                     </div>
                     <div class="flex shrink-0 items-center gap-2 font-mono">
@@ -640,16 +637,16 @@ watch(
                               class="flex h-1 overflow-hidden rounded-lx-full"
                               aria-hidden="true"
                             >
-                              <div class="basis-0 bg-lx-accent" :style="{flexGrow: item.argumentTokens}"></div>
-                              <div class="basis-0 bg-lx-success" :style="{flexGrow: item.outputTokens}"></div>
+                              <div class="basis-0 bg-[#60a5fa]" :style="{flexGrow: item.argumentTokens}"></div>
+                              <div class="basis-0 bg-[#cbd5e1] dark:bg-[#3f4a5a]" :style="{flexGrow: item.outputTokens}"></div>
                             </div>
                             <div v-if="item.argumentTokens !== null || item.outputTokens !== null" class="flex flex-wrap gap-x-3 text-lx-fs-2xs text-lx-muted">
                               <span v-if="item.argumentTokens !== null" class="inline-flex items-center gap-1">
-                                <span aria-hidden="true" class="size-1.5 rounded-lx-full bg-lx-accent"></span>
+                                <span aria-hidden="true" class="size-1.5 rounded-lx-full bg-[#60a5fa]"></span>
                                 {{ t('chat.tokenAudit.toolArguments') }} <span class="font-mono">{{ formatTokenAmount(item.argumentTokens) }}</span>
                               </span>
                               <span v-if="item.outputTokens !== null" class="inline-flex items-center gap-1">
-                                <span aria-hidden="true" class="size-1.5 rounded-lx-full bg-lx-success"></span>
+                                <span aria-hidden="true" class="size-1.5 rounded-lx-full bg-[#cbd5e1] dark:bg-[#3f4a5a]"></span>
                                 {{ t('chat.tokenAudit.toolOutput') }} <span class="font-mono">{{ formatTokenAmount(item.outputTokens) }}</span>
                               </span>
                             </div>
@@ -695,7 +692,6 @@ watch(
                 @click="toggleOverhead"
               >
                 <span class="flex min-w-0 items-center gap-1">
-                  <span class="inline-block h-1.5 w-1.5 shrink-0 rounded-lx-full bg-lx-warning"></span>
                   <span class="shrink-0 text-lx-fs-sm font-medium text-lx-primary">{{ t('chat.tokenAudit.otherMessages') }}</span>
                   <span
                     v-if="overheadItemCount !== null"
