@@ -63,8 +63,9 @@ public class MemorySettings {
         private String relativeLocation = ".lingxi/memory/work";
     }
 
+    /** 沉淀门禁的工具调用数阈值：无文件改动且低于该值时跳过；缺省与 {@code lingxi.memory.distill.min-tool-calls} 同值。 */
     @Data
     public static class Distill {
-        private int minToolCalls = 20;
+        private int minToolCalls = 30;
     }
 }
