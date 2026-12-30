@@ -402,19 +402,33 @@ pub fn exec_edit_command(webview: &Webview, command: &str) -> bool {
         "copy" => "document.execCommand('copy')",
         "selectAll" => "document.execCommand('selectAll')",
         "paste" => {
-            // WebView2 中若 execCommand('paste') 受限，退回到从原生剪贴板读文本并插入焦点元素。
+            // 先向焦点元素派发带 clipboardData 的 paste 事件，让 xterm.js 等监听 paste 的组件接管
+            // （xterm 仅调用 stopPropagation 而不调用 preventDefault，因此同时检测阻止默认与截断冒泡）；
+            // 未被接管时再回落到直接写值并派发 input 事件，保持普通输入框行为不变。
             if let Ok(text) = webview.app_handle().clipboard().read_text() {
                 let encoded = serde_json::to_string(&text).unwrap_or_else(|_| "\"\"".to_string());
                 let js = format!(
                     "(() => {{ \
                       const t = {encoded}; \
                       const el = document.activeElement; \
-                      if (el && (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT')) {{ \
+                      if (!el) return; \
+                      if (typeof ClipboardEvent === 'function' && typeof DataTransfer === 'function') {{ \
+                        const dt = new DataTransfer(); \
+                        dt.setData('text/plain', t); \
+                        const ev = new ClipboardEvent('paste', {{ bubbles: true, cancelable: true, clipboardData: dt }}); \
+                        let propagated = false; \
+                        const onBubble = () => {{ propagated = true; }}; \
+                        window.addEventListener('paste', onBubble, {{ once: true }}); \
+                        const notCancelled = el.dispatchEvent(ev); \
+                        window.removeEventListener('paste', onBubble); \
+                        if (!notCancelled || !propagated) return; \
+                      }} \
+                      if (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT') {{ \
                         const s = el.selectionStart ?? el.value.length; \
                         const e = el.selectionEnd ?? el.value.length; \
                         el.setRangeText(t, s, e, 'end'); \
                         el.dispatchEvent(new Event('input', {{ bubbles: true }})); \
-                      }} else if (el && el.isContentEditable) {{ \
+                      }} else if (el.isContentEditable) {{ \
                         document.execCommand('insertText', false, t); \
                       }} \
                     }})();"
