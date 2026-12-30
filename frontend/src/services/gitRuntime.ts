@@ -8,6 +8,10 @@ export type GitRuntimeStatus = 'NOT_INSTALLED' | 'DOWNLOADING' | 'INSTALLED' | '
 export interface GitRuntimeVO {
   version?: string | null;
   platform: string;
+  /** 宿主机自带的 git 是否可直接承担版本控制。 */
+  hostAvailable: boolean;
+  hostVersion?: string | null;
+  hostReason?: string | null;
   status: GitRuntimeStatus;
   percent: number;
   downloadedBytes: number;

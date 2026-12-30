@@ -14,7 +14,7 @@ const RUNTIME_KEY = 'runtime';
  * Git 运行时套件的装卸状态机与文案。
  *
  * <p>快照读取、下载中轮询与装卸动作互斥走共享编排器 {@link useDependencyInstall}，
- * 与 Node 运行时入口同一套口径。</p>
+ * 与 Node 运行时入口同一套口径。宿主机已有达标 git 时不再提示下载。</p>
  */
 export function useGitRuntime() {
   const {t} = useI18n();
@@ -29,11 +29,13 @@ export function useGitRuntime() {
   const runtime = install.snapshot;
   const busy = computed(() => install.busy(RUNTIME_KEY));
   const downloading = computed(() => runtime.value?.status === 'DOWNLOADING');
-  /** 未装且清单给出可下载制品时才亮起下载入口；失败态给重试。 */
-  const canDownload = computed(() => {
+  /** 「已满足」的判据只有一条：宿主 git 达标，或下载的运行时装好。 */
+  const satisfied = computed(() => {
     const value = runtime.value;
-    return !!value?.downloadable && value.status !== 'INSTALLED' && value.status !== 'DOWNLOADING';
+    return !!value && (value.hostAvailable || value.status === 'INSTALLED');
   });
+  /** 未满足且清单给出可下载制品时才亮起下载入口；失败态给重试。 */
+  const canDownload = computed(() => !!runtime.value?.downloadable && !satisfied.value);
 
   const summaryText = computed(() => {
     const value = runtime.value;
@@ -50,16 +52,19 @@ export function useGitRuntime() {
       });
     }
     if (value.status === 'FAILED') return t('settings.versionControl.runtimeFailed');
+    if (value.hostAvailable) {
+      return t('settings.versionControl.runtimeHostAvailable', {version: value.hostVersion ?? ''});
+    }
     return t('settings.versionControl.runtimeMissing');
   });
 
-  /** 提示行：优先不可用说明，其次失败原因；读取失败时给加载错误。 */
+  /** 提示行：优先不可用说明，其次失败原因；宿主可用时不再重复宿主探测的理由。 */
   const hintText = computed(() => {
     const value = runtime.value;
     if (!value) return install.loadError.value;
     if (value.unavailableReason) return value.unavailableReason;
     if (value.status === 'FAILED' && value.error) return value.error;
-    return '';
+    return value.hostAvailable ? '' : (value.hostReason ?? '');
   });
 
   const download = () => install.perform(RUNTIME_KEY, () => GitRuntimeAPI.download());

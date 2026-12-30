@@ -3,13 +3,14 @@ package com.summit.lx.git.application.service;
 import com.summit.lx.git.application.vo.GitRuntimeVO;
 import com.summit.lx.git.domain.model.GitRuntimeManifest;
 import com.summit.lx.git.infrastructure.catalog.ClasspathGitRuntimeCatalog;
+import com.summit.lx.git.infrastructure.process.HostGitProbe;
 import com.summit.lx.git.infrastructure.runtime.GitRuntimeManager;
 import com.summit.lx.shared.artifact.InstallState;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 /**
- * Git 运行时套件的应用服务：组装状态快照，并提供下载/取消/卸载入口。
+ * Git 运行时套件的应用服务：组装「宿主探测 + 运行时状态」视图，并提供下载/取消/卸载入口。
  */
 @Service
 @RequiredArgsConstructor
@@ -17,9 +18,11 @@ public class GitRuntimeService {
 
     private final ClasspathGitRuntimeCatalog catalog;
     private final GitRuntimeManager runtimeManager;
+    private final HostGitProbe hostGitProbe;
 
-    /** 读取当前平台的套件状态。 */
+    /** 读取宿主 git 探测结果与当前平台的套件状态。 */
     public GitRuntimeVO overview() {
+        HostGitProbe.HostGit host = hostGitProbe.probe();
         String platform = catalog.currentPlatformId();
         GitRuntimeManifest.PlatformSpec spec = catalog.runtimeForCurrentPlatform().orElse(null);
         String unavailableReason = spec == null
@@ -30,6 +33,9 @@ public class GitRuntimeService {
         return GitRuntimeVO.builder()
                 .version(catalog.manifest().version())
                 .platform(platform)
+                .hostAvailable(host.available())
+                .hostVersion(host.version())
+                .hostReason(host.reason())
                 .status(state.status())
                 .percent(state.percent())
                 .downloadedBytes(state.downloadedBytes())
