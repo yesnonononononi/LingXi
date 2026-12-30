@@ -258,13 +258,14 @@
 
 /*
  * 本地文件链接：模型给的是「本机绝对路径 + 行号」，点了在右侧预览面板打开，
- * 所以不做普通外链的蓝下划线 —— 用文件图标 + hover 底色表达「这是个可打开的文件」。
+ * 所以不做普通外链的下划线 —— 用文件图标 + hover 底色表达「这是个可打开的文件」。
+ * 文字颜色与外链同一枚 --lx-link：它同样是超链接，不能因为长得像文件名就退回正文色。
  */
 .markdown-body a.lx-local-file {
   display: inline-flex;
   align-items: center;
   gap: 0.2em;
-  color: var(--lx-accent);
+  color: var(--lx-link);
   text-decoration: none;
   cursor: pointer;
   padding: 0 0.15em;
@@ -272,19 +273,12 @@
   transition: color 0.15s ease, background-color 0.15s ease;
 }
 .markdown-body a.lx-local-file:hover {
-  color: var(--lx-accent-hover);
+  color: var(--lx-link-hover);
   background-color: var(--lx-accent-soft);
 }
 .markdown-body a.lx-local-file:focus-visible {
   outline: 2px solid var(--lx-border-focus);
   outline-offset: 1px;
-}
-html.light .markdown-body a.lx-local-file {
-  color: var(--lx-accent);
-}
-html.light .markdown-body a.lx-local-file:hover {
-  color: var(--lx-accent-pressed);
-  background-color: var(--lx-accent-soft);
 }
 .markdown-body .lx-local-file-icon {
   flex: none;
