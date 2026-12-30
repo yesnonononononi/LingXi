@@ -134,7 +134,8 @@
         <header
           data-testid="chat-header-bar"
           data-slot="chat-header-bar"
-          class="shrink-0 flex h-11 items-center justify-between gap-3 px-4"
+          class="shrink-0 flex h-11 items-center justify-between gap-3 transition-[padding] duration-200"
+          :class="isSidebarCollapsed ? 'px-6' : 'px-4'"
         >
           <div class="flex min-w-0 flex-1 items-center gap-2.5">
             <div class="flex min-w-0 items-center gap-2" :class="isHeaderTitleEditing ? 'flex-1' : ''">
@@ -179,7 +180,13 @@
               <h1
                 v-else
                 data-testid="chat-title"
-                :class="['min-w-0 text-sm font-medium', canRenameHeaderTitle ? 'cursor-text' : '']"
+                :class="[
+                  'min-w-0 text-sm',
+                  currentActiveSession?.id != null && !currentActiveSession.isDraft
+                    ? 'font-medium text-lx-primary'
+                    : 'font-normal text-lx-tertiary',
+                  canRenameHeaderTitle ? 'cursor-text' : ''
+                ]"
                 :title="headerTitleTooltip"
                 @dblclick="startHeaderTitleRename"
               >
@@ -306,6 +313,7 @@
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M13.5 10.5H21A7.5 7.5 0 0 0 13.5 3v7.5Z" />
               </svg>
             </button>
+            <span class="mx-1 h-3.5 w-px shrink-0 bg-lx-border/70" aria-hidden="true" />
             <button
               type="button"
               data-testid="chat-preview-toggle"
@@ -626,11 +634,11 @@
           </div>
         </div>
 
-        <!-- 底部弹性占位（空会话时占 flex-1，使中央组绝对垂直居中；有消息时平滑收缩至 0，驱动输入框下沉） -->
+        <!-- 底部弹性占位（空会话时略大于顶部占位，实现光学垂直居中；有消息时平滑收缩至 0，驱动输入框下沉） -->
         <div
           class="transition-all duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] overflow-hidden"
           :style="{
-            flex: hasMessages ? '0 0 0px' : '1.15 1 0%'
+            flex: hasMessages ? '0 0 0px' : '1.35 1 0%'
           }"
         ></div>
 
