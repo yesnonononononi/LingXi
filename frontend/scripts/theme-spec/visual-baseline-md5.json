@@ -1,6 +1,6 @@
 {
   "$comment": "视觉基线完整性 oracle（G-4 根治用）：记录本机视觉基线的 MD5 指纹，用来在 compare 之前证明「基线是完整的」。基线 PNG 本体不入仓（像素结果与机器/DPI/字体/浏览器版本绑定，见 scripts/visual/README.md 第 4 条），入仓会让换环境 clone 就一片红，团队最终会无视门禁 —— 那比假绿更糟。所以本文件只是「基线应该长什么样」的凭据，不是像素基线本体。path 一律相对该 suite 的 baselineDir；三个脚本在 --mode baseline（全量、无过滤参数）时自动重写自己那一节并重算 counts/generatedAt；--mode check 时先按本文件校验完整性，不通过即 exit 2（基础设施故障，不是视觉回归）。",
-  "generatedAt": "2026-12-25T06:23:55.038Z",
+  "generatedAt": "2026-12-29T06:12:05.331Z",
   "forms": {
     "components": "per-scene-v1",
     "hover": "per-scene-v1"
@@ -9,35 +9,35 @@
     "settings": [
       {
         "path": "dark/settings-agents.png",
-        "md5": "dd10668bd12bccd5d906863fd9007781"
+        "md5": "c77553e1cab4e647ccdcc05859bc1ed6"
       },
       {
         "path": "dark/settings-compaction.png",
-        "md5": "110a213fdeffbccb0c190f1a91312d21"
+        "md5": "0eeba6909232ff0838a839a3c9ac4750"
       },
       {
         "path": "dark/settings-modal.png",
-        "md5": "c29f40d3cdbb0e3c12ad1e3c15bf0eb6"
+        "md5": "b2078e5737e9e4488cb7723283df0260"
       },
       {
         "path": "dark/settings-models.png",
-        "md5": "07f62db888c4e0c74908c51829a7ae8c"
+        "md5": "85281dabc42bcf5e8279b3f9b193f027"
       },
       {
         "path": "light/settings-agents.png",
-        "md5": "03542ff671f789737ca6d92ed3bb28db"
+        "md5": "67127fc496dac64dda501ca225822b21"
       },
       {
         "path": "light/settings-compaction.png",
-        "md5": "9411c45f819522c1a4d10045e963090c"
+        "md5": "b189c8190b9318eda31a5856debe00da"
       },
       {
         "path": "light/settings-modal.png",
-        "md5": "d6fd75365a27c83d79a3a362b5c5da1e"
+        "md5": "120d900a37276e74e2f27079c80c6c8c"
       },
       {
         "path": "light/settings-models.png",
-        "md5": "e824480e5fc83cb92a3f18a99d899e69"
+        "md5": "9d6414c34b0564f6e68094c4a9d7809b"
       }
     ],
     "components": [
@@ -67,15 +67,15 @@
       },
       {
         "path": "dark/cmiBody-roi.png",
-        "md5": "124ccc65153a6a73796c045f41fc87b7"
+        "md5": "ac3febc05db5d900fc49d7db119d446f"
       },
       {
         "path": "dark/cmiBubble-roi.png",
-        "md5": "918c93e386162d2163b7724e569fadf2"
+        "md5": "ff0ec2b25292acd5501a1e5fd5ec94e3"
       },
       {
         "path": "dark/cmiMeta-roi.png",
-        "md5": "04269e61bba5274293cc574e4be1b722"
+        "md5": "18f460734b2793c21a42d2bca98c23d4"
       },
       {
         "path": "dark/dropdownMenuTitle-roi.png",
@@ -99,7 +99,7 @@
       },
       {
         "path": "dark/scene-chat-input-driven.png",
-        "md5": "b0d5b87651d1b5ce46a64ab9ae9882ab"
+        "md5": "941aa52047db40b1b0b731c1e4e8ffcd"
       },
       {
         "path": "dark/scene-chat-input.png",
@@ -107,7 +107,7 @@
       },
       {
         "path": "dark/scene-chat-message-item.png",
-        "md5": "a6e286e1d99cd858ee87b55e9e77fb9f"
+        "md5": "472f97ebccb4c598a1735460d6b974a1"
       },
       {
         "path": "dark/scene-choice.png",
@@ -219,11 +219,11 @@
       },
       {
         "path": "light/cmiBody-roi.png",
-        "md5": "9c2ff13569752741d86f66ff411510a9"
+        "md5": "98079f5807e23cee57e59d29966b1d4b"
       },
       {
         "path": "light/cmiBubble-roi.png",
-        "md5": "ad377ae083d4f4d428e552c6afa7b1c9"
+        "md5": "425a8679fb676bd067bd0663dc9bdc70"
       },
       {
         "path": "light/cmiMeta-roi.png",
@@ -251,7 +251,7 @@
       },
       {
         "path": "light/scene-chat-input-driven.png",
-        "md5": "707ee9524060f4032d5603db8385d679"
+        "md5": "d66d9b6e69ef4999972bc54b8ee012fe"
       },
       {
         "path": "light/scene-chat-input.png",
@@ -259,7 +259,7 @@
       },
       {
         "path": "light/scene-chat-message-item.png",
-        "md5": "d2874417602db01da6c0bc27d758049b"
+        "md5": "1211a68c63af48c656acd09343e6f9a9"
       },
       {
         "path": "light/scene-choice.png",
@@ -349,7 +349,7 @@
     "hover": [
       {
         "path": "dark/chat-copy.png",
-        "md5": "d4e22a4829da1cf3e61139c11fd4e5c4"
+        "md5": "7db2336dad59ae835403d7790c256dd2"
       },
       {
         "path": "dark/choice-close.png",
@@ -361,11 +361,11 @@
       },
       {
         "path": "dark/team-modal-row-action.png",
-        "md5": "003ea02090365c1be26113ffbd1809fe"
+        "md5": "d5d9901a947d49c34d528d174e6bfc74"
       },
       {
         "path": "light/chat-copy.png",
-        "md5": "a8dc8440a0f1cf818fc7175836afdcb6"
+        "md5": "a135aca5473514e9c58a069d8a9814c1"
       },
       {
         "path": "light/choice-close.png",
@@ -377,7 +377,7 @@
       },
       {
         "path": "light/team-modal-row-action.png",
-        "md5": "7c6fa9c3105c7dc256b471fbfcd7a522"
+        "md5": "eecc5d0fb8d4646d5a557097882e908b"
       }
     ]
   },
