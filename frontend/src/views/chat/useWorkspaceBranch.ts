@@ -102,7 +102,7 @@ const extractGitError = (err: unknown, fallback: string): string => {
  */
 export function useWorkspaceBranch(options: WorkspaceBranchOptions) {
   const {activeWorkspace, projectName, activeWorkspaceDir, toast} = options;
-  const {confirm} = useConfirm();
+  const {confirm, busy} = useConfirm();
 
   const workspaceIsGitRepo = ref(false);
   const localWorkspaceBranches = ref<string[]>([]);
@@ -111,6 +111,8 @@ export function useWorkspaceBranch(options: WorkspaceBranchOptions) {
   const pendingWorktree: Ref<PendingWorktreeIntent | null> = ref(null);
   const checkedOutBranches = ref<Record<string, CheckedOutBranchWorktree>>({});
   const workspaceBranchesLoading = ref(false);
+  /** 当前正在删除分支或移除工作树的目标：谁置位 —— 删除/移除入口；谁清除 —— finally。串行防重入并驱动行内 loading。 */
+  const deletingTarget = ref<{ cwd: string; branch: string } | null>(null);
   let branchLoadSeq = 0;
 
   const loadWorkspaceBranches = async (cwd: string, loadOptions?: { silent?: boolean }): Promise<void> => {
@@ -192,6 +194,9 @@ export function useWorkspaceBranch(options: WorkspaceBranchOptions) {
       useWorktree: useWorkspaceWorktree.value,
       pendingBranch: pendingWorktree.value?.name ?? null,
       loading: workspaceBranchesLoading.value,
+      deletingBranch: deletingTarget.value?.cwd === activeWorkspaceDir.value
+        ? deletingTarget.value.branch
+        : null,
     };
   });
 
@@ -286,15 +291,17 @@ export function useWorkspaceBranch(options: WorkspaceBranchOptions) {
     await loadWorkspaceBranches(cwd, { silent: true });
   };
 
-  /**
-   * 移除请求失败后的收尾：先按服务端实况刷一次视图，再报原因。
-   *
-   * <p>请求失败不等于盘上什么都没变：移除后清会话仍可能被闸门拦下（预检到清理之间又跑起了执行）。
-   * 不刷的话分支会永远显示成「已检出」。</p>
-   */
-  const syncAfterRemoveFailure = async (cwd: string, reason: string): Promise<void> => {
-    await reloadIfSameWorkspace(cwd);
-    toast(reason, 'danger');
+  /** 在进行中弹窗保护下执行耗时异步操作：谁打开 —— 进入本函数；谁关闭 —— finally，避免阻塞遮罩残留或误关后续确认框。 */
+  const runWithBusy = async <T>(
+    busyOptions: { title?: string; content: string },
+    task: () => Promise<T>,
+  ): Promise<T> => {
+    const closeBusy = busy(busyOptions);
+    try {
+      return await task();
+    } finally {
+      closeBusy();
+    }
   };
 
   const tryRemoveWorktree = async (
@@ -345,8 +352,9 @@ export function useWorkspaceBranch(options: WorkspaceBranchOptions) {
     cwd: string,
     branch: string,
     afterWorktreeRemoved: boolean,
+    initialResult?: { ok: true; branches: string[] } | { ok: false; reason: string },
   ): Promise<BranchDeleteOutcome> => {
-    const safeResult = await tryDeleteBranch(cwd, branch, false);
+    const safeResult = initialResult ?? await tryDeleteBranch(cwd, branch, false);
     if (safeResult.ok) {
       applyDeletedBranchList(cwd, branch, safeResult.branches);
       return { status: 'deleted' };
@@ -369,7 +377,13 @@ export function useWorkspaceBranch(options: WorkspaceBranchOptions) {
     if (!forceConfirmed) {
       return { status: 'kept' };
     }
-    const forceResult = await tryDeleteBranch(cwd, branch, true);
+    const forceResult = await runWithBusy(
+      {
+        title: t('chat.input.branchDeletingTitle'),
+        content: t('chat.input.branchDeletingContent', { branch }),
+      },
+      () => tryDeleteBranch(cwd, branch, true),
+    );
     if (forceResult.ok) {
       applyDeletedBranchList(cwd, branch, forceResult.branches);
       return { status: 'deleted' };
@@ -380,15 +394,17 @@ export function useWorkspaceBranch(options: WorkspaceBranchOptions) {
   /** 删除分支：分支列表以删除后的服务端回执为准，不在本地推算。 */
   const handleDeleteBranch = async (branch: string): Promise<void> => {
     const cwd = activeWorkspaceDir.value;
-    if (!cwd) return;
-    const outcome = await deleteBranchWithConfirm(cwd, branch, false);
-    if (outcome.status === 'failed') {
-      toast(outcome.reason, 'danger');
+    if (!cwd || deletingTarget.value) return;
+    deletingTarget.value = { cwd, branch };
+    try {
+      const outcome = await deleteBranchWithConfirm(cwd, branch, false);
+      if (outcome.status === 'failed') {
+        toast(outcome.reason, 'danger');
+      }
+    } finally {
+      deletingTarget.value = null;
     }
   };
-
-  /** 移除流程进行中：谁置位 —— 进入入口；谁清除 —— finally。中途重复触发只会叠出两套删除。 */
-  let removingWorktree = false;
 
   /**
    * 移除工作树（可选连同删除本地分支与 cwd 指向它的会话）：
@@ -401,11 +417,10 @@ export function useWorkspaceBranch(options: WorkspaceBranchOptions) {
    */
   const handleRemoveWorktree = async (request: RemoveBranchWorktreeRequest): Promise<void> => {
     const cwd = activeWorkspaceDir.value;
-    if (!cwd || removingWorktree) return;
-    removingWorktree = true;
+    if (!cwd || deletingTarget.value) return;
+    const {branch, path, deleteBranch} = request;
+    deletingTarget.value = { cwd, branch };
     try {
-      const {branch, path, deleteBranch} = request;
-
       const scan = await tryAffectedWorktreeSessions(cwd, path);
       if (!scan.ok) {
         toast(scan.reason, 'danger');
@@ -449,38 +464,70 @@ export function useWorkspaceBranch(options: WorkspaceBranchOptions) {
       );
       if (!confirmed) return;
 
-      let removeResult = await tryRemoveWorktree(cwd, path, false, deleteSessions);
-      if (!removeResult.ok) {
-        if (!isWorktreeForceableError(removeResult.reason)) {
-          await syncAfterRemoveFailure(cwd, removeResult.reason);
+      const busyOptions = deleteBranch
+        ? {
+            title: t('chat.input.branchWorktreeRemovingWithBranchTitle'),
+            content: t('chat.input.branchWorktreeRemovingWithBranchContent', { branch }),
+          }
+        : {
+            title: t('chat.input.branchWorktreeRemovingTitle'),
+            content: t('chat.input.branchWorktreeRemovingContent', { branch }),
+          };
+
+      type RemoveAndSyncResult =
+        | { ok: true; branchDeleteResult?: { ok: true; branches: string[] } | { ok: false; reason: string } }
+        | { ok: false; reason: string; forceable: boolean };
+
+      const removeAndSync = (force: boolean): Promise<RemoveAndSyncResult> =>
+        runWithBusy(busyOptions, async () => {
+          const removeResult = await tryRemoveWorktree(cwd, path, force, deleteSessions);
+          if (!removeResult.ok) {
+            const forceable = !force && isWorktreeForceableError(removeResult.reason);
+            if (!forceable) {
+              // 请求失败不等于盘上无变化：先按服务端实况刷一次视图，再向外报原因。
+              await reloadIfSameWorkspace(cwd);
+            }
+            return { ok: false, reason: removeResult.reason, forceable };
+          }
+          if (deleteSessions) {
+            await options.onSessionsPurged?.(scan.items.map(item => item.id));
+          }
+          // 工作树已移除：先同步一次视图，后续分支删除失败或用户取消时界面仍反映真实状态。
+          await reloadIfSameWorkspace(cwd);
+          if (!deleteBranch) {
+            return { ok: true };
+          }
+          const branchDeleteResult = await tryDeleteBranch(cwd, branch, false);
+          return { ok: true, branchDeleteResult };
+        });
+
+      let stepResult = await removeAndSync(false);
+      if (!stepResult.ok) {
+        if (!stepResult.forceable) {
+          toast(stepResult.reason, 'danger');
           return;
         }
         const forceRemoveConfirmed = await confirm({
           title: t('chat.input.branchWorktreeForceRemoveTitle'),
-          content: t('chat.input.branchWorktreeForceRemoveContent', { path, reason: removeResult.reason }),
+          content: t('chat.input.branchWorktreeForceRemoveContent', { path, reason: stepResult.reason }),
           warning: t('chat.input.branchWorktreeForceRemoveWarning'),
           type: 'danger',
           confirmText: t('chat.input.branchWorktreeForceRemoveAction'),
         });
         if (!forceRemoveConfirmed) return;
 
-        removeResult = await tryRemoveWorktree(cwd, path, true, deleteSessions);
-        if (!removeResult.ok) {
-          await syncAfterRemoveFailure(cwd, removeResult.reason);
+        stepResult = await removeAndSync(true);
+        if (!stepResult.ok) {
+          toast(stepResult.reason, 'danger');
           return;
         }
       }
 
-      if (deleteSessions) {
-        await options.onSessionsPurged?.(scan.items.map(item => item.id));
-      }
-      // 工作树已移除：先同步一次视图，后续分支删除失败或用户取消时界面仍反映真实状态。
-      await reloadIfSameWorkspace(cwd);
       if (!deleteBranch) {
         toast(t('chat.input.branchWorktreeRemoved'), 'success');
         return;
       }
-      const outcome = await deleteBranchWithConfirm(cwd, branch, true);
+      const outcome = await deleteBranchWithConfirm(cwd, branch, true, stepResult.branchDeleteResult);
       if (outcome.status === 'deleted') {
         toast(t('chat.input.branchWorktreeRemovedWithBranch', { branch }), 'success');
       } else if (outcome.status === 'kept') {
@@ -489,7 +536,7 @@ export function useWorkspaceBranch(options: WorkspaceBranchOptions) {
         toast(t('chat.input.branchWorktreeRemovedBranchDeleteFailed', { branch, reason: outcome.reason }), 'danger');
       }
     } finally {
-      removingWorktree = false;
+      deletingTarget.value = null;
     }
   };
 

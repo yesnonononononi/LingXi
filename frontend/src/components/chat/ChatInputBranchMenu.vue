@@ -40,6 +40,8 @@ const props = defineProps<{
   pendingBranch?: string | null;
   /** 本地分支是否加载中 */
   loading?: boolean;
+  /** 正在执行删除分支或移除工作树的分支名 */
+  deletingBranch?: string | null;
 }>();
 
 const emit = defineEmits<{
@@ -51,6 +53,13 @@ const emit = defineEmits<{
 }>();
 
 const localBranches = computed<readonly string[]>(() => props.branches ?? []);
+const isAnyDeleting = computed<boolean>(() => Boolean(props.deletingBranch));
+const isDeletingBranch = (branch: string): boolean =>
+  Boolean(props.deletingBranch) && props.deletingBranch === branch;
+const deletingBranchTip = (branch: string): string =>
+  checkedOutWorktree(branch)
+    ? t('chat.input.branchWorktreeRemovingTip', {branch})
+    : t('chat.input.branchDeletingTip', {branch});
 
 /** 检出该分支的工作树信息；空值表示未被其他工作树检出。 */
 const checkedOutWorktree = (branch: string): CheckedOutBranchWorktree | null =>
@@ -91,7 +100,7 @@ const worktreeMenuItems = (branch: string, worktree: CheckedOutBranchWorktree): 
     key: 'delete',
     label: t('chat.input.branchWorktreeDelete'),
     hint: worktree.isMain ? t('chat.input.branchWorktreeMainProtected') : undefined,
-    disabled: worktree.isMain,
+    disabled: worktree.isMain || isAnyDeleting.value,
     separatorBefore: true,
     children: [
       {
@@ -137,7 +146,7 @@ const canDeleteBranch = (branch: string): boolean =>
   branch !== props.currentBranch && !checkedOutPath(branch);
 
 const branchRowTone = (branch: string): string => {
-  if (isBranchDisabled(branch)) return 'text-lx-muted';
+  if (isBranchDisabled(branch) || isDeletingBranch(branch)) return 'text-lx-muted';
   return isBranchSelected(branch)
     ? 'text-lx-primary font-medium'
     : 'text-lx-primary/80 hover:text-lx-primary';
@@ -263,20 +272,26 @@ const submitCreate = (): void => {
                 v-for="branch in localBranches"
                 :key="branch"
                 class="group flex items-center gap-0.5 rounded-lg transition-colors"
-                :class="isBranchDisabled(branch) ? '' : 'hover:bg-lx-primary/8'"
+                :class="isBranchDisabled(branch) || isDeletingBranch(branch) ? '' : 'hover:bg-lx-primary/8'"
               >
                 <button
                   type="button"
                   data-testid="chat-branch-option"
                   :data-branch="branch"
                   class="flex items-center justify-between gap-2 min-w-0 flex-1 px-2 py-1.5 rounded-lg text-lx-fs-lg leading-[18px] text-left bg-transparent border-0 outline-none transition-colors"
-                  :class="[branchRowTone(branch), isBranchDisabled(branch) ? 'cursor-not-allowed' : 'cursor-pointer']"
+                  :class="[
+                    branchRowTone(branch),
+                    isDeletingBranch(branch)
+                      ? 'cursor-wait'
+                      : (isBranchDisabled(branch) ? 'cursor-not-allowed' : 'cursor-pointer'),
+                  ]"
                   :aria-checked="isBranchSelected(branch)"
-                  :aria-disabled="isBranchDisabled(branch) ? 'true' : undefined"
+                  :aria-disabled="isBranchDisabled(branch) || isDeletingBranch(branch) ? 'true' : undefined"
+                  :aria-busy="isDeletingBranch(branch) ? 'true' : undefined"
                   :title="isBranchDisabled(branch) ? undefined : branch"
                   role="menuitemradio"
                   @mousedown.prevent
-                  @click="!isBranchDisabled(branch) && emit('selectBranch', branch)"
+                  @click="!isBranchDisabled(branch) && !isDeletingBranch(branch) && emit('selectBranch', branch)"
                 >
                   <span class="flex items-center gap-2 min-w-0 flex-1">
                     <svg
@@ -326,9 +341,29 @@ const submitCreate = (): void => {
                     class="shrink-0 text-lx-primary"
                   />
                 </button>
+                <!-- 正在删除该分支或移除其工作树：行尾常驻旋转加载态，替代操作入口 -->
+                <span
+                  v-if="isDeletingBranch(branch)"
+                  data-testid="chat-branch-deleting"
+                  class="grid h-6 w-6 shrink-0 mr-1 place-items-center text-lx-primary/60"
+                  role="status"
+                  :aria-label="deletingBranchTip(branch)"
+                  :title="deletingBranchTip(branch)"
+                >
+                  <svg
+                    class="h-3.5 w-3.5 animate-spin motion-reduce:animate-none"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    aria-hidden="true"
+                  >
+                    <circle cx="12" cy="12" r="9" stroke-width="2" stroke-opacity="0.25" />
+                    <path d="M21 12a9 9 0 0 0-9-9" stroke-width="2" stroke-linecap="round" />
+                  </svg>
+                </span>
                 <!-- 已被其他工作树检出的分支：右侧提供「复制 / 删除」二级操作菜单 -->
                 <span
-                  v-if="checkedOutWorktree(branch)"
+                  v-else-if="checkedOutWorktree(branch)"
                   class="inline-flex shrink-0 items-center mr-1"
                   data-testid="chat-branch-worktree-actions"
                   @mousedown.prevent
@@ -345,11 +380,12 @@ const submitCreate = (): void => {
                   v-else-if="canDeleteBranch(branch)"
                   type="button"
                   data-testid="chat-branch-delete"
-                  class="grid h-6 w-6 shrink-0 mr-1 place-items-center rounded-md border-0 bg-transparent text-lx-primary/60 opacity-0 outline-none cursor-pointer transition-all hover:bg-lx-primary/10 hover:text-lx-primary group-hover:opacity-100 focus-visible:opacity-100"
+                  class="grid h-6 w-6 shrink-0 mr-1 place-items-center rounded-md border-0 bg-transparent text-lx-primary/60 opacity-0 outline-none cursor-pointer transition-all hover:bg-lx-primary/10 hover:text-lx-primary group-hover:opacity-100 focus-visible:opacity-100 disabled:cursor-not-allowed disabled:opacity-40"
+                  :disabled="isAnyDeleting"
                   :aria-label="t('chat.input.branchDeleteTip', {branch})"
                   :title="t('chat.input.branchDeleteTip', {branch})"
                   @mousedown.prevent
-                  @click.stop="emit('deleteBranch', branch)"
+                  @click.stop="!isAnyDeleting && emit('deleteBranch', branch)"
                 >
                   <HugeiconsIcon :icon="Delete02Icon as IconArray" :size="13" :stroke-width="1.8" />
                 </button>

@@ -3327,6 +3327,7 @@ defineExpose({
               :use-worktree="props.branchState.useWorktree"
               :pending-branch="props.branchState.pendingBranch"
               :loading="props.branchState.loading"
+              :deleting-branch="props.branchState.deletingBranch"
               @select-branch="handleSelectBranch"
               @toggle-worktree="handleToggleWorktree"
               @create-branch="emit('createBranch', $event)"

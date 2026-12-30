@@ -976,6 +976,8 @@ export interface WorkspaceBranchState {
   pendingBranch?: string | null;
   /** 分支列表加载中 */
   loading?: boolean;
+  /** 正在执行删除分支或移除工作树的分支名 */
+  deletingBranch?: string | null;
 }
 
 /** 沙箱/本地：用户级配置，不由单个工作空间指定；取值为后端 WorkspaceType 枚举名 */
