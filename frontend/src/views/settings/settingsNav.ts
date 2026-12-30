@@ -1,5 +1,9 @@
+import type {InjectionKey} from 'vue';
 import {resolveSettingsTabTitle} from '../../plugins/pluginHost';
 import type {RegisteredSettingsTab} from '../../plugins/types';
+
+/** 设置页签进入详情/编辑子视图时通知外层隐藏顶层大标题，避免与子视图返回栏重复。 */
+export const SETTINGS_SUBVIEW_ACTIVE_KEY: InjectionKey<(active: boolean) => void> = Symbol('settings-subview-active');
 
 export interface SettingsNavItem {
   /** 唯一标识：单级 tab 为 tab key，二级分栏为 `${tab}:${section}` */

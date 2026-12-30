@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import {computed, onMounted, ref, type Ref} from 'vue';
+import {computed, inject, onMounted, ref, watch, type Ref} from 'vue';
+import {SETTINGS_SUBVIEW_ACTIVE_KEY} from '../settingsNav';
 import ActionMenu from '../../../components/common/ActionMenu.vue';
 import type {ActionMenuItem} from '../../../components/common/actionMenu';
 import LxCheckbox from '../../../components/common/LxCheckbox.vue';
@@ -211,6 +212,9 @@ const resetForm = () => {
     permissionPolicy: 'ASK_USER',
   };
 };
+
+const setSubViewActive = inject(SETTINGS_SUBVIEW_ACTIVE_KEY, () => {});
+watch(() => showForm.value, (active) => { setSubViewActive(active); }, { immediate: true });
 
 const openCreateForm = () => {
   scanPanelOpen.value = false;

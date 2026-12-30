@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import {computed, onMounted, onUnmounted, ref} from 'vue';
+import {computed, inject, onMounted, onUnmounted, ref, watch} from 'vue';
+import {SETTINGS_SUBVIEW_ACTIVE_KEY} from '../settingsNav';
 import LxInput from '../../../components/common/LxInput.vue';
 import LxSkeleton from '../../../components/common/LxSkeleton.vue';
 import MarkdownRenderer from '../../../components/chat/MarkdownRenderer.vue';
@@ -27,6 +28,9 @@ const {
   clearSelection,
   retryDetail,
 } = useSkillsTab();
+
+const setSubViewActive = inject(SETTINGS_SUBVIEW_ACTIVE_KEY, () => {});
+watch(() => Boolean(selectedName.value), (active) => { setSubViewActive(active); }, { immediate: true });
 
 const viewMode = ref<'preview' | 'raw'>('preview');
 

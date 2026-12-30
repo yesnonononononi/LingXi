@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, nextTick, ref, watch} from 'vue';
+import {computed, nextTick, provide, ref, watch} from 'vue';
 import SlotOutlet from '../../extensions/slots/SlotOutlet.vue';
 import LxModal from '../../components/common/LxModal.vue';
 import LxInput from '../../components/common/LxInput.vue';
@@ -28,6 +28,7 @@ import {
   buildSettingsNavGroups,
   DEFAULT_SECTION_BY_TAB,
   filterSettingsNavGroups,
+  SETTINGS_SUBVIEW_ACTIVE_KEY,
   type SettingsNavItem,
 } from './settingsNav';
 
@@ -96,6 +97,8 @@ const activeNavItem = computed<SettingsNavItem | undefined>(() => {
 
 const activePageTitle = computed(() => activeNavItem.value?.label ?? t('settings.title'));
 const activeContentKey = computed(() => (activeSection.value ? `${activeTab.value}:${activeSection.value}` : activeTab.value));
+const inSubView = ref(false);
+provide(SETTINGS_SUBVIEW_ACTIVE_KEY, (active: boolean) => { inSubView.value = active; });
 const isFixedViewportTab = computed(
   () =>
     activeTab.value === 'mcp'
@@ -134,6 +137,7 @@ function openSection(tabKey: string, section?: string): void {
   activeSection.value = section || DEFAULT_SECTION_BY_TAB[resolved] || '';
 }
 
+watch(activeContentKey, () => { inSubView.value = false; });
 watch([activeTab, activeSection, () => props.open], async () => {
   await nextTick();
   content.value?.scrollTo({top: 0});
@@ -331,6 +335,7 @@ const panelClass = computed(() =>
                 :class="isFixedViewportTab ? 'flex-1 min-h-0 flex flex-col overflow-hidden' : ''"
               >
                 <h2
+                  v-if="!inSubView"
                   class="text-2xl font-bold tracking-tight text-lx-primary shrink-0"
                   :class="isFixedViewportTab ? 'mb-2' : 'mb-6'"
                 >

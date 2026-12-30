@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, inject, ref, watch } from 'vue';
+import { SETTINGS_SUBVIEW_ACTIVE_KEY } from '../settingsNav';
 import LxListCard from '../../../components/common/LxListCard.vue';
 import LxCardIdentity from '../../../components/common/LxCardIdentity.vue';
 import LxSkeleton from '../../../components/common/LxSkeleton.vue';
@@ -90,13 +91,15 @@ const skillSearchQuery = ref('');
 
 const underlineTabBase = 'relative inline-flex items-center gap-1.5 pb-2.5 text-xs transition cursor-pointer';
 
+const setSubViewActive = inject(SETTINGS_SUBVIEW_ACTIVE_KEY, () => {});
 watch(isEditingOrAddingAgent, (editing) => {
+  setSubViewActive(editing);
   if (editing) {
     editSubTab.value = 'identity';
     promptExpanded.value = false;
     skillSearchQuery.value = '';
   }
-});
+}, { immediate: true });
 
 const filteredAvailableSkills = computed(() => {
   const keyword = skillSearchQuery.value.trim().toLowerCase();

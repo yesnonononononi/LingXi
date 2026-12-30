@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import {computed, onMounted, ref, watch} from 'vue';
+import {computed, inject, onMounted, ref, watch} from 'vue';
+import {SETTINGS_SUBVIEW_ACTIVE_KEY} from '../settingsNav';
 import {useModelsTab} from './useModelsTab';
 import {useTheme} from '../../../composables/useTheme';
 import {useI18n} from '../../../i18n';
@@ -106,10 +107,12 @@ const editProviderOfGroup = (providerConfigId?: string | number | null) => {
   if (provider) startEditProvider(provider);
 };
 
+const setSubViewActive = inject(SETTINGS_SUBVIEW_ACTIVE_KEY, () => {});
 const modelFormSubTab = ref<'basic' | 'other'>('basic');
 watch(mode, (next) => {
+  setSubViewActive(next !== 'list');
   if (next === 'model-form') modelFormSubTab.value = 'basic';
-});
+}, { immediate: true });
 const underlineTabBase = 'relative inline-flex items-center gap-1.5 pb-2.5 text-xs transition cursor-pointer';
 
 const labelClass = 'block text-xs font-medium text-lx-primary-soft mb-1.5';

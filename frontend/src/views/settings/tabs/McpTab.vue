@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import {computed, onMounted, ref, watch} from 'vue';
+import {computed, inject, onMounted, ref, watch} from 'vue';
+import {SETTINGS_SUBVIEW_ACTIVE_KEY} from '../settingsNav';
 import {type McpTriState, useMcpTab} from './useMcpTab';
 import {findBrowserMcpRecord, useBrowserMcp} from '../../../composables/useBrowserMcp';
 import {MCP_AUTH_MODES, MCP_TRANSPORTS} from '../../../types/chat';
@@ -108,9 +109,11 @@ const hasAdvancedConfig = (): boolean => {
 };
 
 // flush: 'post' —— startEditMcp 先填表单再翻编辑态，post 才能读到已回填的值。
+const setSubViewActive = inject(SETTINGS_SUBVIEW_ACTIVE_KEY, () => {});
 watch(isEditingOrAddingMcp, (editing) => {
+  setSubViewActive(editing);
   isAdvancedOpen.value = editing && hasAdvancedConfig();
-}, {flush: 'post'});
+}, {flush: 'post', immediate: true});
 
 /** 状态筛选：全部 / 运行中 / 已停用 */
 type McpStatusFilter = 'all' | 'enabled' | 'disabled';
