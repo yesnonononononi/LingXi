@@ -20,18 +20,27 @@ const urls = new Map<string, string>();
 const pending = new Map<string, Promise<string | undefined>>();
 
 /**
+ * 同步读取已缓存的本地图片 blob URL；命中时刷新 LRU 顺序，避免虚拟滚动重挂历史消息时
+ * 还要经过一次微任务才回填 src 导致 `img:not([src])` 先塌陷为 0px 再撑高。
+ */
+export function getCachedLocalImageUrl(path: string): string | undefined {
+  const cached = urls.get(path);
+  if (cached) {
+    urls.delete(path);
+    urls.set(path, cached);
+  }
+  return cached;
+}
+
+/**
  * 取一张本地图片的可显示地址。
  *
  * @param path 本机绝对路径（来自渲染期写入的 `data-local-file-path`）
  * @returns blob URL；读不到或不是图片时为 undefined（调用方据此显示占位）
  */
 export async function resolveLocalImageUrl(path: string): Promise<string | undefined> {
-  const cached = urls.get(path);
-  if (cached) {
-    urls.delete(path);
-    urls.set(path, cached);
-    return cached;
-  }
+  const cached = getCachedLocalImageUrl(path);
+  if (cached) return cached;
   const inflight = pending.get(path);
   if (inflight) return inflight;
   const task = load(path).finally(() => pending.delete(path));

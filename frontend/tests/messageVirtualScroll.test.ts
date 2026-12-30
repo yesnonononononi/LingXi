@@ -616,3 +616,61 @@ test('贴底流式跟随期间末条消息轻微回缩被浏览器钳制 scrollT
   await ctx.flushFrames();
   assert.equal(ctx.world.containerEl.scrollTop, userTarget, '用户真实上滑后不得被拉回底部');
 });
+
+test('上方已挂载行异步增高时 ResizeObserver 在绘制前同步补齐 scrollTop，不留单帧错位闪烁', async t => {
+  const initial = Array.from({length: 40}, (_, i) => makeMessage(`m-${i}`));
+  const ctx = mountVirtualScroll(t, initial, {containerHeight: 400, followBottom: false});
+  await ctx.flushFrames();
+
+  const m20Offset = 20 * (DEFAULT_ROW_HEIGHT_PX + MESSAGE_ROW_GAP_PX);
+  ctx.world.containerEl.scrollTop = m20Offset;
+  ctx.api.handleScroll();
+  await ctx.flushFrames();
+  assert.equal(ctx.world.getSlotRectTop('m-20'), 0);
+
+  // 模拟 m-19 内部 Mermaid / 本地图片异步渲染完成增高 480px
+  const grownPx = 480;
+  ctx.world.rowHeights.set('m-19', DEFAULT_ROW_HEIGHT_PX + grownPx);
+  assert.equal(ctx.world.getSlotRectTop('m-20'), grownPx, '前置条件：ResizeObserver 触发前锚点被顶偏');
+
+  // 关键断言：仅触发 ResizeObserver + 同帧微任务（不冲刷 requestAnimationFrame），
+  // 锚点须在当前帧绘制前归位，不暴露单帧错位闪烁。
+  ctx.triggerResize();
+  await nextTick();
+  assert.equal(
+    ctx.world.getSlotRectTop('m-20'),
+    0,
+    'ResizeObserver 必须在当前帧绘制前补偿 scrollTop，不得推迟到下一帧 rAF 暴露单帧闪烁',
+  );
+  assert.equal(ctx.world.containerEl.scrollTop, m20Offset + grownPx);
+});
+
+test('连续上滑时原生 scroll 抢在 ResizeObserver 之前到达，仍能扣除上方异步增高不丢失补偿', async t => {
+  const initial = Array.from({length: 40}, (_, i) => makeMessage(`m-${i}`));
+  const ctx = mountVirtualScroll(t, initial, {containerHeight: 400, followBottom: false});
+  await ctx.flushFrames();
+
+  const m20Offset = 20 * (DEFAULT_ROW_HEIGHT_PX + MESSAGE_ROW_GAP_PX);
+  ctx.world.containerEl.scrollTop = m20Offset;
+  ctx.api.handleScroll();
+  await ctx.flushFrames();
+  assert.equal(ctx.world.getSlotRectTop('m-20'), 0);
+
+  // 模拟两件事落在同一帧：m-19 异步增高 480px，同时用户滚轮向上滚动 40px，且原生 scroll 先于 ResizeObserver 触发
+  const grownPx = 480;
+  const wheelUpPx = 40;
+  ctx.world.rowHeights.set('m-19', DEFAULT_ROW_HEIGHT_PX + grownPx);
+  ctx.world.containerEl.scrollTop = m20Offset - wheelUpPx;
+
+  // 不触发 ResizeObserver，直接进入 handleScroll
+  ctx.api.handleScroll();
+  await nextTick();
+
+  // m-20 应只体现用户上滑的 +40px，不能混入 m-19 增高导致的 +480px 跳动
+  assert.equal(
+    ctx.world.getSlotRectTop('m-20'),
+    wheelUpPx,
+    '原生 scroll 抢在 ResizeObserver 之前到达时，必须扣除上方已测行的高度增量，不得被错位坐标覆盖 lastAnchor',
+  );
+  assert.equal(ctx.world.containerEl.scrollTop, m20Offset - wheelUpPx + grownPx);
+});

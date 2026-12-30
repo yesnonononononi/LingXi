@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed, nextTick, onBeforeUnmount, ref, watch} from 'vue';
-import {renderMermaid} from '../../utils/mermaid';
+import {getCachedMermaidSvg, renderMermaid} from '../../utils/mermaid';
 import {useCopyFeedback} from '../../composables/useCopyFeedback';
 import {t} from '../../i18n';
 import LxModal from '../common/LxModal.vue';
@@ -205,10 +205,18 @@ onBeforeUnmount(() => {
 watch(() => [props.source, props.complete, props.isDark] as const, async ([source, complete, dark], _previous, onCleanup) => {
   let current = true;
   onCleanup(() => { current = false; });
-  svg.value = '';
   failed.value = false;
   zoomOpen.value = false;
-  if (!complete) return;
+  if (!complete) {
+    svg.value = '';
+    return;
+  }
+  const cached = getCachedMermaidSvg(source, dark);
+  if (cached) {
+    svg.value = cached;
+    return;
+  }
+  svg.value = '';
   try {
     const result = await renderMermaid(source, dark);
     // 内容变化、主题切换和卸载后，旧请求都不再拥有写入权。

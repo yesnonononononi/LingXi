@@ -172,8 +172,14 @@ export function useVirtualScroll<T extends object>(options: VirtualScrollOptions
     if (Math.abs(delta) > 0.5) writeScrollTop(el, el.scrollTop + delta);
   };
 
-  const measure = (slots: readonly HTMLElement[]): string[] => {
-    const changedKeys: string[] = [];
+  interface MeasuredResize {
+    key: string;
+    delta: number;
+    hadPrevious: boolean;
+  }
+
+  const measure = (slots: readonly HTMLElement[]): MeasuredResize[] => {
+    const changes: MeasuredResize[] = [];
     for (const node of slots) {
       const key = readNodeKey(node);
       if (!key) continue;
@@ -182,9 +188,13 @@ export function useVirtualScroll<T extends object>(options: VirtualScrollOptions
       const previous = heights.get(key);
       if (previous !== undefined && Math.abs(previous - height) <= 0.5) continue;
       heights.set(key, height);
-      changedKeys.push(key);
+      changes.push({
+        key,
+        delta: previous !== undefined ? height - previous : 0,
+        hadPrevious: previous !== undefined,
+      });
     }
-    return changedKeys;
+    return changes;
   };
 
   const pruneHeights = (keys: readonly string[]): void => {
@@ -333,8 +343,7 @@ export function useVirtualScroll<T extends object>(options: VirtualScrollOptions
     lastHeadItem = items[0];
     lastHeadKey = keys[0];
 
-    const slots = renderSlots();
-    const viewTop = el.getBoundingClientRect().top - listEl.getBoundingClientRect().top;
+    let slots = renderSlots();
     const prevScrollHeight = lastScrollHeight;
     const currentScrollHeight = el.scrollHeight;
     const sticky = !fromUserScroll && shouldStickToBottom(el, prepended);
@@ -344,6 +353,30 @@ export function useVirtualScroll<T extends object>(options: VirtualScrollOptions
       lastWrittenScrollTop = el.scrollTop;
     }
     lastScrollHeight = currentScrollHeight;
+
+    const resized = measure(slots);
+    const prevAnchor = !sticky && prepended <= 0 ? lastAnchor : null;
+    if (fromUserScroll && prevAnchor && resized.length > 0) {
+      const prevAnchorIndex = keys.indexOf(prevAnchor.key);
+      if (prevAnchorIndex > 0) {
+        let abovePrevDelta = 0;
+        for (const item of resized) {
+          const index = keys.indexOf(item.key);
+          if (index >= 0 && index < prevAnchorIndex && item.hadPrevious) {
+            abovePrevDelta += item.delta;
+          }
+        }
+        // 用户连续滚动且原生 scroll 抢在 ResizeObserver 之前到达时，旧锚点上方已测行的异步增高/回缩
+        // 已经把下方所有槽顶偏了 abovePrevDelta（甚至可能把增高行本身顶进视口顶部）。
+        // 先同步回写 scrollTop 抵消这部分非用户位移，再抓新锚点，保证只保留用户真实滚动量。
+        if (Math.abs(abovePrevDelta) > 0.5) {
+          writeScrollTop(el, el.scrollTop + abovePrevDelta);
+          slots = renderSlots();
+        }
+      }
+    }
+
+    const viewTop = el.getBoundingClientRect().top - listEl.getBoundingClientRect().top;
     let anchor: VirtualWindowAnchor | null;
     if (sticky) {
       anchor = null;
@@ -358,13 +391,12 @@ export function useVirtualScroll<T extends object>(options: VirtualScrollOptions
       anchor = lastAnchor;
     }
 
-    const resizedKeys = measure(slots);
     let aboveAnchorResized = false;
-    if (anchor && resizedKeys.length > 0) {
+    if (anchor && resized.length > 0) {
       const anchorIndex = keys.indexOf(anchor.key);
       if (anchorIndex > 0) {
-        aboveAnchorResized = resizedKeys.some(key => {
-          const index = keys.indexOf(key);
+        aboveAnchorResized = resized.some(item => {
+          const index = keys.indexOf(item.key);
           return index >= 0 && index < anchorIndex;
         });
       }
@@ -391,12 +423,27 @@ export function useVirtualScroll<T extends object>(options: VirtualScrollOptions
     if (sticky) {
       const notAtBottom = el.scrollHeight - el.scrollTop - el.clientHeight > 1;
       const hasHostFollow = options.followBottom?.() === true;
-      if (changed || (hasHostFollow && notAtBottom)) {
-        restoreAfterRender(() => writeScrollTop(el, el.scrollHeight));
+      if (changed) {
+        restoreAfterRender(() => {
+          writeScrollTop(el, el.scrollHeight);
+          measure(renderSlots());
+        });
+      } else if (hasHostFollow && notAtBottom) {
+        writeScrollTop(el, el.scrollHeight);
       }
     } else if (anchor && (changed || prepended > 0 || aboveAnchorResized)) {
       const resolvedViewTop = result.resolvedViewTop;
-      restoreAfterRender(() => restoreAnchor(el, listEl, anchor, resolvedViewTop));
+      const targetAnchor = anchor;
+      if (changed) {
+        restoreAfterRender(() => {
+          restoreAnchor(el, listEl, targetAnchor, resolvedViewTop);
+          measure(renderSlots());
+        });
+      } else {
+        // 窗口区间与占位未变动，无需等待 Vue 补丁；在当前帧绘制前同步写回 scrollTop，
+        // 防止 ResizeObserver / 原生 scroll 与下一帧 rAF 之间露出一帧错位闪烁。
+        restoreAnchor(el, listEl, targetAnchor, resolvedViewTop);
+      }
     }
 
     if (!changed) {
@@ -446,7 +493,9 @@ export function useVirtualScroll<T extends object>(options: VirtualScrollOptions
     observedContainer = container;
     if (typeof ResizeObserver === 'undefined' || !listEl) return;
     observer = new ResizeObserver(() => {
-      if (passes < MAX_FOLLOW_UP_PASSES) scheduleFrame();
+      // ResizeObserver 回调运行在布局后、当前帧绘制前；直接同步对账可在首帧绘制前把
+      // 锚点上方异步增高/回缩的 scrollTop 差值补齐，避免拖到下一帧 rAF 闪出一帧错位画面。
+      if (passes < MAX_FOLLOW_UP_PASSES) sync();
     });
     observer.observe(listEl);
     if (container) observer.observe(container);

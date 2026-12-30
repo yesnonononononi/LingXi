@@ -12,7 +12,7 @@ import {
   LOCAL_IMAGE_FRAME_CLASS,
 } from '../../utils/localFileLink';
 import {revealFileInFolder} from '../../utils/platform';
-import {resolveLocalImageUrl} from '../../utils/localImageThumb';
+import {getCachedLocalImageUrl, resolveLocalImageUrl} from '../../utils/localImageThumb';
 import {FILE_PREVIEW_KEY} from '../../types/filePreview';
 import {useCopyFeedback} from '../../composables/useCopyFeedback';
 import {useStreamingHeightFloor} from '../../composables/useStreamingHeightFloor';
@@ -141,10 +141,20 @@ const hydrateLocalImages = async (): Promise<void> => {
   const root = bodyRef.value;
   if (!root || streaming.value) return;
   const targets = [...root.querySelectorAll<HTMLImageElement>(`${localImageSelector} img:not([src])`)];
+  const pendingTargets: Array<{image: HTMLImageElement; frame: HTMLElement; path: string}> = [];
   for (const image of targets) {
     const frame = image.closest<HTMLElement>(localImageSelector);
     const path = frame?.getAttribute(LOCAL_FILE_PATH_ATTR);
     if (!frame || !path) continue;
+    // 命中内存缓存时同步回填 src，保证虚拟滚动重挂首帧不经 display:none 塌陷再撑高。
+    const cached = getCachedLocalImageUrl(path);
+    if (cached) {
+      image.src = cached;
+    } else {
+      pendingTargets.push({image, frame, path});
+    }
+  }
+  for (const {image, frame, path} of pendingTargets) {
     const url = await resolveLocalImageUrl(path);
     if (url) {
       image.src = url;
