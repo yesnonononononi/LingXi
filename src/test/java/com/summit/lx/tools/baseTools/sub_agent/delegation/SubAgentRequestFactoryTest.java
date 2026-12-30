@@ -412,8 +412,8 @@ class SubAgentRequestFactoryTest {
         String prompt = request.getContextSpec().getSystemPrompt();
         assertTrue(prompt.contains("### TEAM ROSTER"), "名单标题与指挥者同一份渲染");
         assertTrue(prompt.contains("- id: 5") && prompt.contains("- name: 产品经理")
-                        && prompt.contains("- description: No capability description provided"),
-                "名单用与指挥者相同的多行格式渲染；描述缺失时用统一兜底文案");
+                        && prompt.contains("- responsibility: No responsibility provided"),
+                "名单用与指挥者相同的多行格式渲染；责任与描述皆缺时用统一兜底文案");
         assertFalse(prompt.contains("- id: 6"), "成员名单里不含自己");
         assertFalse(prompt.contains("DELEGATION TARGETS"), "成员没有可委派队友");
     }
