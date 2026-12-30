@@ -85,6 +85,7 @@ test('浮层材质单一入口：已知浮层出口全部挂上 utility', () => 
     'components/chat/ChatInputAccessMenu.vue': 1,
     // 思考强度控件已从输入区抽成独立浮层出口（ChatInputEffortControl.vue），计数随之从 2 降到 1
     'components/chat/ChatInputArea.vue': 1,
+    'components/chat/ChatInputBranchMenu.vue': 1,
     'components/chat/ChatInputContextUsage.vue': 1,
     'components/chat/ChatInputEffortControl.vue': 1,
     'components/chat/ChatInputFileMentionMenu.vue': 1,

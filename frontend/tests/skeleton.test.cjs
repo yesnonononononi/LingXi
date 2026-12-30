@@ -56,6 +56,7 @@ test('核心内容区已切换为 LxSkeleton，不再使用旧式居中转圈加
     'src/components/chat/FilePreviewPanel.vue',
     'src/components/chat/WorkspaceFileTree.vue',
     'src/components/chat/BackgroundTaskOutputView.vue',
+    'src/components/chat/ChatInputBranchMenu.vue',
     'src/components/chat/ChatInputPlusMenu.vue',
     'src/components/chat/TeamModal.vue',
     'src/components/chat/scheduled/ScheduledTaskListPane.vue',

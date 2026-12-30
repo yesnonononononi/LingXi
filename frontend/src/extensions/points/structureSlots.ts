@@ -29,11 +29,11 @@ declare module '../slots/contract' {
         readonly contextUsageRatio?: number;
       };
     };
-    /** 输入区弹出浮层与提示外壳（快捷指令/权限档位/加号菜单/用量提示等独立材质隔离点）。 */
+    /** 输入区弹出浮层与提示外壳（快捷指令/权限档位/分支选择/加号菜单/用量提示等独立材质隔离点）。 */
     'conversation.input.popoverShell': {
       readonly kind: 'hoc';
       readonly owner: {
-        readonly kind: 'command' | 'agent' | 'effort' | 'access' | 'plus' | 'usageTip';
+        readonly kind: 'command' | 'agent' | 'effort' | 'access' | 'branch' | 'plus' | 'usageTip';
       };
     };
     /** 用户提问气泡外壳（hoc 装饰点：插件可包裹而不必重画气泡；缺省时渲染宿主内置气泡）。 */
