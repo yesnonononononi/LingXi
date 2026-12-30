@@ -35,7 +35,7 @@ import {
   isLatestChangeOfCurrentRecord,
   resolveDiffEndpoint
 } from '../../utils/filePreviewDiffView';
-import {isMarkdownFile} from '../../utils/filePreviewMarkdown';
+import {isHtmlFile, isMarkdownFile} from '../../utils/filePreviewDocument';
 import {relativePreviewPath} from '../../utils/filePreviewPath';
 import {t} from '../../i18n';
 import ProjectPagePreview from './ProjectPagePreview.vue';
@@ -561,10 +561,11 @@ interface DiffState {
 const emptyDiffState = (): DiffState =>
   ({text: '', truncated: false, loading: false, error: '', loaded: false});
 
-type MarkdownViewMode = 'preview' | 'source';
+/** 可渲染文档（Markdown / HTML）的「渲染 / 源码」两态。 */
+type DocumentViewMode = 'preview' | 'source';
 
 const diffView = ref<FileDiffView>('turn');
-const markdownView = ref<MarkdownViewMode>('preview');
+const documentView = ref<DocumentViewMode>('preview');
 const turnDiff = ref<DiffState>(emptyDiffState());
 const latestDiff = ref<DiffState>(emptyDiffState());
 /** 「最新改动」是否就是当前这条记录：相同要说明，否则两档内容一样会让人以为按钮坏了。 */
@@ -584,9 +585,18 @@ const isDiffMode = computed<boolean>(() => diffView.value !== 'source');
 const diffNoteVisible = computed<boolean>(() => diffView.value === 'latest'
   && Boolean(active.value?.data) && !currentDiff.value.loading && !currentDiff.value.error);
 const isMarkdown = computed<boolean>(() => isMarkdownFile(active.value?.name));
-const showMarkdownPreview = computed<boolean>(
-  () => isMarkdown.value && (!hasDiffMode.value || !isDiffMode.value) && markdownView.value === 'preview'
+/** HTML 文档：渲染态交给沙箱 iframe，源码态与其它文本文件一样走代码视图。 */
+const isHtml = computed<boolean>(() => isHtmlFile(active.value?.name));
+/** 只有 Markdown 与 HTML 具备「渲染 / 源码」两态，其余文本文件只有源码。 */
+const rendersDocument = computed<boolean>(() => isMarkdown.value || isHtml.value);
+const showDocumentPreview = computed<boolean>(
+  () => rendersDocument.value && (!hasDiffMode.value || !isDiffMode.value) && documentView.value === 'preview'
 );
+/** 视图切换组的无障碍标签：差异档位优先，否则按当前文档类型命名。 */
+const viewSwitchAriaLabel = computed<string>(() => {
+  if (hasDiffMode.value) return t('filePreview.diffViews');
+  return isHtml.value ? t('filePreview.htmlAria') : t('filePreview.markdownAria');
+});
 
 /** 拼地址与请求只需要这三个字段。 */
 const diffContext = (): FileDiffContext => ({
@@ -722,15 +732,15 @@ const setDiffView = (view: FileDiffView): void => {
   const allowed = (view === 'turn' && hasGitDiff.value) || canUseDiffView(view, diffContext());
   if (!allowed) return;
   diffView.value = view;
-  if (view === 'source' && isMarkdown.value) {
-    markdownView.value = 'source';
+  if (view === 'source' && rendersDocument.value) {
+    documentView.value = 'source';
   }
   void loadDiff(view);
 };
 
-/** 切换 Markdown 预览/源码：带编辑或 Git 差异上下文时同步切出差异模式，确保视图立即响应。 */
-const selectMarkdownView = (mode: MarkdownViewMode): void => {
-  markdownView.value = mode;
+/** 切换文档渲染/源码：带编辑或 Git 差异上下文时同步切出差异模式，确保视图立即响应。 */
+const selectDocumentView = (mode: DocumentViewMode): void => {
+  documentView.value = mode;
   if (hasDiffMode.value) {
     diffView.value = 'source';
   }
@@ -759,7 +769,7 @@ const resetDiffState = (): void => {
   latestDiff.value = emptyDiffState();
   latestIsCurrent.value = false;
   diffView.value = 'turn';
-  markdownView.value = active.value?.lineAnchor ? 'source' : 'preview';
+  documentView.value = active.value?.lineAnchor ? 'source' : 'preview';
 };
 
 /** 换文件、换编辑记录或换 Git 差异范围时重取差异；默认回到差异视图（带行定位时直接看源码）。 */
@@ -785,7 +795,7 @@ const refreshActive = (): void => {
 
 watch(() => active.value?.lineAnchor?.seq, (seq) => {
   if (!seq) return;
-  markdownView.value = 'source';
+  documentView.value = 'source';
   if (hasDiffMode.value) {
     diffView.value = 'source';
   }
@@ -1237,15 +1247,15 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
           <strong>{{ active.name }}</strong>
         </div>
         <div class="toolbar-actions">
-          <!-- 差异/视图切换：普通 Markdown 文件展示「预览 / 源码」；带编辑或 Git 差异上下文时展示差异档位 -->
-          <div v-if="hasDiffMode || isMarkdown" class="mode-switch" role="group" :aria-label="hasDiffMode ? t('filePreview.diffViews') : t('filePreview.markdownAria')">
+          <!-- 差异/视图切换：Markdown 与 HTML 文件展示「预览 / 源码」；带编辑或 Git 差异上下文时展示差异档位 -->
+          <div v-if="hasDiffMode || rendersDocument" class="mode-switch" role="group" :aria-label="viewSwitchAriaLabel">
             <button
-              v-if="isMarkdown"
+              v-if="rendersDocument"
               type="button"
-              data-testid="file-preview-markdown-btn"
-              :aria-pressed="showMarkdownPreview"
-              @click="selectMarkdownView('preview')"
-            >{{ t('filePreview.viewMarkdownPreview') }}</button>
+              data-testid="file-preview-render-btn"
+              :aria-pressed="showDocumentPreview"
+              @click="selectDocumentView('preview')"
+            >{{ t('filePreview.viewPreview') }}</button>
             <template v-if="hasEdit">
               <button type="button" :aria-pressed="diffView === 'turn'" @click="setDiffView('turn')">{{ t('filePreview.viewThisChange') }}</button>
               <button
@@ -1265,8 +1275,8 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
             <button
               type="button"
               data-testid="file-preview-source-btn"
-              :aria-pressed="(!hasDiffMode || diffView === 'source') && !showMarkdownPreview"
-              @click="hasDiffMode ? setDiffView('source') : selectMarkdownView('source')"
+              :aria-pressed="(!hasDiffMode || diffView === 'source') && !showDocumentPreview"
+              @click="hasDiffMode ? setDiffView('source') : selectDocumentView('source')"
             >{{ t('filePreview.viewSource') }}</button>
           </div>
           <!-- 差异布局切换：与工作区 Diff 审查页共用的合并 / 分栏切换 -->
@@ -1390,7 +1400,7 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
             </template>
           </DiffReviewWorkbench>
           <div
-            v-if="activeText && showMarkdownPreview"
+            v-if="activeText && isMarkdown && showDocumentPreview"
             class="markdown-preview"
             data-testid="file-markdown-preview"
           >
@@ -1400,6 +1410,16 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
               :reveal-initial="false"
             />
           </div>
+          <!-- HTML 文档：srcdoc 沙箱渲染，脚本可运行但不给同源权限；磁盘刷新重建 srcdoc 即热更新 -->
+          <iframe
+            v-if="activeText && isHtml && showDocumentPreview"
+            class="html-preview"
+            data-testid="file-html-preview"
+            :title="active.name"
+            sandbox="allow-scripts"
+            referrerpolicy="no-referrer"
+            :srcdoc="activeText.content"
+          />
           <!-- 图片标签：复用通用 ImageViewport，支持真实尺寸缩放、Ctrl/⌘+滚轮、双击切换与右键拖动 -->
           <ImageViewport
             v-if="activeImage"
@@ -1419,7 +1439,7 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
             </template>
           </ImageViewport>
           <CodePreview
-            v-show="!!activeText && !(hasDiffMode && isDiffMode) && !showMarkdownPreview"
+            v-show="!!activeText && !(hasDiffMode && isDiffMode) && !showDocumentPreview"
             :tabs="tabs" :activeId="activeFileIdResolved" :isDark="isDark"
             :commentedRanges="commentedRanges"
             :editingComment="editingComment"
@@ -1671,6 +1691,8 @@ button:disabled { opacity: .4; cursor: default; }
   font-variant-numeric: tabular-nums;
 }
 .markdown-preview { height: 100%; overflow: auto; padding: 16px 20px; box-sizing: border-box; }
+/* HTML 渲染：iframe 铺满内容列并自行滚动；白底兜住未设背景的页面，深色面板下同样可读 */
+.html-preview { display: block; width: 100%; height: 100%; border: 0; background: #fff; }
 .preview-placeholder { height: 100%; display: grid; place-items: center; font-size: var(--lx-font-size-lg); color: var(--file-muted); }
 .preview-error { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 16px; font-size: var(--lx-font-size-md); color: #dc2626; background: #ef444410; }
 .preview-status { font-size: var(--lx-font-size-sm); color: var(--file-muted); padding: 9px 14px; border-top: 1px solid var(--file-line); }
