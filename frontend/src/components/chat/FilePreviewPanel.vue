@@ -401,6 +401,11 @@ const setCoveringChat = (next: boolean): void => {
 
 const hostWidth = (): number => Math.round(shellRef.value?.parentElement?.getBoundingClientRect().width ?? 0);
 
+/** 侧栏开合带动最大化面板改宽中：壳宽走纯 CSS 100% 跟随，画布锁宽且靠左对齐，过渡期间零重排。 */
+const isHostSlidingMaximized = computed<boolean>(
+  () => Boolean(props.layoutSliding) && maximized.value && slidOpen.value && !isSliding.value,
+);
+
 /** 外壳目标宽度（px）：收起为 0，最大化取容器实测宽度，否则取用户拖出来的宽度。 */
 const targetWidth = computed<number>(() => (slidOpen.value ? (maximized.value ? maximizedWidth.value : panelWidth.value) : 0));
 
@@ -410,13 +415,13 @@ const settledWidth = computed<number>(() => (maximized.value && maximizedWidth.v
 /**
  * 画布宽度：内容按这个宽度排版，超出的部分由外壳 `overflow: hidden` 裁掉。
  *
- * <p>取三者的最大值：目标宽度、滑动期间锁定的宽度、自然宽度。锁定值保证最大化/还原时
- * 内容只在滑完那一刻才重排一次；自然宽度保证收起状态下画布不是 0 宽（0 宽会让代码编辑器
+ * <p>取三者的最大值：目标宽度、滑动期间锁定的宽度、自然宽度。锁定值保证最大化/还原以及
+ * 侧栏开合期间内容不逐帧重排；自然宽度保证收起状态下画布不是 0 宽（0 宽会让代码编辑器
  * 与 iframe 反复按 0 排版，展开第一帧又要重排回来）。</p>
  */
 const canvasWidth = computed<number>(() => Math.max(targetWidth.value, canvasLock.value, settledWidth.value));
 const shellStyle = computed<Record<string, string>>(() => ({
-  width: `${targetWidth.value}px`,
+  width: isHostSlidingMaximized.value ? '100%' : `${targetWidth.value}px`,
   '--lx-preview-canvas-w': `${canvasWidth.value}px`,
 }));
 
@@ -446,15 +451,37 @@ const syncHostObserver = (on: boolean): void => {
   const host = shellRef.value?.parentElement;
   if (on && host && typeof ResizeObserver !== 'undefined') {
     // 最大化期间窗口尺寸变化要跟着改宽度；父容器尺寸只受窗口影响，不会被面板自己改变，不会自激。
-    // 最小化 / 隐藏到托盘期间父容器会塌成 0 宽：写进目标宽度会让面板在窗口还原时从 0 一路撑开，
-    // 整页跟着弹性偏移、原生网页视图逐帧追不上，所以不可见时保留上一次的真实宽度。
+    // 侧栏过渡期间由 isHostSlidingMaximized 走纯 CSS 100% 跟随并锁死画布宽度，跳过逐帧观测，
+    // 避免大文件 Diff 视图在 300ms 内触发十余次同步回流导致掉帧。
+    // 最小化 / 隐藏到托盘期间父容器会塌成 0 宽，不可见时同样保留上一次的真实宽度。
     hostObserver = new ResizeObserver(() => {
-      if (!isViewportVisible()) return;
+      if (props.layoutSliding || !isViewportVisible()) return;
       maximizedWidth.value = hostWidth();
     });
     hostObserver.observe(host);
   }
 };
+
+/** 侧栏开合带动最大化面板改宽：起滑时一次性锁定画布宽度，落定后再同步真实宽度并解锁。 */
+watch(() => props.layoutSliding, (sliding) => {
+  if (!maximized.value || !slidOpen.value) return;
+  if (sliding) {
+    const current = Math.max(hostWidth(), maximizedWidth.value);
+    if (current > 0) {
+      // 侧栏收起（w-64 → w-0）时预锁到收起后的终宽，画布靠左对齐在过渡中平滑露出右侧内容，
+      // 全程零重排且落定不跳动；侧栏展开（w-0 → w-64）时锁在当前宽，滑完再一次性收敛。
+      canvasLock.value = props.layoutCollapsed ? current + 256 : current;
+    }
+    return;
+  }
+  if (isViewportVisible()) {
+    const nextWidth = hostWidth();
+    if (nextWidth > 0) maximizedWidth.value = nextWidth;
+  }
+  if (!isSliding.value) {
+    canvasLock.value = 0;
+  }
+});
 
 watch(() => props.visible, async (visible) => {
   if (visible) {
@@ -1140,7 +1167,7 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
   <aside
     ref="shellRef"
     class="file-preview-panel"
-    :class="{ 'is-dark': isDark, 'is-maximized': maximized, 'is-resizing': resizing, 'is-closed': !slidOpen, 'is-following-host': layoutSliding }"
+    :class="{ 'is-dark': isDark, 'is-maximized': maximized, 'is-resizing': resizing, 'is-closed': !slidOpen, 'is-following-host': layoutSliding, 'is-host-sliding': isHostSlidingMaximized }"
     :style="shellStyle"
     :aria-label="panelTitle"
     :aria-hidden="!slidOpen"
@@ -1659,7 +1686,9 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
 /* 收起时总宽度为 0：边框宽度也得归零，否则左侧会留一条 1px 的布局占位。 */
 .file-preview-panel.is-closed { border-left-width: 0; }
 /* 画布固定宽度：内容的排版宽度与"外壳当前宽度"解耦，宽度动画只推进裁切窗口。 */
-.panel-canvas { position: absolute; top: var(--lx-titlebar-height, 0px); right: 0; bottom: 0; width: var(--lx-preview-canvas-w, 540px); display: flex; flex-direction: column; height: auto; overflow: hidden; }
+.panel-canvas { position: absolute; top: var(--lx-titlebar-height, 0px); right: 0; bottom: 0; width: var(--lx-preview-canvas-w, 540px); display: flex; flex-direction: column; height: auto; overflow: hidden; contain: layout style; }
+/* 侧栏开合带动最大化面板改宽时改由左侧锚定，保证左栏清单与代码稳在左缘、右侧平滑露出或裁切。 */
+.file-preview-panel.is-host-sliding > .panel-canvas { left: 0; right: auto; }
 /* 明暗不再在这里切一套字面色：preview-* 令牌随文档主题翻转，is-dark 只留给插件/冒烟当锚点。 */
 /* 最大化不再切 position: absolute —— 绝对定位没法参与宽度过渡（会瞬间跳位），只保留层级与描边。 */
 .file-preview-panel.is-maximized { z-index: 40; }
