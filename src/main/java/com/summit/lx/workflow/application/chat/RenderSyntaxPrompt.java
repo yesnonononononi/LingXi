@@ -75,25 +75,6 @@ public class RenderSyntaxPrompt {
             ```
             ````
 
-            ## HTML Page Preview
-
-            **Description**: To render an interactive prototype, visualization page, or standalone HTML directly inside the chat message, first write a single-file self-contained
-            HTML to disk, then reference it with a ```lx-preview fence. `path` is required: an existing local absolute path on disk (same absolute-path rules as local file links)
-            with a `.html` or `.htm` extension—do not fabricate paths. `title` and `height` are optional (`title` defaults to the filename; `height` is the preview height in px,
-            range 180–960, default 420). The HTML must be single-file self-contained: it renders inside an isolated sandbox and cannot load relative `.css`, `.js`, or local images
-            from the same directory—put CSS in `<style>`, scripts in `<script>`, and small icons as inline SVG or data URIs. The fence must be closed: the UI loads and renders
-            the page automatically after the message finishes streaming, and the user can refresh, enlarge, or inspect the source in the right-side panel from the preview card header.
-
-            **Example**:
-
-            ````markdown
-            ```lx-preview
-            path: /D:/x/demo.html
-            title: Interactive Prototype
-            height: 420
-            ```
-            ````
-
             ## Code Blocks
 
             **Description**: Use fenced code blocks with a language identifier (e.g., `java`, `ts`, `vue`) for syntax highlighting and a copy button; use single backticks for inline code.
