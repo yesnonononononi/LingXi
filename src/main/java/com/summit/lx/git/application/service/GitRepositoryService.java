@@ -3,10 +3,14 @@ package com.summit.lx.git.application.service;
 import com.summit.lx.git.application.command.GitCommitCommand;
 import com.summit.lx.git.application.command.GitDiscardCommand;
 import com.summit.lx.git.application.command.GitPathsCommand;
+import com.summit.lx.git.domain.model.GitChange;
 import com.summit.lx.git.domain.model.GitCommit;
 import com.summit.lx.git.domain.model.GitDiff;
+import com.summit.lx.git.domain.model.GitRefNames;
 import com.summit.lx.git.domain.model.GitStatus;
 import com.summit.lx.git.infrastructure.parse.GitDiffParser;
+import com.summit.lx.git.infrastructure.parse.GitNameStatusParser;
+import com.summit.lx.git.infrastructure.parse.GitNumstatParser;
 import com.summit.lx.git.infrastructure.parse.GitStatusParser;
 import com.summit.lx.git.infrastructure.process.GitCommand;
 import com.summit.lx.git.infrastructure.process.GitCommandExecutor;
@@ -17,12 +21,16 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * 工作区与提交：状态、文件差异、暂存/取消暂存、丢弃改动、创建提交。
@@ -42,40 +50,74 @@ public class GitRepositoryService {
     private static final long MAX_UNTRACKED_BYTES = 5L * 1024 * 1024;
     /** 未跟踪文件拼出的补丁文本上限。 */
     private static final int MAX_UNTRACKED_CHARS = 512 * 1024;
+    /** 变更文件超过该上限时跳过逐文件 stat（mtime），避免超大仓库同步请求阻塞。 */
+    private static final int MAX_FILES_FOR_MTIME = 500;
+    /** status 阶段流式数行的未跟踪文件数量上限，防止误放万级未跟踪目录拖慢查询。 */
+    private static final int MAX_UNTRACKED_COUNT_FILES = 200;
+    /** 流式数行缓冲区大小（恒定 8KB 堆占用，杜绝整文件读入引发 OOM）。 */
+    private static final int LINE_COUNT_BUFFER_BYTES = 8192;
 
     private final GitCommandExecutor executor;
     private final GitRepositoryLocator locator;
 
     /**
-     * 读取工作区状态。
+     * 读取工作区状态（默认对比 HEAD）。
      *
      * @param cwd 工作区目录
      * @return 状态快照；目录不是 Git 仓库时 {@code isRepo=false}
      */
     public GitStatus status(String cwd) {
-        Optional<Path> root = locator.findRoot(GitRepositoryLocator.directoryOf(cwd));
-        return root.isEmpty() ? GitStatus.notRepository() : readStatus(root.get());
+        return status(cwd, null);
     }
 
     /**
-     * 读取单个文件的差异。
+     * 读取工作区状态；指定非 HEAD 的 {@code baseRef} 时返回工作区相对该基线的完整改动列表。
      *
-     * @param cwd           工作区目录
-     * @param filePath      相对仓库根的路径
-     * @param scope         {@code unstaged}（默认）/ {@code staged} / {@code all}
-     * @param contextLines  上下文行数，默认 3，上限 20
-     * @return 文件差异
+     * @param cwd     工作区目录
+     * @param baseRef 基线引用（缺省或 {@code HEAD} 表示常规工作区状态）
+     * @return 状态快照；目录不是 Git 仓库时 {@code isRepo=false}
+     */
+    public GitStatus status(String cwd, String baseRef) {
+        Optional<Path> root = locator.findRoot(GitRepositoryLocator.directoryOf(cwd));
+        if (root.isEmpty()) {
+            return GitStatus.notRepository();
+        }
+        String normalizedBase = normalizeBaseRef(baseRef);
+        return normalizedBase == null ? readStatus(root.get()) : readStatusAgainstBase(root.get(), normalizedBase);
+    }
+
+    /**
+     * 读取单个文件的差异（默认相对 HEAD）。
      */
     public GitDiff diff(String cwd, String filePath, String scope, Integer contextLines) {
+        return diff(cwd, filePath, scope, contextLines, null);
+    }
+
+    /**
+     * 读取单个文件的差异；传入非 HEAD 的 {@code baseRef} 时对比工作区与该基线引用。
+     *
+     * @param cwd          工作区目录
+     * @param filePath     相对仓库根的路径
+     * @param scope        {@code unstaged}（默认）/ {@code staged} / {@code all}
+     * @param contextLines 上下文行数，默认 3，上限 20
+     * @param baseRef      可选基线引用（如 {@code origin/main}）
+     * @return 文件差异
+     */
+    public GitDiff diff(String cwd, String filePath, String scope, Integer contextLines, String baseRef) {
         Path root = locator.requireRoot(GitRepositoryLocator.directoryOf(cwd));
         String path = GitRepositoryLocator.relativePosix(root, filePath);
-        String effectiveScope = scope == null || scope.isBlank() ? SCOPE_UNSTAGED : scope.trim();
+        String normalizedBase = normalizeBaseRef(baseRef);
+        String effectiveScope = normalizedBase != null
+                ? SCOPE_ALL
+                : (scope == null || scope.isBlank() ? SCOPE_UNSTAGED : scope.trim());
         List<String> scopes = List.of(SCOPE_UNSTAGED, SCOPE_STAGED, SCOPE_ALL);
         if (!scopes.contains(effectiveScope)) {
             throw new ClientException("不支持的差异范围: " + scope);
         }
         List<String> args = new ArrayList<>(List.of("diff", "-U" + contextLines(contextLines)));
-        if (SCOPE_STAGED.equals(effectiveScope)) {
+        if (normalizedBase != null) {
+            args.add(normalizedBase);
+        } else if (SCOPE_STAGED.equals(effectiveScope)) {
             args.add("--cached");
         } else if (SCOPE_ALL.equals(effectiveScope)) {
             args.add(locator.hasHead(root) ? "HEAD" : "--cached");
@@ -194,10 +236,181 @@ public class GitRepositoryService {
         return new GitCommit(created[0], created[1], created[2], "HEAD".equals(branch) ? null : branch);
     }
 
-    /** 重新读取状态。 */
+    /** 重新读取状态并补齐每条改动的暂存/未暂存增删行数与最后修改时间。 */
     private GitStatus readStatus(Path root) {
         String raw = executor.executeOrThrow(GitCommand.local(root, "status", "--porcelain=v2", "--branch", "-uall"));
-        return GitStatusParser.parse(raw, root);
+        GitStatus parsed = GitStatusParser.parse(raw, root);
+        if (parsed.entries().isEmpty()) {
+            return parsed;
+        }
+        return enrichLineStats(root, parsed);
+    }
+
+    /** 读取工作区相对指定基线引用（如 {@code origin/main}）的全部变更：已跟踪差异 + 未跟踪文件。 */
+    private GitStatus readStatusAgainstBase(Path root, String baseRef) {
+        String rawStatus = executor.executeOrThrow(GitCommand.local(root, "status", "--porcelain=v2", "--branch", "-uall"));
+        GitStatus header = GitStatusParser.parse(rawStatus, root);
+        String nameStatusRaw = executor.executeOrThrow(GitCommand.local(root, "diff", "--name-status", "-z", baseRef));
+        List<GitNameStatusParser.Entry> diffEntries = GitNameStatusParser.parseZ(nameStatusRaw);
+        Map<String, GitDiffParser.PatchStats> numstats = diffEntries.isEmpty()
+                ? Map.of()
+                : readNumstat(root, "diff", "--numstat", "-z", baseRef);
+
+        Set<String> seenPaths = new HashSet<>(diffEntries.size() * 2);
+        List<GitChange> rawEntries = new ArrayList<>(diffEntries.size());
+        for (GitNameStatusParser.Entry item : diffEntries) {
+            seenPaths.add(item.path());
+            GitDiffParser.PatchStats stat = numstats.get(item.path());
+            int add = stat != null ? stat.additions() : 0;
+            int del = stat != null ? stat.deletions() : 0;
+            rawEntries.add(new GitChange(item.path(), item.originalPath(), ".", item.status(),
+                    false, true, false, false, 0, 0, add, del, null));
+        }
+
+        int untrackedCounted = 0;
+        for (GitChange entry : header.entries()) {
+            if (!entry.untracked() || seenPaths.contains(entry.path())) {
+                continue;
+            }
+            int add = untrackedCounted < MAX_UNTRACKED_COUNT_FILES ? countUntrackedLines(root, entry.path()) : 0;
+            untrackedCounted++;
+            rawEntries.add(new GitChange(entry.path(), null, "?", "?",
+                    false, false, true, false, 0, 0, add, 0, null));
+        }
+
+        boolean readMtime = rawEntries.size() <= MAX_FILES_FOR_MTIME;
+        List<GitChange> finalEntries = readMtime ? attachModifiedTimes(root, rawEntries) : rawEntries;
+        return new GitStatus(header.isRepo(), header.repoRoot(), header.branch(), header.headOid(),
+                header.detached(), header.upstream(), header.ahead(), header.behind(),
+                header.hasConflicts(), finalEntries);
+    }
+
+    /** 一次性用 numstat 拉齐暂存区与工作区增删行，并在文件数量安全上限内补充 mtime。 */
+    private GitStatus enrichLineStats(Path root, GitStatus status) {
+        boolean hasStaged = status.entries().stream().anyMatch(GitChange::staged);
+        boolean hasUnstaged = status.entries().stream().anyMatch(GitChange::unstaged);
+        Map<String, GitDiffParser.PatchStats> stagedStats = hasStaged
+                ? readNumstat(root, "diff", "--cached", "--numstat", "-z")
+                : Map.of();
+        Map<String, GitDiffParser.PatchStats> unstagedStats = hasUnstaged
+                ? readNumstat(root, "diff", "--numstat", "-z")
+                : Map.of();
+        boolean readMtime = status.entries().size() <= MAX_FILES_FOR_MTIME;
+        int untrackedCounted = 0;
+
+        List<GitChange> enriched = new ArrayList<>(status.entries().size());
+        for (GitChange entry : status.entries()) {
+            GitDiffParser.PatchStats staged = entry.staged() ? stagedStats.get(entry.path()) : null;
+            int stagedAdd = staged != null ? staged.additions() : 0;
+            int stagedDel = staged != null ? staged.deletions() : 0;
+
+            int unstagedAdd = 0;
+            int unstagedDel = 0;
+            if (entry.untracked()) {
+                if (untrackedCounted < MAX_UNTRACKED_COUNT_FILES) {
+                    unstagedAdd = countUntrackedLines(root, entry.path());
+                }
+                untrackedCounted++;
+            } else if (entry.unstaged()) {
+                GitDiffParser.PatchStats unstaged = unstagedStats.get(entry.path());
+                if (unstaged != null) {
+                    unstagedAdd = unstaged.additions();
+                    unstagedDel = unstaged.deletions();
+                }
+            }
+            Long modifiedAt = readMtime && !isDeletedInWorktree(entry)
+                    ? readLastModifiedMillis(root, entry.path())
+                    : null;
+            enriched.add(entry.withStats(stagedAdd, stagedDel, unstagedAdd, unstagedDel, modifiedAt));
+        }
+        return new GitStatus(status.isRepo(), status.repoRoot(), status.branch(), status.headOid(),
+                status.detached(), status.upstream(), status.ahead(), status.behind(),
+                status.hasConflicts(), enriched);
+    }
+
+    private List<GitChange> attachModifiedTimes(Path root, List<GitChange> entries) {
+        List<GitChange> updated = new ArrayList<>(entries.size());
+        for (GitChange entry : entries) {
+            Long modifiedAt = isDeletedInWorktree(entry) ? null : readLastModifiedMillis(root, entry.path());
+            updated.add(entry.withStats(entry.stagedAdditions(), entry.stagedDeletions(),
+                    entry.unstagedAdditions(), entry.unstagedDeletions(), modifiedAt));
+        }
+        return updated;
+    }
+
+    private static boolean isDeletedInWorktree(GitChange entry) {
+        return "D".equals(entry.worktreeStatus()) || ("D".equals(entry.indexStatus()) && ".".equals(entry.worktreeStatus()));
+    }
+
+    private Long readLastModifiedMillis(Path root, String path) {
+        Path file = root.resolve(path);
+        if (!readableInside(root, file)) {
+            return null;
+        }
+        try {
+            return Files.getLastModifiedTime(file).toMillis();
+        } catch (IOException ignored) {
+            return null;
+        }
+    }
+
+    private static String normalizeBaseRef(String baseRef) {
+        if (baseRef == null || baseRef.isBlank()) {
+            return null;
+        }
+        String trimmed = baseRef.trim();
+        return "HEAD".equals(trimmed) ? null : GitRefNames.requireRef(trimmed);
+    }
+
+    private Map<String, GitDiffParser.PatchStats> readNumstat(Path root, String... args) {
+        GitCommandResult result = executor.execute(GitCommand.local(root, args));
+        return result.isSuccess() ? GitNumstatParser.parseZ(result.output()) : Map.of();
+    }
+
+    /**
+     * 以固定 8KB 缓冲区流式统计单个未跟踪文本文件的行数。
+     *
+     * <p>不把整个文件读进堆内存，杜绝大文件或大量未跟踪文件导致 OOM；
+     * 首块发现 NUL 字节即按二进制返回 0。</p>
+     */
+    private int countUntrackedLines(Path root, String path) {
+        Path file = root.resolve(path);
+        if (!readableInside(root, file) || !Files.isRegularFile(file)) {
+            return 0;
+        }
+        try {
+            long size = Files.size(file);
+            if (size == 0 || size > MAX_UNTRACKED_BYTES) {
+                return 0;
+            }
+            byte[] buffer = new byte[LINE_COUNT_BUFFER_BYTES];
+            int lines = 0;
+            int lastByte = -1;
+            boolean firstChunk = true;
+            try (InputStream in = Files.newInputStream(file)) {
+                int read;
+                while ((read = in.read(buffer)) != -1) {
+                    if (firstChunk) {
+                        firstChunk = false;
+                        int probe = Math.min(read, 8000);
+                        for (int i = 0; i < probe; i++) {
+                            if (buffer[i] == 0) {
+                                return 0;
+                            }
+                        }
+                    }
+                    for (int i = 0; i < read; i++) {
+                        if (buffer[i] == '\n') {
+                            lines++;
+                        }
+                    }
+                    lastByte = buffer[read - 1];
+                }
+            }
+            return lastByte == '\n' ? lines : lines + 1;
+        } catch (IOException ignored) {
+            return 0;
+        }
     }
 
     /** 文件是否尚未被 git 跟踪（只列节点里没有、工作区里有的路径）。 */

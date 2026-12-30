@@ -29,21 +29,23 @@ public class GitRepositoryController {
 
     private final GitRepositoryService service;
 
-    /** 读取工作区状态；目录不是 Git 仓库时返回 {@code isRepo=false}。 */
+    /** 读取工作区状态；目录不是 Git 仓库时返回 {@code isRepo=false}。可选 {@code baseRef} 用于对比上游等基线引用。 */
     @Operation(summary = "工作区状态")
     @GetMapping("/status")
-    public Result<GitStatus> status(@RequestParam("cwd") String cwd) {
-        return Result.success(service.status(cwd));
+    public Result<GitStatus> status(@RequestParam("cwd") String cwd,
+                                    @RequestParam(value = "baseRef", required = false) String baseRef) {
+        return Result.success(service.status(cwd, baseRef));
     }
 
-    /** 读取单个文件的差异。 */
+    /** 读取单个文件的差异；传入 {@code baseRef} 时对比工作区与该基线引用。 */
     @Operation(summary = "文件差异")
     @GetMapping("/diff")
     public Result<GitDiff> diff(@RequestParam("cwd") String cwd,
                                @RequestParam("filePath") String filePath,
                                @RequestParam(value = "scope", required = false) String scope,
-                               @RequestParam(value = "contextLines", required = false) Integer contextLines) {
-        return Result.success(service.diff(cwd, filePath, scope, contextLines));
+                               @RequestParam(value = "contextLines", required = false) Integer contextLines,
+                               @RequestParam(value = "baseRef", required = false) String baseRef) {
+        return Result.success(service.diff(cwd, filePath, scope, contextLines, baseRef));
     }
 
     /** 暂存指定路径或全部改动，返回更新后的状态。 */
