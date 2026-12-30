@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import type {PreviewNewTabCardOwner} from './contract';
 import {createModelTab, MODEL_3D_ICON, useHostContext} from './host';
-import {t} from './i18n';
 
 /** 新标签页上的「3D 模型」入口卡片。 */
 const props = defineProps<PreviewNewTabCardOwner>();
@@ -17,7 +16,7 @@ function open(): void {
     type="button"
     :class="$style.card"
     data-testid="new-tab-open-3d-viewer"
-    :title="t('model3dPlugin.newTabCardTooltip')"
+    title="3D 模型：交互查看 GLB / GLTF / FBX / OBJ / STL"
     @click="open"
   >
     <span :class="$style.icon">
@@ -26,8 +25,8 @@ function open(): void {
       </svg>
     </span>
     <span :class="$style.meta">
-      <span :class="$style.title">{{ t('model3dPlugin.newTabCardTitle') }}</span>
-      <span :class="$style.desc">{{ t('model3dPlugin.newTabCardDesc') }}</span>
+      <span :class="$style.title">3D 模型</span>
+      <span :class="$style.desc">交互查看 GLB / GLTF / FBX / OBJ / STL</span>
     </span>
   </button>
 </template>

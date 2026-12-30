@@ -1,344 +1,244 @@
 import * as THREE from 'three';
-import {GLTFExporter} from 'three/examples/jsm/exporters/GLTFExporter.js';
-import {
-  applyHistoryEntry,
-  EditHistory,
-  getPrimaryMaterial,
-  materialEquals,
-  readMaterialSnapshot,
-  readMaterialState,
-  snapshotTransform,
-  transformEquals,
-  type HistoryEntry,
-  type MaterialSnapshot,
-  type TransformSnapshot,
-} from './editHistory';
-import {computeModelStats, createModelWrapper, disposeObjectResources, loadModelFromBytes} from './modelIo';
-import {t} from './i18n';
-import {SceneRenderer} from './sceneRenderer';
-import type {EditToolMode, EngineSnapshot, MaterialPatch, ModelStats, SceneNodeInfo} from './modelTypes';
+import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js';
+import {RoomEnvironment} from 'three/examples/jsm/environments/RoomEnvironment.js';
+import {FBXLoader} from 'three/examples/jsm/loaders/FBXLoader.js';
+import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
+import {OBJLoader} from 'three/examples/jsm/loaders/OBJLoader.js';
+import {STLLoader} from 'three/examples/jsm/loaders/STLLoader.js';
+import {getFileExtension} from './host';
 
-export type {EditToolMode, EngineSnapshot, MaterialPatch} from './modelTypes';
+export interface ModelStats {
+  readonly meshCount: number;
+  readonly vertices: number;
+  readonly triangles: number;
+  readonly sizeX: number;
+  readonly sizeY: number;
+  readonly sizeZ: number;
+}
 
-/** 撤销栈容量：再多也没人会真的按 50 次撤销。 */
-const MAX_HISTORY = 50;
-/** 按下与抬起位移超过该像素数就当成拖动相机，不算点选。 */
-const PICK_THRESHOLD_SQ = 16;
+export interface SceneNodeInfo {
+  readonly uuid: string;
+  readonly name: string;
+  readonly depth: number;
+  readonly visible: boolean;
+  readonly isMesh: boolean;
+}
+
+export interface AnimationInfo {
+  readonly names: readonly string[];
+  readonly activeIndex: number;
+  readonly playing: boolean;
+}
+
+export interface EngineSnapshot {
+  readonly hasModel: boolean;
+  readonly stats: ModelStats | null;
+  readonly nodes: readonly SceneNodeInfo[];
+  readonly wireframe: boolean;
+  readonly showGrid: boolean;
+  readonly animation: AnimationInfo;
+}
+
+const DARK_BG = 0x16171a;
+const LIGHT_BG = 0xf4f5f7;
+
+function disposeObjectResources(root: THREE.Object3D): void {
+  root.traverse(obj => {
+    const mesh = obj as THREE.Mesh;
+    if (mesh.geometry) {
+      mesh.geometry.dispose();
+    }
+    const mat = mesh.material;
+    if (!mat) return;
+    const list = Array.isArray(mat) ? mat : [mat];
+    for (const item of list) {
+      for (const value of Object.values(item)) {
+        if (value && typeof value === 'object' && 'isTexture' in value && value.isTexture) {
+          (value as THREE.Texture).dispose();
+        }
+      }
+      item.dispose();
+    }
+  });
+}
 
 /**
- * 3D 模型场景引擎：把渲染（{@link SceneRenderer}）、解析（{@link loadModelFromBytes}）与历史栈
- * （{@link EditHistory}）收在一处编排，对外只暴露「加载 / 选取 / 编辑 / 导出 / 快照」这几件事。
+ * 3D 模型场景引擎：负责 WebGL 按需渲染、模型解析、视角控制、节点显隐与动画播放。
  */
 export class ModelEngine {
-  private readonly core: SceneRenderer;
+  private readonly container: HTMLElement;
   private readonly onChange: (snapshot: EngineSnapshot) => void;
-  private readonly history = new EditHistory(MAX_HISTORY);
-  private readonly raycaster = new THREE.Raycaster();
+  private readonly renderer: THREE.WebGLRenderer;
+  private readonly scene: THREE.Scene;
+  private readonly camera: THREE.PerspectiveCamera;
+  private readonly orbit: OrbitControls;
+  private readonly envTexture: THREE.Texture;
+  private readonly clock = new THREE.Clock();
+  private readonly resizeObserver: ResizeObserver;
 
+  private grid: THREE.GridHelper;
   private modelRoot: THREE.Group | null = null;
-  private selectionBox: THREE.BoxHelper | null = null;
-  private selectedObject: THREE.Object3D | null = null;
   private objectMap = new Map<string, THREE.Object3D>();
-  /** 场景节点表：只在载入模型时全量重建，材质与选取变化复用它。 */
-  private nodes: SceneNodeInfo[] = [];
   private mixer: THREE.AnimationMixer | null = null;
-  private clips: readonly THREE.AnimationClip[] = [];
+  private clips: THREE.AnimationClip[] = [];
   private activeAction: THREE.AnimationAction | null = null;
   private activeClipIndex = 0;
   private playing = false;
 
-  private toolMode: EditToolMode = 'select';
   private wireframe = false;
   private showGrid = true;
+  private isDark = true;
   private stats: ModelStats | null = null;
 
-  private pendingTransformBefore: {target: THREE.Object3D; snap: TransformSnapshot} | null = null;
-  private pendingMaterialBefore: {target: THREE.Mesh; snap: MaterialSnapshot} | null = null;
-
-  private pointerDownPos: {x: number; y: number} | null = null;
-  /** 加载令牌：后发起的加载作废先前仍在解析中的结果，避免旧文件盖住新文件。 */
-  private loadSequence = 0;
+  private rafId: number | null = null;
   private disposed = false;
 
   constructor(container: HTMLElement, isDark: boolean, onChange: (snapshot: EngineSnapshot) => void) {
+    this.container = container;
+    this.isDark = isDark;
     this.onChange = onChange;
-    this.core = new SceneRenderer(container, isDark);
-    this.core.setFrameHandler(delta => this.advanceFrame(delta));
 
-    this.core.transform.addEventListener('change', () => {
-      this.syncSelectionBox();
-      this.core.requestRender();
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color(isDark ? DARK_BG : LIGHT_BG);
+
+    const width = Math.max(container.clientWidth, 1);
+    const height = Math.max(container.clientHeight, 1);
+    this.camera = new THREE.PerspectiveCamera(45, width / height, 0.01, 2000);
+    this.camera.position.set(2.8, 2.1, 3.6);
+
+    this.renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      alpha: false,
+      preserveDrawingBuffer: true,
+      powerPreference: 'high-performance',
     });
-    this.core.transform.addEventListener('dragging-changed', event => {
-      this.handleTransformDragging(Boolean((event as {value?: unknown}).value));
-    });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setSize(width, height);
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.0;
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.domElement.style.display = 'block';
+    this.renderer.domElement.style.width = '100%';
+    this.renderer.domElement.style.height = '100%';
+    container.appendChild(this.renderer.domElement);
 
-    this.core.canvas.addEventListener('pointerdown', this.handlePointerDown);
-    this.core.canvas.addEventListener('pointerup', this.handlePointerUp);
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    const env = new RoomEnvironment();
+    this.envTexture = pmrem.fromScene(env, 0.04).texture;
+    this.scene.environment = this.envTexture;
+    env.dispose();
+    pmrem.dispose();
 
+    const ambient = new THREE.AmbientLight(0xffffff, 0.45);
+    const keyLight = new THREE.DirectionalLight(0xffffff, 1.15);
+    keyLight.position.set(5, 8, 6);
+    this.scene.add(ambient, keyLight);
+
+    this.grid = this.createGrid(isDark);
+    this.scene.add(this.grid);
+
+    this.orbit = new OrbitControls(this.camera, this.renderer.domElement);
+    this.orbit.enableDamping = true;
+    this.orbit.dampingFactor = 0.08;
+    this.orbit.addEventListener('change', () => this.requestRender());
+
+    this.resizeObserver = new ResizeObserver(() => this.handleResize());
+    this.resizeObserver.observe(container);
+
+    this.requestRender();
     this.emitSnapshot();
   }
 
+  private createGrid(isDark: boolean): THREE.GridHelper {
+    const major = isDark ? 0x3b404c : 0xcbd0d8;
+    const minor = isDark ? 0x252830 : 0xe2e5ea;
+    const helper = new THREE.GridHelper(10, 20, major, minor);
+    helper.visible = this.showGrid;
+    return helper;
+  }
+
   setTheme(isDark: boolean): void {
-    this.core.setTheme(isDark);
+    if (this.isDark === isDark || this.disposed) return;
+    this.isDark = isDark;
+    this.scene.background = new THREE.Color(isDark ? DARK_BG : LIGHT_BG);
+    this.scene.remove(this.grid);
+    this.grid.dispose();
+    this.grid = this.createGrid(isDark);
+    this.scene.add(this.grid);
+    this.requestRender();
   }
 
   async loadFromBytes(bytes: Uint8Array, fileName: string): Promise<void> {
     if (this.disposed) return;
-    const token = ++this.loadSequence;
-    const loaded = await loadModelFromBytes(bytes, fileName);
+    const ext = getFileExtension(fileName);
+    const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
 
-    if (this.disposed || token !== this.loadSequence) {
-      disposeObjectResources(loaded.root);
+    let loadedRoot: THREE.Object3D;
+    let animations: THREE.AnimationClip[] = [];
+
+    if (ext === '.glb' || ext === '.gltf') {
+      const loader = new GLTFLoader();
+      const gltf = await new Promise<{scene: THREE.Group; animations: THREE.AnimationClip[]}>((resolve, reject) => {
+        loader.parse(buffer, '', resolve, reject);
+      });
+      loadedRoot = gltf.scene;
+      animations = gltf.animations ?? [];
+    } else if (ext === '.fbx') {
+      const loader = new FBXLoader();
+      const group = loader.parse(buffer, '');
+      loadedRoot = group;
+      animations = group.animations ?? [];
+    } else if (ext === '.obj') {
+      const loader = new OBJLoader();
+      const text = new TextDecoder().decode(bytes);
+      loadedRoot = loader.parse(text);
+    } else if (ext === '.stl') {
+      const loader = new STLLoader();
+      const geometry = loader.parse(buffer);
+      geometry.computeVertexNormals();
+      const material = new THREE.MeshStandardMaterial({
+        color: 0xb4bcc8,
+        metalness: 0.15,
+        roughness: 0.55,
+      });
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.name = fileName.replace(/\.[^.]+$/, '') || 'STL Mesh';
+      loadedRoot = mesh;
+    } else {
+      throw new Error(`暂不支持的模型格式：${ext || fileName}`);
+    }
+
+    if (this.disposed) {
+      disposeObjectResources(loadedRoot);
       return;
     }
 
     this.clearModel();
-    const wrapper = createModelWrapper(fileName, loaded.root);
+
+    const wrapper = new THREE.Group();
+    wrapper.name = fileName;
+    wrapper.add(loadedRoot);
+
+    wrapper.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(wrapper);
+    if (!box.isEmpty()) {
+      const center = box.getCenter(new THREE.Vector3());
+      loadedRoot.position.x -= center.x;
+      loadedRoot.position.z -= center.z;
+      loadedRoot.position.y -= box.min.y;
+    }
+
     this.modelRoot = wrapper;
-    this.core.scene.add(wrapper);
-    this.rebuildIndexAndNodes();
+    this.scene.add(wrapper);
+    this.rebuildObjectIndex();
     this.applyWireframeState();
-    this.stats = computeModelStats(wrapper);
-    this.setupAnimations(wrapper, loaded.animations);
+    this.stats = this.computeStats(wrapper);
+    this.setupAnimations(wrapper, animations);
     this.fitCameraToModel();
     this.emitSnapshot();
   }
 
-  fitCameraToModel(): void {
-    if (!this.modelRoot) {
-      this.core.resetCamera();
-      return;
-    }
-    const box = new THREE.Box3().setFromObject(this.modelRoot);
-    if (box.isEmpty()) return;
-    this.core.fitToBox(box);
-  }
-
-  setToolMode(mode: EditToolMode): void {
-    this.toolMode = mode;
-    if (mode === 'select') {
-      this.core.transform.detach();
-    } else {
-      this.core.transform.setMode(mode);
-      if (this.selectedObject) {
-        this.core.transform.attach(this.selectedObject);
-      }
-    }
-    this.core.requestRender();
-    this.emitSnapshot();
-  }
-
-  selectObjectByUuid(uuid: string | null): void {
-    const next = uuid ? (this.objectMap.get(uuid) ?? null) : null;
-    this.selectedObject = next;
-
-    if (this.selectionBox) {
-      this.core.scene.remove(this.selectionBox);
-      this.selectionBox.dispose();
-      this.selectionBox = null;
-    }
-
-    if (next) {
-      this.selectionBox = new THREE.BoxHelper(next, 0x3b82f6);
-      this.core.scene.add(this.selectionBox);
-      if (this.toolMode !== 'select') {
-        this.core.transform.attach(next);
-      } else {
-        this.core.transform.detach();
-      }
-    } else {
-      this.core.transform.detach();
-    }
-
-    this.core.requestRender();
-    this.emitSnapshot();
-  }
-
-  toggleNodeVisibility(uuid: string): void {
-    const obj = this.objectMap.get(uuid);
-    if (!obj) return;
-    obj.visible = !obj.visible;
-    this.nodes = this.nodes.map(node => (node.uuid === uuid ? {...node, visible: obj.visible} : node));
-    this.core.requestRender();
-    this.emitSnapshot();
-  }
-
-  setWireframe(enabled: boolean): void {
-    this.wireframe = enabled;
-    this.applyWireframeState();
-    this.core.requestRender();
-    this.emitSnapshot();
-  }
-
-  setShowGrid(visible: boolean): void {
-    this.showGrid = visible;
-    this.core.setGridVisible(visible);
-    this.emitSnapshot();
-  }
-
-  beginMaterialEdit(): void {
-    const mesh = this.getSelectedMesh();
-    if (!mesh) return;
-    const snap = readMaterialSnapshot(mesh);
-    if (!snap) return;
-    this.pendingMaterialBefore = {target: mesh, snap};
-  }
-
-  previewMaterialPatch(patch: MaterialPatch): void {
-    const mesh = this.getSelectedMesh();
-    if (!mesh) return;
-    const mat = getPrimaryMaterial(mesh);
-    if (!mat) return;
-    const std = mat as THREE.MeshStandardMaterial;
-    if (patch.color !== undefined && std.color) {
-      std.color.set(patch.color);
-    }
-    if (patch.metalness !== undefined && typeof std.metalness === 'number') {
-      std.metalness = patch.metalness;
-    }
-    if (patch.roughness !== undefined && typeof std.roughness === 'number') {
-      std.roughness = patch.roughness;
-    }
-    if (patch.opacity !== undefined) {
-      mat.opacity = patch.opacity;
-      mat.transparent = patch.opacity < 0.999;
-      mat.needsUpdate = true;
-    }
-    this.core.requestRender();
-    this.emitSnapshot();
-  }
-
-  commitMaterialEdit(): void {
-    if (!this.pendingMaterialBefore) return;
-    const {target, snap} = this.pendingMaterialBefore;
-    this.pendingMaterialBefore = null;
-    const after = readMaterialSnapshot(target);
-    if (after && !materialEquals(snap, after)) {
-      this.pushHistory({kind: 'material', target, before: snap, after});
-    }
-  }
-
-  undo(): void {
-    const entry = this.history.undo();
-    if (!entry) return;
-    this.replay(entry, 'before');
-  }
-
-  redo(): void {
-    const entry = this.history.redo();
-    if (!entry) return;
-    this.replay(entry, 'after');
-  }
-
-  toggleAnimation(): void {
-    if (!this.mixer || this.clips.length === 0) return;
-    if (!this.activeAction) {
-      this.activeAction = this.mixer.clipAction(this.clips[this.activeClipIndex]!);
-    }
-    this.playing = !this.playing;
-    if (this.playing) {
-      this.activeAction.paused = false;
-      this.activeAction.play();
-      this.core.consumeDelta();
-    } else {
-      this.activeAction.paused = true;
-    }
-    this.core.requestRender();
-    this.emitSnapshot();
-  }
-
-  selectAnimationClip(index: number): void {
-    if (!this.mixer || index < 0 || index >= this.clips.length) return;
-    this.activeAction?.stop();
-    this.activeClipIndex = index;
-    this.activeAction = this.mixer.clipAction(this.clips[index]!);
-    if (this.playing) {
-      this.activeAction.reset().play();
-      this.core.requestRender();
-    }
-    this.emitSnapshot();
-  }
-
-  async exportGlb(): Promise<Blob> {
-    if (!this.modelRoot) {
-      throw new Error(t('model3dPlugin.engine.noModelToExport'));
-    }
-    const exporter = new GLTFExporter();
-    const result = await exporter.parseAsync(this.modelRoot, {binary: true});
-    if (!(result instanceof ArrayBuffer)) {
-      throw new Error(t('model3dPlugin.viewer.exportFailed'));
-    }
-    return new Blob([result], {type: 'model/gltf-binary'});
-  }
-
-  async capturePngBlob(): Promise<Blob> {
-    const helper = this.core.transformHelper;
-    const prevHelperVis = helper.visible;
-    const prevBoxVis = this.selectionBox?.visible ?? false;
-    helper.visible = false;
-    if (this.selectionBox) this.selectionBox.visible = false;
-    this.core.renderNow();
-    const blob = await new Promise<Blob | null>(resolve => {
-      this.core.canvas.toBlob(resolve, 'image/png');
-    });
-    helper.visible = prevHelperVis;
-    if (this.selectionBox) this.selectionBox.visible = prevBoxVis;
-    this.core.renderNow();
-    if (!blob) throw new Error(t('model3dPlugin.engine.captureFailed'));
-    return blob;
-  }
-
-  handleResize(): void {
-    this.core.handleResize();
-  }
-
-  dispose(): void {
-    if (this.disposed) return;
-    this.disposed = true;
-    this.core.canvas.removeEventListener('pointerdown', this.handlePointerDown);
-    this.core.canvas.removeEventListener('pointerup', this.handlePointerUp);
-    this.clearModel();
-    this.core.dispose();
-  }
-
-  /** 帧处理器：只在播放动画时推进混合器，并要求渲染骨架续帧。 */
-  private advanceFrame(delta: number): boolean {
-    if (!this.playing || !this.mixer) return false;
-    this.mixer.update(delta);
-    this.syncSelectionBox();
-    return true;
-  }
-
-  private handleTransformDragging(dragging: boolean): void {
-    this.core.orbit.enabled = !dragging;
-    if (dragging && this.selectedObject) {
-      this.pendingTransformBefore = {target: this.selectedObject, snap: snapshotTransform(this.selectedObject)};
-    } else if (!dragging && this.pendingTransformBefore) {
-      const {target, snap} = this.pendingTransformBefore;
-      this.pendingTransformBefore = null;
-      const after = snapshotTransform(target);
-      if (!transformEquals(snap, after)) {
-        this.pushHistory({kind: 'transform', target, before: snap, after});
-      }
-    }
-    this.core.requestRender();
-  }
-
-  private replay(entry: HistoryEntry, direction: 'before' | 'after'): void {
-    applyHistoryEntry(entry, direction);
-    if (entry.kind === 'transform') this.syncSelectionBox();
-    this.core.requestRender();
-    this.emitSnapshot();
-  }
-
-  private pushHistory(entry: HistoryEntry): void {
-    this.history.push(entry);
-    this.emitSnapshot();
-  }
-
   private clearModel(): void {
-    this.selectObjectByUuid(null);
     this.stopAnimation();
     if (this.mixer) {
       this.mixer.stopAllAction();
@@ -347,31 +247,102 @@ export class ModelEngine {
     this.clips = [];
     this.activeAction = null;
     this.activeClipIndex = 0;
-    this.history.clear();
-    this.pendingTransformBefore = null;
-    this.pendingMaterialBefore = null;
     this.objectMap.clear();
-    this.nodes = [];
     if (this.modelRoot) {
-      this.core.scene.remove(this.modelRoot);
+      this.scene.remove(this.modelRoot);
       disposeObjectResources(this.modelRoot);
       this.modelRoot = null;
     }
     this.stats = null;
   }
 
-  private stopAnimation(): void {
-    this.playing = false;
-    this.activeAction?.stop();
+  private rebuildObjectIndex(): void {
+    this.objectMap.clear();
+    if (!this.modelRoot) return;
+    this.modelRoot.traverse(obj => {
+      if (obj !== this.modelRoot) {
+        this.objectMap.set(obj.uuid, obj);
+      }
+    });
   }
 
-  private setupAnimations(root: THREE.Object3D, clips: readonly THREE.AnimationClip[]): void {
+  private computeStats(root: THREE.Object3D): ModelStats {
+    let meshCount = 0;
+    let vertices = 0;
+    let triangles = 0;
+    root.traverse(obj => {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.isMesh || !mesh.geometry) return;
+      meshCount += 1;
+      const pos = mesh.geometry.getAttribute('position');
+      if (pos) vertices += pos.count;
+      const idx = mesh.geometry.getIndex();
+      if (idx) {
+        triangles += Math.floor(idx.count / 3);
+      } else if (pos) {
+        triangles += Math.floor(pos.count / 3);
+      }
+    });
+    const box = new THREE.Box3().setFromObject(root);
+    const size = box.isEmpty() ? new THREE.Vector3() : box.getSize(new THREE.Vector3());
+    return {
+      meshCount,
+      vertices,
+      triangles,
+      sizeX: Number(size.x.toFixed(2)),
+      sizeY: Number(size.y.toFixed(2)),
+      sizeZ: Number(size.z.toFixed(2)),
+    };
+  }
+
+  private setupAnimations(root: THREE.Object3D, clips: THREE.AnimationClip[]): void {
     this.clips = clips;
     this.activeClipIndex = 0;
     this.playing = false;
     if (clips.length === 0) return;
     this.mixer = new THREE.AnimationMixer(root);
     this.activeAction = this.mixer.clipAction(clips[0]!);
+  }
+
+  fitCameraToModel(): void {
+    if (!this.modelRoot) {
+      this.camera.position.set(2.8, 2.1, 3.6);
+      this.orbit.target.set(0, 0, 0);
+      this.orbit.update();
+      this.requestRender();
+      return;
+    }
+    const box = new THREE.Box3().setFromObject(this.modelRoot);
+    if (box.isEmpty()) return;
+    const size = box.getSize(new THREE.Vector3());
+    const center = box.getCenter(new THREE.Vector3());
+    const maxDim = Math.max(size.x, size.y, size.z, 0.1);
+    const fov = THREE.MathUtils.degToRad(this.camera.fov);
+    const dist = (maxDim / (2 * Math.tan(fov / 2))) * 1.55;
+
+    this.camera.near = Math.max(maxDim / 1000, 0.005);
+    this.camera.far = Math.max(maxDim * 120, 500);
+    this.camera.updateProjectionMatrix();
+
+    this.orbit.target.copy(center);
+    this.camera.position.set(center.x + dist * 0.72, center.y + dist * 0.52, center.z + dist * 0.85);
+    this.orbit.update();
+    this.requestRender();
+  }
+
+  toggleNodeVisibility(uuid: string): void {
+    const obj = this.objectMap.get(uuid);
+    if (!obj) return;
+    obj.visible = !obj.visible;
+    this.requestRender();
+    this.emitSnapshot();
+  }
+
+  setWireframe(enabled: boolean): void {
+    this.wireframe = enabled;
+    this.applyWireframeState();
+    this.requestRender();
+    this.emitSnapshot();
   }
 
   private applyWireframeState(): void {
@@ -388,62 +359,104 @@ export class ModelEngine {
     });
   }
 
-  private getSelectedMesh(): THREE.Mesh | null {
-    if (!this.selectedObject) return null;
-    const obj = this.selectedObject as THREE.Mesh;
-    return obj.isMesh ? obj : null;
+  setShowGrid(visible: boolean): void {
+    this.showGrid = visible;
+    this.grid.visible = visible;
+    this.requestRender();
+    this.emitSnapshot();
   }
 
-  private syncSelectionBox(): void {
-    if (this.selectionBox) {
-      this.selectionBox.update();
+  toggleAnimation(): void {
+    if (!this.mixer || this.clips.length === 0) return;
+    if (!this.activeAction) {
+      this.activeAction = this.mixer.clipAction(this.clips[this.activeClipIndex]!);
     }
+    this.playing = !this.playing;
+    if (this.playing) {
+      this.activeAction.paused = false;
+      this.activeAction.play();
+      this.clock.getDelta();
+      this.requestRender();
+    } else {
+      this.activeAction.paused = true;
+    }
+    this.emitSnapshot();
   }
 
-  private handlePointerDown = (event: PointerEvent): void => {
-    if (event.button !== 0) return;
-    this.pointerDownPos = {x: event.clientX, y: event.clientY};
+  selectAnimationClip(index: number): void {
+    if (!this.mixer || index < 0 || index >= this.clips.length) return;
+    this.activeAction?.stop();
+    this.activeClipIndex = index;
+    this.activeAction = this.mixer.clipAction(this.clips[index]!);
+    if (this.playing) {
+      this.activeAction.reset().play();
+      this.requestRender();
+    }
+    this.emitSnapshot();
+  }
+
+  private stopAnimation(): void {
+    this.playing = false;
+    this.activeAction?.stop();
+  }
+
+  async capturePngBlob(): Promise<Blob> {
+    this.renderer.render(this.scene, this.camera);
+    const blob = await new Promise<Blob | null>(resolve => {
+      this.renderer.domElement.toBlob(resolve, 'image/png');
+    });
+    if (!blob) throw new Error('视口截图生成失败');
+    return blob;
+  }
+
+  handleResize(): void {
+    if (this.disposed) return;
+    const width = this.container.clientWidth;
+    const height = this.container.clientHeight;
+    if (width <= 0 || height <= 0) return;
+    this.camera.aspect = width / height;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(width, height);
+    this.requestRender();
+  }
+
+  requestRender(): void {
+    if (this.disposed || this.rafId !== null) return;
+    this.rafId = window.requestAnimationFrame(this.renderFrame);
+  }
+
+  private renderFrame = (): void => {
+    this.rafId = null;
+    if (this.disposed) return;
+
+    const prevPos = this.camera.position.clone();
+    const prevTarget = this.orbit.target.clone();
+    this.orbit.update();
+    const stillDamping =
+      prevPos.distanceToSquared(this.camera.position) > 1e-10 ||
+      prevTarget.distanceToSquared(this.orbit.target) > 1e-10;
+
+    if (this.playing && this.mixer) {
+      this.mixer.update(this.clock.getDelta());
+    }
+
+    this.renderer.render(this.scene, this.camera);
+
+    if (stillDamping || (this.playing && this.mixer)) {
+      this.requestRender();
+    }
   };
 
-  private handlePointerUp = (event: PointerEvent): void => {
-    if (event.button !== 0 || !this.pointerDownPos) return;
-    const dx = event.clientX - this.pointerDownPos.x;
-    const dy = event.clientY - this.pointerDownPos.y;
-    this.pointerDownPos = null;
-    if (dx * dx + dy * dy > PICK_THRESHOLD_SQ || this.core.transform.dragging || !this.modelRoot) return;
-
-    const rect = this.core.canvas.getBoundingClientRect();
-    const ndc = new THREE.Vector2(
-      ((event.clientX - rect.left) / rect.width) * 2 - 1,
-      -((event.clientY - rect.top) / rect.height) * 2 + 1,
-    );
-    this.raycaster.setFromCamera(ndc, this.core.camera);
-    const hits = this.raycaster.intersectObject(this.modelRoot, true);
-    const visibleHit = hits.find(hit => this.isWithinVisibleChain(hit.object));
-    this.selectObjectByUuid(visibleHit ? visibleHit.object.uuid : null);
-  };
-
-  /** three 的射线检测不看 `visible`，隐藏分组里的可见网格照样会被命中，这里按父链判。 */
-  private isWithinVisibleChain(obj: THREE.Object3D | null): boolean {
-    for (let current = obj; current; current = current.parent) {
-      if (!current.visible) return false;
-    }
-    return true;
-  }
-
-  /** 建立 uuid → 节点索引，并同步刷新场景节点表。 */
-  private rebuildIndexAndNodes(): void {
-    this.objectMap.clear();
-    this.nodes = [];
-    if (!this.modelRoot) return;
+  private buildNodeList(): SceneNodeInfo[] {
+    if (!this.modelRoot) return [];
     const list: SceneNodeInfo[] = [];
     const walk = (obj: THREE.Object3D, depth: number): void => {
       if (obj !== this.modelRoot) {
-        this.objectMap.set(obj.uuid, obj);
         const isMesh = Boolean((obj as THREE.Mesh).isMesh);
+        const fallback = isMesh ? 'Mesh' : 'Group';
         list.push({
           uuid: obj.uuid,
-          name: obj.name?.trim() || `${isMesh ? 'Mesh' : 'Group'}_${list.length + 1}`,
+          name: obj.name?.trim() || `${fallback}_${list.length + 1}`,
           depth,
           visible: obj.visible,
           isMesh,
@@ -454,7 +467,7 @@ export class ModelEngine {
       }
     };
     walk(this.modelRoot, 0);
-    this.nodes = list;
+    return list;
   }
 
   private emitSnapshot(): void {
@@ -462,20 +475,30 @@ export class ModelEngine {
     this.onChange({
       hasModel: this.modelRoot !== null,
       stats: this.stats,
-      nodes: this.nodes,
-      selectedUuid: this.selectedObject?.uuid ?? null,
-      selectedName: this.selectedObject?.name?.trim() || (this.selectedObject ? t('model3dPlugin.engine.selectedNode') : ''),
-      material: readMaterialState(this.getSelectedMesh()),
-      toolMode: this.toolMode,
+      nodes: this.buildNodeList(),
       wireframe: this.wireframe,
       showGrid: this.showGrid,
-      canUndo: this.history.canUndo,
-      canRedo: this.history.canRedo,
       animation: {
-        names: this.clips.map((c, idx) => c.name || t('model3dPlugin.engine.animationFallback', {index: idx + 1})),
+        names: this.clips.map((c, idx) => c.name || `动画 ${idx + 1}`),
         activeIndex: this.activeClipIndex,
         playing: this.playing,
       },
     });
+  }
+
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    if (this.rafId !== null) {
+      window.cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+    this.resizeObserver.disconnect();
+    this.clearModel();
+    this.orbit.dispose();
+    this.grid.dispose();
+    this.envTexture.dispose();
+    this.renderer.dispose();
+    this.renderer.domElement.remove();
   }
 }

@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import {computed, onBeforeUnmount, onMounted, ref, shallowRef, watch} from 'vue';
+import {computed, onBeforeUnmount, onMounted, ref, useCssModule, watch} from 'vue';
 import type {PreviewPanelActions} from './contract';
 import {getFileName, is3DModelPath, SUPPORTED_3D_EXTENSIONS, useHostContext} from './host';
-import {t} from './i18n';
-import {ModelEngine, type EditToolMode, type EngineSnapshot} from './modelEngine';
+import LxSelect from './lxSelect';
+import {ModelEngine, type EngineSnapshot} from './modelEngine';
 
 const props = defineProps<{
   readonly tabKey: string;
@@ -16,6 +16,7 @@ const props = defineProps<{
 }>();
 
 const ctx = useHostContext();
+const cssModule = useCssModule();
 const canvasHostRef = ref<HTMLElement | null>(null);
 const fileInputRef = ref<HTMLInputElement | null>(null);
 
@@ -23,25 +24,19 @@ const loading = ref(false);
 const errorText = ref('');
 const statusText = ref('');
 const fileName = ref(props.filePath ? getFileName(props.filePath) : '');
-const inspectorOpen = ref(false);
+const nodesOpen = ref(false);
 const draggingOver = ref(false);
 
 const snapshot = ref<EngineSnapshot>({
   hasModel: false,
   stats: null,
   nodes: [],
-  selectedUuid: null,
-  selectedName: '',
-  material: null,
-  toolMode: 'select',
   wireframe: false,
   showGrid: true,
-  canUndo: false,
-  canRedo: false,
   animation: {names: [], activeIndex: 0, playing: false},
 });
 
-const engine = shallowRef<ModelEngine | null>(null);
+let engine: ModelEngine | null = null;
 let loadedSourceKey = '';
 let statusTimer: number | null = null;
 
@@ -53,6 +48,14 @@ const statsSummary = computed(() => {
   return `${s.triangles.toLocaleString()} 三角面 · ${s.vertices.toLocaleString()} 顶点 · ${s.sizeX} × ${s.sizeY} × ${s.sizeZ}`;
 });
 
+const animationOptions = computed(() =>
+  snapshot.value.animation.names.map((label, value) => ({value, label})),
+);
+
+function onSelectAnimationClip(value: string | number): void {
+  engine?.selectAnimationClip(Number(value));
+}
+
 function showStatus(msg: string): void {
   statusText.value = msg;
   if (statusTimer !== null) window.clearTimeout(statusTimer);
@@ -63,18 +66,17 @@ function showStatus(msg: string): void {
 }
 
 async function loadModelBytes(bytes: Uint8Array, name: string): Promise<void> {
-  const current = engine.value;
-  if (!current) return;
+  if (!engine) return;
   loading.value = true;
   errorText.value = '';
   try {
-    await current.loadFromBytes(bytes, name);
+    await engine.loadFromBytes(bytes, name);
     fileName.value = name;
     if (props.pluginTabId) {
       ctx.previewTabs.update(props.pluginTabId, {title: name});
     }
   } catch (err) {
-    errorText.value = err instanceof Error ? err.message : t('model3dPlugin.viewer.readFailed');
+    errorText.value = err instanceof Error ? err.message : '加载 3D 模型失败';
   } finally {
     loading.value = false;
   }
@@ -84,7 +86,7 @@ async function loadFromWorkspacePath(path: string): Promise<void> {
   const sourceKey = `${props.sessionId ?? ''}|${path}`;
   if (!path || sourceKey === loadedSourceKey) return;
   if (!ctx.workspace?.readBinaryFile) {
-    errorText.value = t('model3dPlugin.viewer.workspaceUnsupported');
+    errorText.value = '当前环境不支持直接读取工作区二进制文件，可拖拽或点击「打开」加载本地模型。';
     return;
   }
   loadedSourceKey = sourceKey;
@@ -95,17 +97,14 @@ async function loadFromWorkspacePath(path: string): Promise<void> {
     await loadModelBytes(res.bytes, res.name || getFileName(path));
   } catch (err) {
     loadedSourceKey = '';
-    errorText.value = err instanceof Error ? err.message : t('model3dPlugin.viewer.readWorkspaceFailed');
+    errorText.value = err instanceof Error ? err.message : '读取工作区模型文件失败';
     loading.value = false;
   }
 }
 
 async function loadFromBrowserFile(file: File): Promise<void> {
   if (!is3DModelPath(file.name)) {
-    errorText.value = t('model3dPlugin.viewer.unsupportedType', {
-      name: file.name,
-      exts: SUPPORTED_3D_EXTENSIONS.join(' / '),
-    });
+    errorText.value = `不支持的文件类型：${file.name}（支持 ${SUPPORTED_3D_EXTENSIONS.join(' / ')}）`;
     return;
   }
   const buf = await file.arrayBuffer();
@@ -140,88 +139,35 @@ function onDrop(event: DragEvent): void {
   if (file) void loadFromBrowserFile(file);
 }
 
-function setTool(mode: EditToolMode): void {
-  engine.value?.setToolMode(mode);
-}
-
-function onColorInput(event: Event): void {
-  const value = (event.target as HTMLInputElement).value;
-  engine.value?.previewMaterialPatch({color: value});
-}
-
-function onRangeInput(field: 'metalness' | 'roughness' | 'opacity', event: Event): void {
-  const value = Number((event.target as HTMLInputElement).value);
-  engine.value?.previewMaterialPatch({[field]: value});
-}
-
-async function handleExportGlb(): Promise<void> {
-  const current = engine.value;
-  if (!current || !snapshot.value.hasModel) return;
-  const baseName = (fileName.value || 'model').replace(/\.[^.]+$/, '');
-  const suggestedName = `${baseName}.glb`;
-  try {
-    const blob = await current.exportGlb();
-    // 保存走宿主受控通道：桌面端弹系统对话框，插件不得自己用 `<a download>`
-    const saved = await ctx.system.saveFile(blob, suggestedName, 'model');
-    if (saved.outcome === 'saved') showStatus(t('model3dPlugin.viewer.exported', {name: suggestedName}));
-    else if (saved.outcome === 'failed') errorText.value = saved.error || t('model3dPlugin.viewer.exportFailed');
-  } catch (err) {
-    errorText.value = err instanceof Error ? err.message : t('model3dPlugin.viewer.exportFailed');
-  }
-}
-
 async function handleSendScreenshot(): Promise<void> {
-  const current = engine.value;
-  if (!current || !snapshot.value.hasModel || !props.actions?.sendToChat) return;
+  if (!engine || !snapshot.value.hasModel || !props.actions?.sendToChat) return;
   try {
-    const blob = await current.capturePngBlob();
+    const blob = await engine.capturePngBlob();
     const baseName = (fileName.value || 'model').replace(/\.[^.]+$/, '');
     const file = new File([blob], `${baseName}-viewport.png`, {type: 'image/png'});
     props.actions.sendToChat({
-      prompt: t('model3dPlugin.viewer.screenshotPrompt', {
-        name: fileName.value || t('model3dPlugin.viewer.untitled'),
-      }),
+      prompt: `请查看这个 3D 模型当前视口截图（${fileName.value || '未命名模型'}）`,
       files: [file],
     });
-    showStatus(t('model3dPlugin.viewer.screenshotSent'));
+    showStatus('已将当前视口截图发送到对话框');
   } catch (err) {
-    errorText.value = err instanceof Error ? err.message : t('model3dPlugin.viewer.screenshotFailed');
+    errorText.value = err instanceof Error ? err.message : '视口截图失败';
   }
 }
 
 function handleKeydown(event: KeyboardEvent): void {
-  const current = engine.value;
-  if (!props.active || !current || !snapshot.value.hasModel) return;
-  const target = event.target as HTMLElement | null;
-  // 焦点在可编辑区域（含 contenteditable 富文本）时一律让键盘给输入，不去抢撤销与工具键
-  if (target?.isContentEditable) return;
-  const tag = target?.tagName;
+  if (!props.active || !engine || !snapshot.value.hasModel) return;
+  const tag = (event.target as HTMLElement | null)?.tagName;
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-
-  const mod = event.metaKey || event.ctrlKey;
-  const key = event.key.toLowerCase();
-  if (mod && key === 'z') {
-    event.preventDefault();
-    if (event.shiftKey) current.redo();
-    else current.undo();
-    return;
+  if (event.metaKey || event.ctrlKey || event.altKey) return;
+  if (event.key.toLowerCase() === 'f') {
+    engine.fitCameraToModel();
   }
-  if (mod && key === 'y') {
-    event.preventDefault();
-    current.redo();
-    return;
-  }
-  if (mod || event.altKey) return;
-  if (key === 'q') setTool('select');
-  else if (key === 'w') setTool('translate');
-  else if (key === 'e') setTool('rotate');
-  else if (key === 'r') setTool('scale');
-  else if (key === 'f') current.fitCameraToModel();
 }
 
 onMounted(() => {
   if (canvasHostRef.value) {
-    engine.value = new ModelEngine(canvasHostRef.value, props.isDark, next => {
+    engine = new ModelEngine(canvasHostRef.value, props.isDark, next => {
       snapshot.value = next;
     });
   }
@@ -233,14 +179,14 @@ onMounted(() => {
 
 watch(
   () => props.isDark,
-  dark => engine.value?.setTheme(dark),
+  dark => engine?.setTheme(dark),
 );
 
 watch(
   () => props.active,
   active => {
     if (active) {
-      window.requestAnimationFrame(() => engine.value?.handleResize());
+      window.requestAnimationFrame(() => engine?.handleResize());
     }
   },
 );
@@ -255,8 +201,8 @@ watch(
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', handleKeydown);
   if (statusTimer !== null) window.clearTimeout(statusTimer);
-  engine.value?.dispose();
-  engine.value = null;
+  engine?.dispose();
+  engine = null;
 });
 </script>
 
@@ -277,64 +223,8 @@ onBeforeUnmount(() => {
 
     <div :class="$style.toolbar">
       <div :class="$style.group">
-        <button type="button" :class="$style.btn" :title="t('model3dPlugin.viewer.openTitle')" @click="triggerFilePicker">
-          {{ t('model3dPlugin.viewer.open') }}
-        </button>
-        <span :class="$style.divider" />
-        <button
-          type="button"
-          :class="[$style.btn, snapshot.toolMode === 'select' && $style.active]"
-          :disabled="!snapshot.hasModel"
-          :title="t('model3dPlugin.viewer.selectTitle')"
-          @click="setTool('select')"
-        >
-          {{ t('model3dPlugin.viewer.select') }}
-        </button>
-        <button
-          type="button"
-          :class="[$style.btn, snapshot.toolMode === 'translate' && $style.active]"
-          :disabled="!snapshot.hasModel"
-          :title="t('model3dPlugin.viewer.translateTitle')"
-          @click="setTool('translate')"
-        >
-          {{ t('model3dPlugin.viewer.translate') }}
-        </button>
-        <button
-          type="button"
-          :class="[$style.btn, snapshot.toolMode === 'rotate' && $style.active]"
-          :disabled="!snapshot.hasModel"
-          :title="t('model3dPlugin.viewer.rotateTitle')"
-          @click="setTool('rotate')"
-        >
-          {{ t('model3dPlugin.viewer.rotate') }}
-        </button>
-        <button
-          type="button"
-          :class="[$style.btn, snapshot.toolMode === 'scale' && $style.active]"
-          :disabled="!snapshot.hasModel"
-          :title="t('model3dPlugin.viewer.scaleTitle')"
-          @click="setTool('scale')"
-        >
-          {{ t('model3dPlugin.viewer.scale') }}
-        </button>
-        <span :class="$style.divider" />
-        <button
-          type="button"
-          :class="$style.btn"
-          :disabled="!snapshot.canUndo"
-          :title="t('model3dPlugin.viewer.undoTitle')"
-          @click="engine?.undo()"
-        >
-          {{ t('model3dPlugin.viewer.undo') }}
-        </button>
-        <button
-          type="button"
-          :class="$style.btn"
-          :disabled="!snapshot.canRedo"
-          :title="t('model3dPlugin.viewer.redoTitle')"
-          @click="engine?.redo()"
-        >
-          {{ t('model3dPlugin.viewer.redo') }}
+        <button type="button" :class="$style.btn" title="打开本地 3D 模型" @click="triggerFilePicker">
+          打开
         </button>
       </div>
 
@@ -343,57 +233,49 @@ onBeforeUnmount(() => {
           type="button"
           :class="[$style.btn, snapshot.wireframe && $style.active]"
           :disabled="!snapshot.hasModel"
-          :title="t('model3dPlugin.viewer.wireframeTitle')"
+          title="切换线框模式"
           @click="engine?.setWireframe(!snapshot.wireframe)"
         >
-          {{ t('model3dPlugin.viewer.wireframe') }}
+          线框
         </button>
         <button
           type="button"
           :class="[$style.btn, snapshot.showGrid && $style.active]"
-          :title="t('model3dPlugin.viewer.gridTitle')"
+          title="显示/隐藏网格"
           @click="engine?.setShowGrid(!snapshot.showGrid)"
         >
-          {{ t('model3dPlugin.viewer.grid') }}
+          网格
         </button>
         <button
           type="button"
           :class="$style.btn"
           :disabled="!snapshot.hasModel"
-          :title="t('model3dPlugin.viewer.resetViewTitle')"
+          title="重置视角 (F)"
           @click="engine?.fitCameraToModel()"
         >
-          {{ t('model3dPlugin.viewer.resetView') }}
+          复位
         </button>
         <button
           type="button"
-          :class="[$style.btn, inspectorOpen && $style.active]"
+          :class="[$style.btn, nodesOpen && $style.active]"
           :disabled="!snapshot.hasModel"
-          :title="t('model3dPlugin.viewer.inspectorTitle')"
-          @click="inspectorOpen = !inspectorOpen"
+          title="显示/隐藏模型节点结构"
+          @click="nodesOpen = !nodesOpen"
         >
-          {{ t('model3dPlugin.viewer.inspector') }}
+          节点
         </button>
-        <span :class="$style.divider" />
-        <button
-          v-if="props.actions?.sendToChat"
-          type="button"
-          :class="$style.btn"
-          :disabled="!snapshot.hasModel"
-          :title="t('model3dPlugin.viewer.askScreenshotTitle')"
-          @click="handleSendScreenshot"
-        >
-          {{ t('model3dPlugin.viewer.askScreenshot') }}
-        </button>
-        <button
-          type="button"
-          :class="$style.btn"
-          :disabled="!snapshot.hasModel"
-          :title="t('model3dPlugin.viewer.exportGlbTitle')"
-          @click="handleExportGlb"
-        >
-          {{ t('model3dPlugin.viewer.exportGlb') }}
-        </button>
+        <template v-if="props.actions?.sendToChat">
+          <span :class="$style.divider" />
+          <button
+            type="button"
+            :class="$style.btn"
+            :disabled="!snapshot.hasModel"
+            title="截取当前视口并发送到对话框"
+            @click="handleSendScreenshot"
+          >
+            截图提问
+          </button>
+        </template>
       </div>
     </div>
 
@@ -403,16 +285,16 @@ onBeforeUnmount(() => {
 
         <div v-if="!snapshot.hasModel && !loading" :class="$style.emptyOverlay">
           <div :class="$style.emptyCard">
-            <div :class="$style.emptyTitle">{{ t('model3dPlugin.viewer.emptyTitle') }}</div>
-            <div :class="$style.emptyDesc">{{ t('model3dPlugin.viewer.emptyDesc') }}</div>
+            <div :class="$style.emptyTitle">拖入 3D 模型或点击打开</div>
+            <div :class="$style.emptyDesc">支持 GLB、GLTF、FBX、OBJ、STL，支持旋转缩放、线框查看与动画播放</div>
             <button type="button" :class="$style.primaryBtn" @click="triggerFilePicker">
-              {{ t('model3dPlugin.viewer.emptyAction') }}
+              选择模型文件
             </button>
           </div>
         </div>
 
-        <div v-if="loading" :class="$style.centerBadge">{{ t('model3dPlugin.viewer.parsing') }}</div>
-        <div v-if="draggingOver" :class="$style.dropOverlay">{{ t('model3dPlugin.viewer.dropHint') }}</div>
+        <div v-if="loading" :class="$style.centerBadge">正在解析 3D 模型…</div>
+        <div v-if="draggingOver" :class="$style.dropOverlay">松开以加载 3D 模型</div>
 
         <div v-if="errorText" :class="$style.errorBanner">
           <span>{{ errorText }}</span>
@@ -423,17 +305,20 @@ onBeforeUnmount(() => {
 
         <div v-if="snapshot.animation.names.length > 0" :class="$style.animBar">
           <button type="button" :class="$style.btn" @click="engine?.toggleAnimation()">
-            {{ snapshot.animation.playing ? t('model3dPlugin.viewer.pause') : t('model3dPlugin.viewer.play') }}
+            {{ snapshot.animation.playing ? '暂停' : '播放' }}
           </button>
-          <select
-            :class="$style.animSelect"
-            :value="snapshot.animation.activeIndex"
-            @change="engine?.selectAnimationClip(Number(($event.target as HTMLSelectElement).value))"
-          >
-            <option v-for="(name, idx) in snapshot.animation.names" :key="idx" :value="idx">
-              {{ name }}
-            </option>
-          </select>
+          <LxSelect
+            :model-value="snapshot.animation.activeIndex"
+            :options="animationOptions"
+            variant="popup"
+            size="sm"
+            placement="top"
+            panel-width="content"
+            :trigger-class="cssModule.animSelectTrigger"
+            :is-dark="props.isDark"
+            label="选择动画片段"
+            @update:model-value="onSelectAnimationClip"
+          />
         </div>
 
         <div v-if="snapshot.hasModel && statsSummary" :class="$style.statsBar">
@@ -442,86 +327,27 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <aside v-if="inspectorOpen && snapshot.hasModel" :class="$style.inspector">
+      <aside v-if="nodesOpen && snapshot.hasModel" :class="$style.inspector">
         <div :class="$style.section">
-          <div :class="$style.sectionTitle">{{ t('model3dPlugin.inspector.nodes', {count: snapshot.nodes.length}) }}</div>
+          <div :class="$style.sectionTitle">场景节点（{{ snapshot.nodes.length }}）</div>
           <div :class="$style.nodeList">
             <div
               v-for="node in snapshot.nodes"
               :key="node.uuid"
-              :class="[$style.nodeRow, snapshot.selectedUuid === node.uuid && $style.nodeSelected]"
+              :class="$style.nodeRow"
               :style="{paddingLeft: `${8 + Math.min(node.depth, 6) * 12}px`}"
-              @click="engine?.selectObjectByUuid(node.uuid)"
             >
               <span :class="$style.nodeName" :title="node.name">{{ node.name }}</span>
               <button
                 type="button"
                 :class="[$style.visBtn, !node.visible && $style.visOff]"
-                :title="node.visible ? t('model3dPlugin.inspector.hideNode') : t('model3dPlugin.inspector.showNode')"
-                @click.stop="engine?.toggleNodeVisibility(node.uuid)"
+                :title="node.visible ? '隐藏节点' : '显示节点'"
+                @click="engine?.toggleNodeVisibility(node.uuid)"
               >
-                {{ node.visible ? t('model3dPlugin.inspector.visibleShort') : t('model3dPlugin.inspector.hiddenShort') }}
+                {{ node.visible ? '显' : '隐' }}
               </button>
             </div>
           </div>
-        </div>
-
-        <div :class="$style.section">
-          <div :class="$style.sectionTitle">{{ t('model3dPlugin.inspector.materialTitle') }}</div>
-          <div v-if="snapshot.material" :class="$style.matForm">
-            <div :class="$style.selectedHint">{{ snapshot.selectedName }}</div>
-            <label :class="$style.field">
-              <span>{{ t('model3dPlugin.inspector.color') }}</span>
-              <input
-                type="color"
-                :value="snapshot.material.color"
-                :class="$style.colorInput"
-                @focus="engine?.beginMaterialEdit()"
-                @input="onColorInput"
-                @change="engine?.commitMaterialEdit()"
-              />
-            </label>
-            <label v-if="snapshot.material.hasPbr" :class="$style.field">
-              <span>{{ t('model3dPlugin.inspector.metalness', {value: snapshot.material.metalness.toFixed(2)}) }}</span>
-              <input
-                type="range"
-                min="0"
-                max="1"
-                step="0.01"
-                :value="snapshot.material.metalness"
-                @pointerdown="engine?.beginMaterialEdit()"
-                @input="onRangeInput('metalness', $event)"
-                @change="engine?.commitMaterialEdit()"
-              />
-            </label>
-            <label v-if="snapshot.material.hasPbr" :class="$style.field">
-              <span>{{ t('model3dPlugin.inspector.roughness', {value: snapshot.material.roughness.toFixed(2)}) }}</span>
-              <input
-                type="range"
-                min="0"
-                max="1"
-                step="0.01"
-                :value="snapshot.material.roughness"
-                @pointerdown="engine?.beginMaterialEdit()"
-                @input="onRangeInput('roughness', $event)"
-                @change="engine?.commitMaterialEdit()"
-              />
-            </label>
-            <label :class="$style.field">
-              <span>{{ t('model3dPlugin.inspector.opacity', {value: snapshot.material.opacity.toFixed(2)}) }}</span>
-              <input
-                type="range"
-                min="0.05"
-                max="1"
-                step="0.01"
-                :value="snapshot.material.opacity"
-                @pointerdown="engine?.beginMaterialEdit()"
-                @input="onRangeInput('opacity', $event)"
-                @change="engine?.commitMaterialEdit()"
-              />
-            </label>
-          </div>
-          <div v-else :class="$style.matEmpty">{{ t('model3dPlugin.inspector.materialHint') }}</div>
         </div>
       </aside>
     </div>
@@ -602,13 +428,14 @@ onBeforeUnmount(() => {
 }
 
 .active {
-  background: rgba(59, 130, 246, 0.16);
-  border-color: rgba(59, 130, 246, 0.45);
-  color: #60a5fa;
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.22);
+  font-weight: 500;
 }
 
 .light .active {
-  color: #2563eb;
+  background: rgba(24, 24, 27, 0.08);
+  border-color: rgba(24, 24, 27, 0.18);
 }
 
 .body {
@@ -653,7 +480,7 @@ onBeforeUnmount(() => {
 }
 
 .light .emptyCard {
-  background: rgba(255, 255, 255, 0.85);
+  background: rgba(255, 255, 255, 0.88);
 }
 
 .emptyTitle {
@@ -670,16 +497,26 @@ onBeforeUnmount(() => {
 .primaryBtn {
   margin-top: 4px;
   padding: 6px 14px;
-  border: 1px solid rgba(59, 130, 246, 0.5);
+  border: 1px solid rgba(255, 255, 255, 0.22);
   border-radius: 8px;
-  background: rgba(59, 130, 246, 0.16);
+  background: rgba(255, 255, 255, 0.08);
   color: inherit;
   font-size: var(--lx-font-size-xs, 12px);
   cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease;
 }
 
 .primaryBtn:hover {
-  background: rgba(59, 130, 246, 0.24);
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.light .primaryBtn {
+  border-color: rgba(24, 24, 27, 0.18);
+  background: rgba(24, 24, 27, 0.05);
+}
+
+.light .primaryBtn:hover {
+  background: rgba(24, 24, 27, 0.1);
 }
 
 .centerBadge {
@@ -699,9 +536,9 @@ onBeforeUnmount(() => {
   inset: 10px;
   display: grid;
   place-items: center;
-  border: 1.5px dashed #3b82f6;
+  border: 1.5px dashed rgba(161, 161, 170, 0.7);
   border-radius: 10px;
-  background: rgba(59, 130, 246, 0.12);
+  background: rgba(113, 113, 122, 0.12);
   font-size: var(--lx-font-size-md, 13px);
   font-weight: 500;
   pointer-events: none;
@@ -760,13 +597,10 @@ onBeforeUnmount(() => {
   border-color: rgba(0, 0, 0, 0.08);
 }
 
-.animSelect {
-  max-width: 160px;
+.animSelectTrigger {
+  max-width: 180px;
+  min-height: 22px;
   padding: 2px 6px;
-  border: 1px solid var(--file-line, rgba(128, 128, 128, 0.25));
-  border-radius: 6px;
-  background: transparent;
-  color: inherit;
   font-size: var(--lx-font-size-xs, 11px);
 }
 
@@ -793,7 +627,7 @@ onBeforeUnmount(() => {
 }
 
 .inspector {
-  width: 230px;
+  width: 220px;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
@@ -808,7 +642,6 @@ onBeforeUnmount(() => {
 
 .section {
   padding: 10px;
-  border-bottom: 1px solid var(--file-line, rgba(128, 128, 128, 0.16));
 }
 
 .sectionTitle {
@@ -819,8 +652,6 @@ onBeforeUnmount(() => {
 }
 
 .nodeList {
-  max-height: 220px;
-  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -833,15 +664,10 @@ onBeforeUnmount(() => {
   gap: 6px;
   padding: 4px 6px;
   border-radius: 6px;
-  cursor: pointer;
 }
 
 .nodeRow:hover {
-  background: rgba(128, 128, 128, 0.12);
-}
-
-.nodeSelected {
-  background: rgba(59, 130, 246, 0.18);
+  background: rgba(128, 128, 128, 0.1);
 }
 
 .nodeName {
@@ -864,41 +690,5 @@ onBeforeUnmount(() => {
 
 .visOff {
   opacity: 0.45;
-}
-
-.matForm {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.selectedHint {
-  font-size: var(--lx-font-size-xs, 11px);
-  font-weight: 500;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: var(--lx-font-size-xs, 11px);
-}
-
-.colorInput {
-  width: 100%;
-  height: 24px;
-  border: 1px solid var(--file-line, rgba(128, 128, 128, 0.25));
-  border-radius: 6px;
-  background: transparent;
-  cursor: pointer;
-}
-
-.matEmpty {
-  font-size: var(--lx-font-size-xs, 11px);
-  color: var(--file-muted, #8e8e93);
-  line-height: 1.5;
 }
 </style>
