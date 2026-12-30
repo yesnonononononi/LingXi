@@ -65,7 +65,7 @@ public class ApplicationEventStream {
         return emitter;
     }
 
-    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onSessionStateChanged(SessionStateChanged event) {
         for (SseEmitter emitter : connections) {
             send(emitter, "SESSION_STATE", event.session());
