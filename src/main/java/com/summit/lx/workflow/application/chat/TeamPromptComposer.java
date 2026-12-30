@@ -158,7 +158,7 @@ public final class TeamPromptComposer {
         if (others.isEmpty()) return emptyText;
 
         List<String> lines = others.stream().map(TeamPromptComposer::describeTeamMember).toList();
-        return "\n\n ### TEAM ROSTER" + String.join("\n", lines);
+        return rosterBlock("TEAM ROSTER", lines);
     }
 
     /**
@@ -173,8 +173,12 @@ public final class TeamPromptComposer {
         if (others.isEmpty()) return emptyText;
 
         List<String> teamDes = others.stream().map(TeamPromptComposer::describeAgent).toList();
-        return "\n\n ### " + title +
-                String.join("\n", teamDes);
+        return rosterBlock(title, teamDes);
+    }
+
+    /** 名单段拼接的唯一实现：标题独占一行，条目各自成行（标题与首条不得粘连）。 */
+    private static String rosterBlock(String title, List<String> lines) {
+        return "\n\n ### " + title + "\n" + String.join("\n", lines);
     }
 
     /**

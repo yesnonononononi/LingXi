@@ -40,7 +40,7 @@ class TeamPromptComposerTest {
         String commanderRoster = TeamPromptComposer.teamRoster(TEAM, 5L, "（空）");
         String memberRoster = TeamPromptComposer.teamRoster(TEAM, 6L, "（空）");
 
-        assertTrue(commanderRoster.contains("### TEAM ROSTER"));
+        assertTrue(commanderRoster.contains("### TEAM ROSTER\n"), "名单标题必须独占一行，不能和首条粘连");
         assertTrue(commanderRoster.contains("- id: 6") && commanderRoster.contains("- name: 架构师")
                         && commanderRoster.contains("- responsibility: 负责系统设计"),
                 "责任缺省时应回落为 Agent 自身描述");
