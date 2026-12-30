@@ -23,15 +23,6 @@ import {useSidePanelWidthGuard} from '../../composables/useSidePanelWidthGuard';
 import {resolveBackendOrigin} from '../../utils/apiConfig';
 import {isViewportVisible} from '../../utils/viewport';
 import {authFetch} from '../../utils/apiToken';
-import {
-  buildDiffDisplayItems,
-  DEFAULT_DIFF_FOLD_STEP,
-  mergeDiffOnly,
-  mergeFullFileDiff,
-  type DiffDisplayItem,
-  type DiffFoldReveal,
-  type MergedDiffLine,
-} from '../../utils/fileDiff';
 import {buildNearbyContext} from '../../utils/codeContext';
 import type {FileDiffContext, FileDiffView} from '../../utils/filePreviewDiffView';
 import {
@@ -40,7 +31,6 @@ import {
   resolveDiffEndpoint
 } from '../../utils/filePreviewDiffView';
 import {isMarkdownFile} from '../../utils/filePreviewMarkdown';
-import {escapeCodeHtml, highlightCodeLines, resolveCodeLang} from '../../utils/codeHighlight';
 import {relativePreviewPath} from '../../utils/filePreviewPath';
 import {t} from '../../i18n';
 import ProjectPagePreview from './ProjectPagePreview.vue';
@@ -48,6 +38,8 @@ import PreviewTabContextMenu from './PreviewTabContextMenu.vue';
 import PlanPreviewView from './PlanPreviewView.vue';
 import NewPreviewTabView from './NewPreviewTabView.vue';
 import BackgroundTaskOutputView from './BackgroundTaskOutputView.vue';
+import WorkspaceDiffReviewView from './WorkspaceDiffReviewView.vue';
+import DiffReviewWorkbench, {type DiffViewLayoutMode} from './DiffReviewWorkbench.vue';
 import WorkspaceFileTree from './WorkspaceFileTree.vue';
 import MarkdownRenderer from './MarkdownRenderer.vue';
 import LxSkeleton from '../common/LxSkeleton.vue';
@@ -57,9 +49,11 @@ import type {ActionMenuItem} from '../common/actionMenu';
 import CodeLineMenu from './CodeLineMenu.vue';
 import type {LineCommentDraft, LineCommentRange} from '../../types/lineReview';
 import {submitLineReview} from '../../services/lineReview';
+import {GitAPI} from '../../services/git';
+import {isOk} from '../../utils/api';
 import {toast} from '../../composables/useToast';
 import {HugeiconsIcon, type IconArray} from '@hugeicons/vue';
-import {ArrowDown01Icon, ArrowUp01Icon, ChevronsUpDown, FoldVerticalIcon} from '@hugeicons/core-free-icons';
+import {ChevronsUpDown, FoldVerticalIcon} from '@hugeicons/core-free-icons';
 
 /**
  * 预览面板外壳：统一胶囊 Tab 栏（文件 / 页面 / 实现计划 / 新标签页）、拖拽调宽、最大化。
@@ -118,7 +112,7 @@ const emit = defineEmits<{
   (e: 'activateTab', key: string): void;
   (e: 'closeUnifiedTab', tab: UnifiedPreviewTab): void;
   (e: 'createNewTab'): void;
-  (e: 'newTabAction', payload: { type: 'url' | 'page' | 'files'; tabId: string; url?: string }): void;
+  (e: 'newTabAction', payload: { type: 'url' | 'page' | 'files' | 'review'; tabId: string; url?: string }): void;
   (e: 'toggleTree'): void;
   (e: 'close'): void;
   (e: 'refresh', tab: FilePreviewTab): void;
@@ -160,6 +154,7 @@ const isFileMode = computed<boolean>(() => activeKind.value === 'file');
 const isPageMode = computed<boolean>(() => activeKind.value === 'page');
 const isPlanMode = computed<boolean>(() => activeKind.value === 'plan');
 const isTaskMode = computed<boolean>(() => activeKind.value === 'task');
+const isReviewMode = computed<boolean>(() => activeKind.value === 'review');
 const isNewMode = computed<boolean>(() => activeKind.value === 'new' || effectiveTabs.value.length === 0);
 const isPluginMode = computed<boolean>(() => activeKind.value === 'plugin');
 
@@ -206,6 +201,7 @@ const activeTaskTab = computed<TaskPreviewTab | undefined>(() =>
 const panelTitle = computed(() => {
   if (isPlanMode.value) return t('chat.plan.implementPlanTab');
   if (isTaskMode.value) return activeTaskTab.value?.title ?? t('chat.backgroundTasks.output');
+  if (isReviewMode.value) return t('filePreview.reviewTabTitle');
   if (isPageMode.value) return t('projectPagePreview.title');
   if (isPluginMode.value) return activeUnifiedTab.value?.title ?? t('filePreview.title');
   return t('filePreview.title');
@@ -531,6 +527,8 @@ onBeforeUnmount(() => {
 
 /** 当前标签是否带着「某次编辑」的上下文（由编辑工具行或产物清单打开时才有）。 */
 const editRef = computed(() => active.value?.request.edit);
+/** 当前标签是否带着 Git 分支差异上下文（由改动清单的「当前分支」页签点开时才有）。 */
+const gitDiffRef = computed(() => active.value?.request.gitDiff);
 /**
  * 当前标签是否带着「某次编辑」的上下文（由编辑工具行或产物清单打开时才有）。
  *
@@ -538,6 +536,9 @@ const editRef = computed(() => active.value?.request.edit);
  * 一片空白。图片的改动仍然随本轮清单出现在对话里，这里只保证点开它看到的是这张图本身。</p>
  */
 const hasEdit = computed(() => !!editRef.value && isFileMode.value && !activeImage.value);
+const hasGitDiff = computed(() => !!gitDiffRef.value && isFileMode.value && !activeImage.value);
+/** 只要携带编辑记录或 Git 差异定位，就具备差异视图能力。 */
+const hasDiffMode = computed(() => hasEdit.value || hasGitDiff.value);
 
 /** 单档差异的加载状态：三档各自记账，切回来不重复请求。 */
 interface DiffState {
@@ -575,7 +576,7 @@ const diffNoteVisible = computed<boolean>(() => diffView.value === 'latest'
   && Boolean(active.value?.data) && !currentDiff.value.loading && !currentDiff.value.error);
 const isMarkdown = computed<boolean>(() => isMarkdownFile(active.value?.name));
 const showMarkdownPreview = computed<boolean>(
-  () => isMarkdown.value && (!hasEdit.value || !isDiffMode.value) && markdownView.value === 'preview'
+  () => isMarkdown.value && (!hasDiffMode.value || !isDiffMode.value) && markdownView.value === 'preview'
 );
 
 /** 拼地址与请求只需要这三个字段。 */
@@ -596,7 +597,7 @@ const canUseLatest = computed<boolean>(() => canUseDiffView('latest', diffContex
 const reviewFiles = computed<FilePreviewReviewFile[]>(() => active.value?.request.review?.files ?? []);
 /** 只剩一个文件时列表没有导航价值，直接不占宽度。 */
 const reviewAvailable = computed<boolean>(() =>
-  isFileMode.value && hasEdit.value && isDiffMode.value && reviewFiles.value.length > 1);
+  isFileMode.value && hasDiffMode.value && isDiffMode.value && reviewFiles.value.length > 1);
 /** 用户收起过就记住：面板窄的时候有人只想看差异。 */
 const reviewCollapsed = ref(false);
 const reviewVisible = computed<boolean>(() => reviewAvailable.value && !reviewCollapsed.value);
@@ -622,162 +623,24 @@ const isActiveReviewFile = (file: FilePreviewReviewFile): boolean =>
  * 面板只发意图（标签与面板展开态都归宿主持有）。</p>
  */
 const openReviewFile = (file: FilePreviewReviewFile): void => {
-  if (!file.edit || isActiveReviewFile(file)) return;
+  if ((!file.edit && !file.gitDiff) || isActiveReviewFile(file)) return;
   emit('openEdit', {
     sessionId: active.value?.request.sessionId || props.sessionId || undefined,
     path: file.path,
-    edit: file.edit,
+    ...(file.edit ? {edit: file.edit} : {}),
+    ...(file.gitDiff ? {gitDiff: file.gitDiff} : {}),
     review: active.value?.request.review
   });
 };
 
-/**
- * 逐行差异结果：有当前全文就合并（完整文件 + 改动行嵌入）；拿不到全文时按记录里的差异本身渲染。
- *
- * <p>文件已不在磁盘上（本轮删掉的、事后被别处删掉的）时主进程只会回一句「不存在」，但那不是
- * 空面板的理由 —— 记录里还有这次改了什么，照它画出来。</p>
- */
-const mergedLines = computed<MergedDiffLine[]>(() => {
-  // 非差异视图不合并也不触发双侧 Shiki 着色：普通源码预览只走 CodePreview 一次高亮。
-  if (!isFileMode.value || !hasEdit.value || !isDiffMode.value) return [];
-  const text = activeText.value;
-  return text ? mergeFullFileDiff(text.content, currentDiff.value.text) : mergeDiffOnly(currentDiff.value.text);
-});
-
-/** 差异视图中已被用户手动展开的折叠块 ID 集合；换文件或切档时重置。 */
-const expandedDiffFolds = ref<Set<string>>(new Set());
-/** 差异视图中各折叠块已按步长向上/向下披露的行数。 */
-const partialDiffReveals = ref<Map<string, DiffFoldReveal>>(new Map());
-
-watch(mergedLines, () => {
-  if (expandedDiffFolds.value.size > 0) {
-    expandedDiffFolds.value = new Set();
-  }
-  if (partialDiffReveals.value.size > 0) {
-    partialDiffReveals.value = new Map();
-  }
-});
-
-const allDiffFoldIds = computed<string[]>(() =>
-  buildDiffDisplayItems(mergedLines.value)
-    .filter((item): item is Extract<DiffDisplayItem, { kind: 'fold' }> => item.kind === 'fold')
-    .map(item => item.id),
-);
-
-const hasAnyDiffFold = computed<boolean>(() => allDiffFoldIds.value.length > 0);
-
-const diffDisplayItems = computed<DiffDisplayItem[]>(() =>
-  buildDiffDisplayItems(mergedLines.value, expandedDiffFolds.value, {
-    partialReveals: partialDiffReveals.value,
-  }),
-);
-
-const allDiffFoldsExpanded = computed<boolean>(() =>
-  hasAnyDiffFold.value && diffDisplayItems.value.every(item => item.kind !== 'fold'),
-);
-
-const expandDiffFold = (foldId: string): void => {
-  const next = new Set(expandedDiffFolds.value);
-  next.add(foldId);
-  expandedDiffFolds.value = next;
-};
-
-const revealDiffFoldStep = (foldId: string, direction: 'up' | 'down'): void => {
-  const next = new Map(partialDiffReveals.value);
-  const current = next.get(foldId) ?? {};
-  next.set(foldId, {
-    top: (current.top ?? 0) + (direction === 'down' ? DEFAULT_DIFF_FOLD_STEP : 0),
-    bottom: (current.bottom ?? 0) + (direction === 'up' ? DEFAULT_DIFF_FOLD_STEP : 0),
-  });
-  partialDiffReveals.value = next;
-};
-
+/** 差异视图布局：合并（Unified）或严格 50/50 分栏（Split），复用公共 DiffReviewWorkbench。 */
+const diffLayoutMode = ref<DiffViewLayoutMode>('unified');
+const diffWorkbenchRef = ref<InstanceType<typeof DiffReviewWorkbench> | null>(null);
+const hasAnyDiffFold = computed<boolean>(() => Boolean(diffWorkbenchRef.value?.hasAnyDiffFold));
+const allDiffFoldsExpanded = computed<boolean>(() => Boolean(diffWorkbenchRef.value?.allDiffFoldsExpanded));
 const toggleAllDiffFolds = (): void => {
-  if (allDiffFoldsExpanded.value) {
-    expandedDiffFolds.value = new Set();
-    partialDiffReveals.value = new Map();
-    return;
-  }
-  expandedDiffFolds.value = new Set(allDiffFoldIds.value);
-  partialDiffReveals.value = new Map();
+  diffWorkbenchRef.value?.toggleAllDiffFolds();
 };
-
-const diffFoldLabel = (item: Extract<DiffDisplayItem, { kind: 'fold' }>): string => {
-  const count = String(item.lineCount);
-  if (item.zone === 'head') return t('filePreview.diffFoldExpandHead', {count});
-  if (item.zone === 'tail') return t('filePreview.diffFoldExpandTail', {count});
-  return t('filePreview.diffFoldExpand', {count});
-};
-
-const diffFoldRange = (item: Extract<DiffDisplayItem, { kind: 'fold' }>): string => {
-  if (item.startLineNumber === null || item.endLineNumber === null) return '';
-  return t('filePreview.diffFoldRange', {
-    start: String(item.startLineNumber),
-    end: String(item.endLineNumber),
-  });
-};
-
-const codeLanguage = computed<string>(() => resolveCodeLang(active.value?.name ?? ''));
-
-/** 差异视图的逐行 HTML：与 `mergedLines` 同下标对齐，着色不参与合并逻辑。 */
-const diffLineHtml = ref<string[]>([]);
-/** 只认最后一次请求的结果：切档 / 换文件 / 换主题都会让前一发算完的结果失效。 */
-let diffHighlightSeq = 0;
-
-/**
- * 重新着色整份差异视图。
- *
- * <p>入参是「整份文件」而不是单行：跨行结构（块注释、模板字符串、`.vue` 的 `<script>` 段）
- * 只有整份切片才认得出，逐行喂高亮库等于让它猜。</p>
- *
- * <p>新旧两侧各切一次：删除行在新文件里已经不存在，只能从差异还原出旧文件再着色；
- * 上下文行两侧都有，各取各那份，行号才不会串。</p>
- *
- * <p><b>两侧都从 `mergedLines` 自己拼</b>：hunk 与磁盘内容对不上时（历史轮次、文件随后又被改过），
- * 非删除行并不等于磁盘那份文本。直接喂磁盘原文再按游标回填，会把别的行硬塞给 `+` 行，
- * 新增内容消失、后续上下文行错位甚至重复。</p>
- */
-const refreshDiffHighlight = async (): Promise<void> => {
-  const seq = ++diffHighlightSeq;
-  const lines = mergedLines.value;
-  if (!lines.length) {
-    diffLineHtml.value = [];
-    return;
-  }
-  const language = codeLanguage.value;
-  const isDark = props.isDark;
-  // 先铺纯文本：切档时宁可短暂无色，也不要把上一份文件的着色留在屏幕上。逐行转义同样与 `mergedLines` 同下标。
-  diffLineHtml.value = lines.map(line => escapeCodeHtml(line.text));
-  try {
-    const [newLines, oldLines] = await Promise.all([
-      highlightCodeLines(lines.filter(line => line.kind !== 'del').map(line => line.text).join('\n'), language, isDark),
-      highlightCodeLines(lines.filter(line => line.kind !== 'add').map(line => line.text).join('\n'), language, isDark),
-    ]);
-    if (seq !== diffHighlightSeq) return;
-    const html: string[] = [];
-    let newIndex = 0;
-    let oldIndex = 0;
-    for (const line of lines) {
-      if (line.kind === 'add') {
-        html.push(newLines[newIndex++] ?? escapeCodeHtml(line.text));
-        continue;
-      }
-      if (line.kind === 'del') {
-        html.push(oldLines[oldIndex++] ?? escapeCodeHtml(line.text));
-        continue;
-      }
-      newIndex++;
-      oldIndex++;
-      html.push(newLines[newIndex - 1] ?? escapeCodeHtml(line.text));
-    }
-    diffLineHtml.value = html;
-  } catch (error) {
-    // 语法包按需分包加载：某个语言包缺失时保留纯文本，别把整块差异视图一起废掉。
-    console.warn('[preview] 代码着色失败，已退回纯文本', error);
-  }
-};
-
-watch([mergedLines, codeLanguage, () => props.isDark], () => void refreshDiffHighlight(), {immediate: true});
 
 const apiBase = (): string => resolveBackendOrigin();
 
@@ -787,6 +650,38 @@ const apiBase = (): string => resolveBackendOrigin();
  * <p>差异不进入事件流（全文会击穿单帧预算），面板打开或切档时才现取。</p>
  */
 const loadDiff = async (view: FileDiffView): Promise<void> => {
+  // Git 差异视图只走 GitAPI.diff，不走轮次编辑记录端点。
+  if (view === 'turn' && hasGitDiff.value && !hasEdit.value) {
+    const git = gitDiffRef.value;
+    if (!git) return;
+    const state = turnDiff.value;
+    if (state.loaded || state.loading) return;
+    state.loading = true;
+    state.error = '';
+    try {
+      const res = await GitAPI.diff({
+        cwd: git.cwd,
+        filePath: git.filePath,
+        scope: git.scope,
+        ...(git.baseRef ? {baseRef: git.baseRef} : {}),
+      });
+      if (!isOk(res?.code) || !res.data) throw new Error('empty git diff');
+      if (res.data.binary) {
+        state.error = t('filePreview.diffBinary');
+        state.loaded = true;
+        return;
+      }
+      state.text = res.data.patch ?? '';
+      state.truncated = !!res.data.truncated;
+      state.loaded = true;
+    } catch {
+      state.error = t('filePreview.diffUnavailable');
+    } finally {
+      state.loading = false;
+    }
+    return;
+  }
+
   const context = diffContext();
   if (!canUseDiffView(view, context)) return;
   const state = view === 'latest' ? latestDiff.value : turnDiff.value;
@@ -815,7 +710,8 @@ const loadDiff = async (view: FileDiffView): Promise<void> => {
 
 /** 切档：源码档不发请求；不可用的档位直接忽略（按钮本身也会禁用）。 */
 const setDiffView = (view: FileDiffView): void => {
-  if (!canUseDiffView(view, diffContext())) return;
+  const allowed = (view === 'turn' && hasGitDiff.value) || canUseDiffView(view, diffContext());
+  if (!allowed) return;
   diffView.value = view;
   if (view === 'source' && isMarkdown.value) {
     markdownView.value = 'source';
@@ -823,10 +719,10 @@ const setDiffView = (view: FileDiffView): void => {
   void loadDiff(view);
 };
 
-/** 切换 Markdown 预览/源码：带编辑上下文时同步切出差异模式，确保视图立即响应。 */
+/** 切换 Markdown 预览/源码：带编辑或 Git 差异上下文时同步切出差异模式，确保视图立即响应。 */
 const selectMarkdownView = (mode: MarkdownViewMode): void => {
   markdownView.value = mode;
-  if (hasEdit.value) {
+  if (hasDiffMode.value) {
     diffView.value = 'source';
   }
 };
@@ -842,6 +738,12 @@ const editIdentity = computed<string>(() => {
   return edit ? `${edit.executionId}/${edit.recordId}` : '';
 });
 
+/** 当前标签对应的 Git 差异标识：同一文件切换未暂存/已暂存、基线或刷新版本时触发重取。 */
+const gitDiffIdentity = computed<string>(() => {
+  const git = gitDiffRef.value;
+  return git ? `${git.cwd}|${git.filePath}|${git.scope}|${git.baseRef ?? ''}|${git.revision ?? 0}` : '';
+});
+
 /** 清空三档差异状态：换文件、换记录都必须先清，「已加载」标记留着就不会重取。 */
 const resetDiffState = (): void => {
   turnDiff.value = emptyDiffState();
@@ -851,8 +753,8 @@ const resetDiffState = (): void => {
   markdownView.value = active.value?.lineAnchor ? 'source' : 'preview';
 };
 
-/** 换文件或换编辑记录时重取差异；默认回到「本次改动」（带行定位时直接看源码）。 */
-watch([activeFileIdResolved, editIdentity], () => {
+/** 换文件、换编辑记录或换 Git 差异范围时重取差异；默认回到差异视图（带行定位时直接看源码）。 */
+watch([activeFileIdResolved, editIdentity, gitDiffIdentity], () => {
   resetDiffState();
   void loadDiff('turn');
 }, {immediate: true});
@@ -862,7 +764,7 @@ const refreshActive = (): void => {
   const tab = active.value;
   if (!tab) return;
   emit('refresh', tab);
-  if (!hasEdit.value || !isDiffMode.value) return;
+  if (!hasDiffMode.value || !isDiffMode.value) return;
   if (diffView.value === 'latest') {
     latestDiff.value = emptyDiffState();
     latestIsCurrent.value = false;
@@ -875,7 +777,7 @@ const refreshActive = (): void => {
 watch(() => active.value?.lineAnchor?.seq, (seq) => {
   if (!seq) return;
   markdownView.value = 'source';
-  if (hasEdit.value) {
+  if (hasDiffMode.value) {
     diffView.value = 'source';
   }
 });
@@ -1219,6 +1121,12 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
               <rect x="3" y="4" width="18" height="16" rx="4" />
               <path stroke-linecap="round" stroke-linejoin="round" d="m7 9 3 3-3 3m5 0h4" />
             </svg>
+            <svg v-else-if="tab.kind === 'review'" class="unified-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+              <circle cx="6" cy="6" r="2.5" />
+              <circle cx="18" cy="18" r="2.5" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 8.5v9M13 6h3.5A1.5 1.5 0 0 1 18 7.5v8" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="m15 4-2 2 2 2" />
+            </svg>
             <!-- 插件标签自带图标（24x24 描边 path），没给就用下面的通用地球图标 -->
             <svg v-else-if="tab.iconPath" class="unified-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
               <path stroke-linecap="round" stroke-linejoin="round" :d="tab.iconPath" />
@@ -1320,8 +1228,8 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
           <strong>{{ active.name }}</strong>
         </div>
         <div class="toolbar-actions">
-          <!-- 差异/视图切换：普通 Markdown 文件展示「预览 / 源码」；带编辑上下文时展示差异档位（Markdown 额外带「预览」） -->
-          <div v-if="hasEdit || isMarkdown" class="mode-switch" role="group" :aria-label="hasEdit ? t('filePreview.diffViews') : t('filePreview.markdownAria')">
+          <!-- 差异/视图切换：普通 Markdown 文件展示「预览 / 源码」；带编辑或 Git 差异上下文时展示差异档位 -->
+          <div v-if="hasDiffMode || isMarkdown" class="mode-switch" role="group" :aria-label="hasDiffMode ? t('filePreview.diffViews') : t('filePreview.markdownAria')">
             <button
               v-if="isMarkdown"
               type="button"
@@ -1340,14 +1248,40 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
               >{{ t('filePreview.viewLatestChange') }}</button>
             </template>
             <button
+              v-else-if="hasGitDiff"
+              type="button"
+              :aria-pressed="diffView === 'turn'"
+              @click="setDiffView('turn')"
+            >{{ t('filePreview.viewGitDiff') }}</button>
+            <button
               type="button"
               data-testid="file-preview-source-btn"
-              :aria-pressed="(!hasEdit || diffView === 'source') && !showMarkdownPreview"
-              @click="hasEdit ? setDiffView('source') : selectMarkdownView('source')"
+              :aria-pressed="(!hasDiffMode || diffView === 'source') && !showMarkdownPreview"
+              @click="hasDiffMode ? setDiffView('source') : selectMarkdownView('source')"
             >{{ t('filePreview.viewSource') }}</button>
           </div>
+          <!-- 差异布局切换：与工作区 Diff 审查页共用的合并 / 分栏切换 -->
+          <div
+            v-if="hasDiffMode && isDiffMode"
+            class="mode-switch"
+            role="group"
+            :aria-label="t('filePreview.diffViews')"
+          >
+            <button
+              type="button"
+              data-testid="file-preview-diff-unified"
+              :aria-pressed="diffLayoutMode === 'unified'"
+              @click="diffLayoutMode = 'unified'"
+            >{{ t('filePreview.reviewDiffUnified') }}</button>
+            <button
+              type="button"
+              data-testid="file-preview-diff-split"
+              :aria-pressed="diffLayoutMode === 'split'"
+              @click="diffLayoutMode = 'split'"
+            >{{ t('filePreview.reviewDiffSplit') }}</button>
+          </div>
           <button
-            v-if="hasEdit && isDiffMode && hasAnyDiffFold"
+            v-if="hasDiffMode && isDiffMode && hasAnyDiffFold"
             type="button"
             class="topbar-icon-btn diff-fold-all-btn"
             data-testid="diff-fold-toggle-all"
@@ -1382,115 +1316,70 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
       </div>
       <div class="code-preview" :role="active ? 'tabpanel' : undefined" :aria-label="t('filePreview.codeAria')">
         <template v-if="active">
-          <!-- 差异视图：完整文件逐行渲染，本次改动行红绿标注 -->
-          <!-- 差异视图：左侧完整文件逐行渲染（本次改动行红绿标注），右侧同轮改动文件列表 -->
-          <div v-if="hasEdit && isDiffMode" class="diff-workbench">
-            <!-- 左列：说明条是面板的标题栏，留在滚动区之外；只有正文参与横向/纵向滚动 -->
-            <div class="diff-main">
+          <!-- 差异视图：复用公共 DiffReviewWorkbench（左清单右 Diff、纯白主题底色、合并/分栏切换） -->
+          <DiffReviewWorkbench
+            v-if="hasDiffMode && isDiffMode"
+            ref="diffWorkbenchRef"
+            :showSidebar="reviewVisible"
+            :patch="currentDiff.text"
+            :fullText="activeText?.content"
+            :fileName="active.name"
+            :isDark="isDark"
+            :mode="diffLayoutMode"
+            :loading="currentDiff.loading"
+            :error="currentDiff.error"
+            :truncated="currentDiff.truncated"
+          >
+            <template #sidebar>
+              <div class="flex min-h-0 flex-1 flex-col" data-testid="file-preview-review">
+                <header class="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-lx-border-subtle px-2.5 text-lx-fs-xs">
+                  <span class="flex min-w-0 items-center gap-1.5">
+                    <span class="font-semibold text-lx-primary">{{ t('turnFileChanges.title') }}</span>
+                    <span class="truncate text-lx-muted">{{ t('turnFileChanges.fileCount', {count: String(reviewFiles.length)}) }}</span>
+                  </span>
+                  <span class="inline-flex shrink-0 items-center gap-1 font-mono text-lx-fs-xs tabular-nums">
+                    <span class="text-lx-diff-add-ink">+{{ reviewTotals.plusLines }}</span>
+                    <span class="text-lx-diff-del-ink">-{{ reviewTotals.minusLines }}</span>
+                  </span>
+                </header>
+                <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1.5 [scrollbar-gutter:stable]">
+                  <div class="flex flex-col gap-0.5">
+                    <button
+                      v-for="file in reviewFiles"
+                      :key="file.path"
+                      type="button"
+                      :title="file.path"
+                      :aria-current="isActiveReviewFile(file) ? 'true' : undefined"
+                      data-testid="file-preview-review-row"
+                      :class="[
+                        'review-row flex h-[40px] w-full shrink-0 cursor-pointer items-center justify-between gap-2 text-left transition-colors',
+                        isActiveReviewFile(file) && 'is-active',
+                      ]"
+                      @click="openReviewFile(file)"
+                    >
+                      <span class="flex min-w-0 flex-1 flex-col justify-center">
+                        <span :class="['truncate text-lx-fs-sm', file.deleted ? 'text-lx-faint line-through' : 'text-lx-primary']">
+                          {{ file.name }}
+                        </span>
+                        <span v-if="file.dir" class="truncate text-lx-fs-2xs text-lx-faint">{{ file.dir }}</span>
+                      </span>
+                      <span class="inline-flex shrink-0 items-center gap-1 font-mono text-lx-fs-xs leading-none tabular-nums">
+                        <span class="text-lx-diff-add-ink">+{{ file.plusLines }}</span>
+                        <span class="text-lx-diff-del-ink">-{{ file.minusLines }}</span>
+                      </span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </template>
+
+            <template #header>
               <!-- 「最新改动」可能属于别的轮次：不说明就会出现「数字是哪一轮」的误会 -->
               <div v-if="diffNoteVisible" class="diff-note" role="status">
                 {{ latestIsCurrent ? t('filePreview.latestIsCurrent') : t('filePreview.latestFromOtherTurn') }}
               </div>
-              <div class="diff-preview">
-                <LxSkeleton v-if="currentDiff.loading" variant="code" :rows="10" :label="t('filePreview.diffLoading')" class="px-4 py-3" />
-                <div v-else-if="currentDiff.error" class="preview-placeholder">{{ currentDiff.error }}</div>
-                <div v-else-if="!mergedLines.length" class="preview-placeholder">{{ t('filePreview.noContent') }}</div>
-                <div v-else class="diff-lines">
-                  <template
-                    v-for="item in diffDisplayItems"
-                    :key="item.kind === 'fold' ? `fold-${item.id}` : `line-${item.index}`"
-                  >
-                    <div
-                      v-if="item.kind === 'fold'"
-                      class="diff-fold"
-                      data-testid="diff-fold-row"
-                    >
-                      <span class="diff-no diff-fold-gutter" aria-hidden="true">⋮</span>
-                      <span class="diff-fold-track">
-                        <span class="diff-fold-rule" aria-hidden="true"></span>
-                        <span class="diff-fold-center">
-                          <button
-                            type="button"
-                            class="diff-fold-content"
-                            data-testid="diff-fold-toggle"
-                            @click="expandDiffFold(item.id)"
-                          >
-                            <HugeiconsIcon :icon="ChevronsUpDown as IconArray" :size="13" :stroke-width="1.9" />
-                            <span>{{ diffFoldLabel(item) }}</span>
-                            <span v-if="diffFoldRange(item)" class="diff-fold-range">{{ diffFoldRange(item) }}</span>
-                          </button>
-                          <template v-if="item.lineCount > DEFAULT_DIFF_FOLD_STEP">
-                            <button
-                              v-if="item.zone === 'head' || item.zone === 'mid'"
-                              type="button"
-                              class="diff-fold-step"
-                              data-testid="diff-fold-reveal-up"
-                              :title="t('filePreview.diffFoldRevealUp', {count: String(DEFAULT_DIFF_FOLD_STEP)})"
-                              :aria-label="t('filePreview.diffFoldRevealUp', {count: String(DEFAULT_DIFF_FOLD_STEP)})"
-                              @click="revealDiffFoldStep(item.id, 'up')"
-                            >
-                              <HugeiconsIcon :icon="ArrowUp01Icon as IconArray" :size="12" :stroke-width="2" />
-                              <span>+{{ DEFAULT_DIFF_FOLD_STEP }}</span>
-                            </button>
-                            <button
-                              v-if="item.zone === 'tail' || item.zone === 'mid'"
-                              type="button"
-                              class="diff-fold-step"
-                              data-testid="diff-fold-reveal-down"
-                              :title="t('filePreview.diffFoldRevealDown', {count: String(DEFAULT_DIFF_FOLD_STEP)})"
-                              :aria-label="t('filePreview.diffFoldRevealDown', {count: String(DEFAULT_DIFF_FOLD_STEP)})"
-                              @click="revealDiffFoldStep(item.id, 'down')"
-                            >
-                              <HugeiconsIcon :icon="ArrowDown01Icon as IconArray" :size="12" :stroke-width="2" />
-                              <span>+{{ DEFAULT_DIFF_FOLD_STEP }}</span>
-                            </button>
-                          </template>
-                        </span>
-                        <span class="diff-fold-rule" aria-hidden="true"></span>
-                      </span>
-                    </div>
-                    <div v-else class="diff-line" :class="`is-${item.line.kind}`">
-                      <span class="diff-no">{{ item.line.lineNumber ?? '' }}</span>
-                      <span class="diff-sigil">{{ item.line.kind === 'add' ? '+' : item.line.kind === 'del' ? '-' : '' }}</span>
-                      <span class="diff-text" v-html="diffLineHtml[item.index]"></span>
-                    </div>
-                  </template>
-                </div>
-              </div>
-            </div>
-            <!-- 同轮改动列表：一份清单里点进来的，就在同一份清单里横向切换，不必回对话再点一次 -->
-            <aside v-if="reviewVisible" class="diff-review" data-testid="file-preview-review">
-              <header class="diff-review-head">
-                <span class="diff-review-title">{{ t('turnFileChanges.title') }}</span>
-                <span class="diff-review-count">{{ t('turnFileChanges.fileCount', {count: String(reviewFiles.length)}) }}</span>
-                <span class="diff-review-total">
-                  <span class="is-add">+{{ reviewTotals.plusLines }}</span>
-                  <span class="is-del">-{{ reviewTotals.minusLines }}</span>
-                </span>
-              </header>
-              <div class="diff-review-list">
-                <button
-                  v-for="file in reviewFiles"
-                  :key="file.path"
-                  type="button"
-                  class="diff-review-file"
-                  :class="{'is-active': isActiveReviewFile(file)}"
-                  :title="file.path"
-                  data-testid="file-preview-review-row"
-                  @click="openReviewFile(file)"
-                >
-                  <span class="diff-review-name">
-                    <span class="diff-review-name-text" :class="{'is-deleted': file.deleted}">{{ file.name }}</span>
-                  </span>
-                  <span class="diff-review-file-stat">
-                    <span class="is-add">+{{ file.plusLines }}</span>
-                    <span class="is-del">-{{ file.minusLines }}</span>
-                  </span>
-                  <span v-if="file.dir" class="diff-review-dir">{{ file.dir }}</span>
-                </button>
-              </div>
-            </aside>
-          </div>
+            </template>
+          </DiffReviewWorkbench>
           <div
             v-if="activeText && showMarkdownPreview"
             class="markdown-preview"
@@ -1521,7 +1410,7 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
             </template>
           </ImageViewport>
           <CodePreview
-            v-show="!!activeText && !(hasEdit && isDiffMode) && !showMarkdownPreview"
+            v-show="!!activeText && !(hasDiffMode && isDiffMode) && !showMarkdownPreview"
             :tabs="tabs" :activeId="activeFileIdResolved" :isDark="isDark"
             :commentedRanges="commentedRanges"
             :editingComment="editingComment"
@@ -1531,14 +1420,13 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
             @remove-comment="removeLineComment"
             @cancel-comment="editingRange = null"
           />
-          <template v-if="!(hasEdit && isDiffMode)">
+          <template v-if="!(hasDiffMode && isDiffMode)">
             <LxSkeleton v-if="active.loading && !active.data" variant="code" :rows="10" :label="t('filePreview.reading')" class="px-4 py-3" />
             <div v-else-if="!active.data" class="preview-placeholder">{{ t('filePreview.noContent') }}</div>
           </template>
         </template>
         <div v-else class="preview-placeholder">{{ t('filePreview.noOpenFile') }}</div>
       </div>
-      <div v-if="hasEdit && currentDiff.truncated && isDiffMode" class="preview-truncated">{{ t('filePreview.diffTruncated') }}</div>
       <!-- 行评论送审栏：只有真的要发的时候才占位，平时不挤压代码区 -->
       <div v-if="activeLineComments.length" class="line-review-bar" data-testid="line-review-bar">
         <span class="line-review-summary">{{ t('filePreview.lineCommentCount', {count: activeLineComments.length}) }}</span>
@@ -1570,6 +1458,7 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
       :isDark="isDark"
       class="page-preview-frame"
       @openFiles="emit('newTabAction', { type: 'files', tabId: '' })"
+      @openReview="emit('newTabAction', { type: 'review', tabId: '' })"
       @activateFile="emit('activateTab', `file:${$event}`)"
       @activatePlan="emit('activateTab', `plan:${$event}`)"
     />
@@ -1588,6 +1477,13 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
       :taskId="activeTaskTab.id"
       class="task-output-frame"
     />
+    <WorkspaceDiffReviewView
+      v-if="isReviewMode"
+      :workspaceDir="workspaceDir"
+      :sessionId="sessionId"
+      :isDark="isDark"
+      @openFile="emit('openEdit', $event)"
+    />
     <NewPreviewTabView
       v-if="isNewMode"
       :fileTabs="tabs"
@@ -1598,6 +1494,7 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
       @openUrl="emit('newTabAction', { type: 'url', tabId: activeTargetId, url: $event })"
       @openPage="emit('newTabAction', { type: 'page', tabId: activeTargetId })"
       @openFiles="emit('newTabAction', { type: 'files', tabId: activeTargetId })"
+      @openReview="emit('newTabAction', { type: 'review', tabId: activeTargetId })"
       @activateFile="emit('activateTab', `file:${$event}`)"
       @activatePlan="emit('activateTab', `plan:${$event}`)"
     />
@@ -1830,6 +1727,19 @@ button:disabled { opacity: .4; cursor: default; }
   border-radius: 6px;
   text-align: left;
   color: var(--file-ink);
+}
+/* 本轮改动文件行：显式覆盖本组件顶部未分层 button 规则，避免背景色与圆角被冲掉 */
+.review-row {
+  padding: 0 8px;
+  border-radius: 8px;
+  background: transparent;
+}
+.review-row:hover {
+  background: var(--lx-surface-hover);
+}
+.review-row.is-active,
+.review-row.is-active:hover {
+  background: var(--lx-surface-selected);
 }
 .diff-review-file:hover { background: var(--file-tab); }
 .diff-review-file.is-active { background: var(--file-line); color: var(--file-ink-hover); font-weight: 600; }

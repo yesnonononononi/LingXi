@@ -5,6 +5,7 @@ import type {ProjectPagePreviewApi} from '../types/projectPagePreview';
 import type {
   NewPreviewTab,
   PlanPreviewTab,
+  ReviewPreviewTab,
   TaskPreviewTab,
   UnifiedPreviewTab,
 } from '../types/previewPanel';
@@ -40,6 +41,7 @@ export function useUnifiedPreviewTabs(options: UseUnifiedPreviewTabsOptions) {
   const activeTabKey = ref<string>('');
   const planTabs = ref<PlanPreviewTab[]>([]);
   const taskTabs = ref<TaskPreviewTab[]>([]);
+  const reviewTabs = ref<ReviewPreviewTab[]>([]);
   const newTabs = ref<NewPreviewTab[]>([]);
   /** 右侧工作区目录树的展开态：面板级状态，不占标签位。 */
   const fileTreeOpen = ref(false);
@@ -213,6 +215,7 @@ export function useUnifiedPreviewTabs(options: UseUnifiedPreviewTabsOptions) {
     const pageMap = new Map(pagePreview.tabs.value.map(tab => [`page:${tab.id}`, tab]));
     const planMap = new Map(livePlanTabs.value.map(tab => [`plan:${tab.id}`, tab]));
     const taskMap = new Map(taskTabs.value.map(tab => [`task:${tab.id}`, tab]));
+    const reviewMap = new Map(reviewTabs.value.map(tab => [`review:${tab.id}`, tab]));
     const newMap = new Map(newTabs.value.map(tab => [`new:${tab.id}`, tab]));
     const pluginMap = new Map(pluginPanelTabs.map(tab => [tab.key, tab]));
 
@@ -241,6 +244,9 @@ export function useUnifiedPreviewTabs(options: UseUnifiedPreviewTabsOptions) {
       } else if (key.startsWith('task:')) {
         const tab = taskMap.get(key);
         if (tab) result.push({ key, kind: 'task', targetId: tab.id, title: tab.title });
+      } else if (key.startsWith('review:')) {
+        const tab = reviewMap.get(key);
+        if (tab) result.push({ key, kind: 'review', targetId: tab.id, title: tab.title });
       } else if (key.startsWith('new:')) {
         const tab = newMap.get(key);
         if (tab) result.push({ key, kind: 'new', targetId: tab.id, title: tab.title });
@@ -362,6 +368,27 @@ export function useUnifiedPreviewTabs(options: UseUnifiedPreviewTabsOptions) {
     showPreviewPanel();
   };
 
+  /** 打开（或复用）工作区 Diff 审查标签；从空白页进入时原地替换该空白页。 */
+  const openReviewPreview = (replaceTabId?: string): void => {
+    const id = 'workspace';
+    const title = t('filePreview.reviewTabTitle');
+    const existing = reviewTabs.value.find(item => item.id === id);
+    if (existing) existing.title = title;
+    else reviewTabs.value.push({ id, title });
+
+    const key = `review:${id}`;
+    const explicitReplace = replaceTabId ? `new:${replaceTabId}` : '';
+    const target = explicitReplace || (isBlankTabKey(activeTabKey.value) ? activeTabKey.value : '');
+    if (target.startsWith('new:')) {
+      const replacedId = target.slice(4);
+      newTabs.value = newTabs.value.filter(tab => tab.id !== replacedId);
+    } else if (target.startsWith('page:')) {
+      pagePreview.closeTab(target.slice(5));
+    }
+    ensureInOrder(key, target || undefined);
+    activateTab(key);
+  };
+
   /** 展开右侧目录树并确保面板可见（新标签页的「文件」卡片走的也是这里）。 */
   const openFileTree = (): void => {
     fileTreeOpen.value = true;
@@ -397,11 +424,15 @@ export function useUnifiedPreviewTabs(options: UseUnifiedPreviewTabsOptions) {
     showPreviewPanel();
   };
 
-  const handleNewTabAction = (payload: { type: 'url' | 'page' | 'files'; tabId: string; url?: string }): void => {
+  const handleNewTabAction = (payload: { type: 'url' | 'page' | 'files' | 'review'; tabId: string; url?: string }): void => {
     // 宿主先把卡片点击转成事件，允许插件接管打开逻辑（含 replaceKey 顶掉空白页）。
     if (globalEventBus.bail('preview/new-tab', payload)) return;
     if (payload.type === 'files') {
       openFileTree();
+      return;
+    }
+    if (payload.type === 'review') {
+      openReviewPreview(payload.tabId);
       return;
     }
     openPageFromNewTab(payload.tabId, payload.type === 'url' ? payload.url : undefined);
@@ -417,6 +448,8 @@ export function useUnifiedPreviewTabs(options: UseUnifiedPreviewTabsOptions) {
       planTabs.value = planTabs.value.filter(item => item.id !== tab.targetId);
     } else if (tab.kind === 'task') {
       taskTabs.value = taskTabs.value.filter(item => item.id !== tab.targetId);
+    } else if (tab.kind === 'review') {
+      reviewTabs.value = reviewTabs.value.filter(item => item.id !== tab.targetId);
     } else if (tab.kind === 'new') {
       newTabs.value = newTabs.value.filter(item => item.id !== tab.targetId);
     } else if (tab.kind === 'plugin') {
@@ -475,6 +508,7 @@ export function useUnifiedPreviewTabs(options: UseUnifiedPreviewTabsOptions) {
     planTabs: livePlanTabs,
     taskTabs,
     openTaskPreview,
+    openReviewPreview,
     showPreviewPanel,
     togglePreviewPanel,
     closePreviewPanel,

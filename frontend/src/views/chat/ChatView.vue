@@ -349,8 +349,10 @@
           v-model:open="isChangeListOpen"
           :turnId="lastTurnId"
           :sessionId="currentActiveSession.id"
+          :workspaceDir="activeWorkspaceDir"
           :editRevision="lastTurnFileEditCount"
           :executing="currentActiveSession.runStatus === 'RUNNING'"
+          @committed="activeWorkspaceDir && void loadWorkspaceBranches(activeWorkspaceDir, { silent: true })"
         />
 
         <!-- 初始化数据加载失败：可见失败态（区别于「确实为空」，避免后端宕机时静默显示为空） -->
@@ -1214,6 +1216,16 @@ const handleSplitPaneBranch = async (sessionId: string, turnId: string): Promise
   await handleBranchSession(turnId, sessionId);
 };
 
+/** 某条会话的实际物理工作目录（优先会话自身的 cwd，回落所属项目目录）。 */
+const workspaceDirOfSession = (sessionId: string): string | null => {
+  const session = localSessions.value.find(item => String(item.id) === sessionId) ?? null;
+  const sessionDir = (session?.cwd || session?.workDir || '').trim();
+  if (sessionDir) return sessionDir;
+  const ws = workspaceOfSession(session);
+  const raw = (ws?.hostDir || ws?.workDir || '').trim();
+  return raw || null;
+};
+
 /**
  * 分屏面板的一整套绑定：两条渲染路径（首行 / 下方行）共用一份，避免两处各写一遍绑定。
  *
@@ -1223,6 +1235,7 @@ const splitPaneBindings = (pane: SplitPaneState) => ({
   sessionId: pane.sessionId,
   sessionTitle: sessionTitleOf(pane.sessionId),
   projectName: projectNameOfSession(pane.sessionId),
+  workspaceDir: workspaceDirOfSession(pane.sessionId),
   isDark: displayIsDark.value,
   models: localModels.value,
   onClose: () => closeSplitPane(pane.id),

@@ -1,21 +1,18 @@
 <script setup lang="ts">
 /**
- * 改动清单浮动面板：执行途中也能看本轮文件的净改动。
+ * 改动清单浮动面板：支持在「本轮改动」与「当前分支」间切换。
  *
- * <p><b>口径与对话末尾的「本轮改动」卡片完全一致</b>：数字全部来自后端汇总
- * （{@code TurnFileEditSummaryService#summarize}，逐条差异重放回基线再整体比一次），
- * 前端不累加、不重算；差异正文不进清单，点行时由预览面板现取。</p>
+ * <p><b>本轮改动</b>：口径与对话末尾的「本轮改动」卡片一致，数据来自后端汇总
+ * （{@code TurnFileEditSummaryService#summarize}），执行途中与收尾均可按需回查。</p>
  *
- * <p><b>为什么面板自己取数</b>：运行中的轮次视图不带 {@code fileChanges}
- * （文件重放不进「每个工具块收尾」的热路径），卡片的数据要等轮次终态才有。
- * 面板只在展开时按需查一次，用户不看就没有这笔开销。</p>
- *
- * <p><b>回查时机</b>：展开、轮次切换、执行中每完成一次文件编辑（{@code editRevision} 变化）、
- * 执行收尾。没有「终态轮次才给数据」的预筛 —— 有没有改动由数据本身回答。</p>
+ * <p><b>当前分支</b>：工作区为 Git 仓库时开放，按「更改 / 已暂存」二级 Tab 展示工作区
+ * 与暂存区的增删行数，支持点行在右侧预览面板查看 Git Diff、单文件/全量暂存与取消暂存、
+ * 丢弃工作区更改及提交（含 Amend）。非 Git 工作区自动隐藏该视图。</p>
  */
-import {computed, inject, ref, watch} from 'vue';
+import {computed, inject, onBeforeUnmount, ref, toRef, watch} from 'vue';
 import {t} from '../../i18n';
 import {isOk} from '../../utils/api';
+import {formatDateTime, parseTimestamp} from '../../utils/time';
 import {ApiError, describeKind} from '../../services/interceptor';
 import {TurnFileChangeAPI} from '../../services/turnFileChanges';
 import {FILE_PREVIEW_KEY} from '../../types/filePreview';
@@ -26,14 +23,21 @@ import {
   turnFileChangeTotals,
   type TurnFileChangeRow,
 } from '../../utils/turnFileChanges';
+import {useBranchGitChanges, type BranchCommitMode, type BranchGitFileRow} from '../../composables/useBranchGitChanges';
+import LxMarqueeText from '../common/LxMarqueeText.vue';
+import LxSkeleton from '../common/LxSkeleton.vue';
+
+type PanelScope = 'turn' | 'branch';
 
 const props = withDefaults(defineProps<{
   /** 是否展开（`v-model:open`）。 */
   open: boolean;
-  /** 要看的轮次（末轮）；缺失时面板只给一行提示，不发请求。 */
+  /** 要看的轮次（末轮）；缺失时本轮视图只给一行提示，不发请求。 */
   turnId?: string | null;
   /** 所属会话：点行打开差异视图时带上。 */
   sessionId?: string | number | null;
+  /** 当前工作区本地目录：存在且为 Git 仓库时启用「当前分支」视图。 */
+  workspaceDir?: string | null;
   /** 该轮已落盘的文件编辑次数：执行中每多一次编辑就变，用来触发回查。 */
   editRevision?: number;
   /** 该轮是否仍在执行：只作回查信号（收尾时再查一次），不渲染。 */
@@ -41,21 +45,48 @@ const props = withDefaults(defineProps<{
   /** 宿主列是否留出了顶部标题栏条带高度（下方分屏行没有顶栏，置 false 避免浮层多下移 36px）。 */
   titlebarInset?: boolean;
 }>(), {
+  workspaceDir: null,
   titlebarInset: true,
 });
 
 const emit = defineEmits<{
   (e: 'update:open', value: boolean): void;
+  /** Git 提交成功后通知宿主按需同步分支头部状态。 */
+  (e: 'committed'): void;
 }>();
 
 /** 清单原始数据（后端汇总）；空数组即本轮尚无文件改动。 */
 const items = ref<TurnFileChangeVO[]>([]);
-/** 是否正在请求。 */
+/** 是否正在请求本轮清单。 */
 const loading = ref(false);
-/** 请求失败的用户可见文案；空串表示无错误。 */
+/** 本轮清单请求失败的用户可见文案；空串表示无错误。 */
 const errorMessage = ref('');
 /** 竞态令牌：只有最后一次请求的响应会被采用。 */
 let requestSeq = 0;
+
+/** 一级作用域：工作区为 Git 仓库时可在「本轮改动 / 当前分支」间切换。 */
+const activeScope = ref<PanelScope>('turn');
+/** 行内丢弃二次确认的目标文件路径。 */
+const confirmingDiscardPath = ref<string | null>(null);
+/** 提交信息与 Amend 标记。 */
+const commitMessage = ref('');
+const amendCommit = ref(false);
+/** 提交分裂按钮的展开菜单状态与外部点击检测容器。 */
+const commitMenuOpen = ref(false);
+const commitMenuRef = ref<HTMLElement | null>(null);
+/** 对比基线切换菜单状态与外部点击检测容器。 */
+const compareMenuOpen = ref(false);
+const compareMenuRef = ref<HTMLElement | null>(null);
+/** 切换对比基线（HEAD ↔ upstream）期间展示列表骨架，避免旧基线行短暂滞留。 */
+const switchingCompare = ref(false);
+
+const workspaceDirRef = toRef(props, 'workspaceDir');
+const git = useBranchGitChanges(workspaceDirRef);
+
+/** 首次点开改动清单且工作区 Git 状态尚在探测中：直接铺骨架占位，避免加载完后高度二次跳变。 */
+const isInitialGitProbe = computed<boolean>(() =>
+  Boolean(props.workspaceDir?.trim()) && git.status.value === null && git.loading.value
+);
 
 /** 轮次 ID 是否可用。 */
 const canLoad = computed<boolean>(() => {
@@ -65,8 +96,98 @@ const canLoad = computed<boolean>(() => {
 
 const rows = computed<TurnFileChangeRow[]>(() => buildTurnFileChangeRows(items.value));
 const totals = computed(() => turnFileChangeTotals(rows.value));
-/** 同轮可切换的文件清单：点开任意一行后，预览面板右侧据此列出本轮其余改动。 */
 const reviewFiles = computed(() => toReviewFiles(rows.value));
+
+const isBranchScope = computed<boolean>(() => git.isRepo.value && activeScope.value === 'branch');
+
+const headerTotals = computed(() => (isBranchScope.value ? git.totals.value : totals.value));
+const hasHeaderTotals = computed<boolean>(() =>
+  isBranchScope.value ? git.totalEntryCount.value > 0 : rows.value.length > 0
+);
+
+const canCommit = computed<boolean>(() => {
+  if (git.busy.value) return false;
+  if (amendCommit.value) return Boolean(git.latestCommit.value);
+  return git.totalEntryCount.value > 0;
+});
+
+const canStageOnly = computed<boolean>(() => !git.busy.value && git.unstagedRows.value.length > 0);
+const canCommitStagedOnly = computed<boolean>(() => {
+  if (git.busy.value) return false;
+  if (amendCommit.value) return Boolean(git.latestCommit.value);
+  return git.stagedRows.value.length > 0;
+});
+
+const defaultCommitMode = computed<BranchCommitMode>(() =>
+  git.stagedRows.value.length > 0 ? 'staged' : 'all'
+);
+
+const commitButtonLabel = computed<string>(() => {
+  const stagedCount = git.stagedRows.value.length;
+  const totalCount = git.totalEntryCount.value;
+  if (amendCommit.value) {
+    return t('chat.changeList.amendCommitBtn', {count: String(stagedCount || totalCount)});
+  }
+  if (stagedCount > 0) {
+    return t('chat.changeList.commitStagedBtn', {count: String(stagedCount)});
+  }
+  return t('chat.changeList.stageAndCommitBtn', {count: String(totalCount)});
+});
+
+const aheadTooltip = computed<string>(() => {
+  const ahead = git.status.value?.ahead ?? 0;
+  if (ahead <= 0) return '';
+  const upstream = git.status.value?.upstream;
+  return upstream
+    ? t('chat.changeList.aheadOfUpstream', {upstream, count: String(ahead)})
+    : t('chat.changeList.aheadNoUpstream', {count: String(ahead)});
+});
+
+const formatRelativeTime = (value: unknown): string => {
+  const ts = parseTimestamp(value);
+  if (ts === null) return '';
+  const elapsed = Math.max(0, Date.now() - ts);
+  if (elapsed < 60_000) return t('chat.changeList.timeJustNow');
+  if (elapsed < 3_600_000) return t('chat.changeList.timeMinutesAgo', {count: String(Math.floor(elapsed / 60_000))});
+  if (elapsed < 86_400_000) return t('chat.changeList.timeHoursAgo', {count: String(Math.floor(elapsed / 3_600_000))});
+  const days = Math.floor(elapsed / 86_400_000);
+  if (days < 30) return t('chat.changeList.timeDaysAgo', {count: String(days)});
+  if (days < 365) return t('chat.changeList.timeMonthsAgo', {count: String(Math.floor(days / 30))});
+  return t('chat.changeList.timeYearsAgo', {count: String(Math.floor(days / 365))});
+};
+
+const latestCommitAge = computed<string>(() => formatRelativeTime(git.latestCommit.value?.committedAt));
+
+const latestCommitTimeTitle = computed<string>(() => formatDateTime(git.latestCommit.value?.committedAt));
+
+/**
+ * 分支列表右侧三列（相对时间 / +行 / -行）的统一列宽：
+ * 网格容器自身挂 font-mono text-lx-fs-sm 让 ch 与数字同字号；
+ * +N 右对齐、-M 左对齐共享中缝，既严格垂直对齐又避免短数字间出现大段空白。
+ */
+const branchRowMetaLayout = computed(() => {
+  const list = git.activeRows.value;
+  let hasAge = false;
+  let maxPlusLen = 1;
+  let maxMinusLen = 1;
+  for (const row of list) {
+    if (row.lastModifiedAt != null) hasAge = true;
+    const pLen = String(row.plusLines).length;
+    const mLen = String(row.minusLines).length;
+    if (pLen > maxPlusLen) maxPlusLen = pLen;
+    if (mLen > maxMinusLen) maxMinusLen = mLen;
+  }
+  const plusTrack = `${Math.min(maxPlusLen, 4) + 1}ch`;
+  const minusTrack = `${Math.min(maxMinusLen, 4) + 1}ch`;
+  return {
+    hasAge,
+    gridStyle: {
+      gridTemplateColumns: hasAge
+        ? `42px ${plusTrack} ${minusTrack}`
+        : `${plusTrack} ${minusTrack}`,
+    },
+  };
+});
 
 const openFilePreview = inject(FILE_PREVIEW_KEY, null);
 
@@ -95,15 +216,16 @@ const load = async (): Promise<void> => {
   }
 };
 
-/** 收起面板：唯一出口是 `v-model:open`，重新打开靠顶栏入口按钮。 */
 const close = (): void => {
+  confirmingDiscardPath.value = null;
+  commitMenuOpen.value = false;
+  compareMenuOpen.value = false;
   emit('update:open', false);
 };
 
-/** 点行打开差异；没有可重放记录的行只展示、不可点。 */
+/** 点本轮改动行打开编辑记录差异。 */
 const openDiff = (row: TurnFileChangeRow): void => {
   if (!row.edit) return;
-  // 连同本轮清单一起带过去：预览面板右侧据此列出其余改动文件，点行即可在本轮内左右切换。
   openFilePreview?.({
     sessionId: props.sessionId ?? undefined,
     path: row.filePath,
@@ -112,6 +234,144 @@ const openDiff = (row: TurnFileChangeRow): void => {
   });
 };
 
+/** 点当前分支行在右侧预览面板打开 Git 差异。 */
+const openGitDiff = (row: BranchGitFileRow): void => {
+  const cwd = props.workspaceDir?.trim();
+  if (!cwd) return;
+  const baseRef = git.isCompareBaseMode.value ? git.compareRef.value : undefined;
+  openFilePreview?.({
+    sessionId: props.sessionId ?? undefined,
+    path: row.absolutePath,
+    gitDiff: {
+      cwd,
+      filePath: row.path,
+      scope: baseRef ? 'all' : row.scope,
+      ...(baseRef ? {baseRef} : {}),
+      revision: git.revision.value,
+    },
+    review: {files: git.toGitReviewFiles(git.activeRows.value)},
+  });
+};
+
+const rowTooltip = (row: BranchGitFileRow): string => {
+  const timeText = formatDateTime(row.lastModifiedAt);
+  return timeText ? `${row.path} · ${timeText}` : row.path;
+};
+
+const handleSelectCompareRef = async (refName: string): Promise<void> => {
+  compareMenuOpen.value = false;
+  confirmingDiscardPath.value = null;
+  commitMenuOpen.value = false;
+  if (refName === git.compareRef.value) return;
+  switchingCompare.value = true;
+  try {
+    await git.setCompareRef(refName);
+  } finally {
+    switchingCompare.value = false;
+  }
+};
+
+const rowStatusTag = (row: BranchGitFileRow): string => {
+  if (row.conflicted) return t('chat.changeList.statusConflicted');
+  if (row.untracked) return t('chat.changeList.statusUntracked');
+  if (row.created) return t('turnFileChanges.created');
+  if (row.deleted) return t('chat.changeList.statusDeleted');
+  return '';
+};
+
+const handleAmendChange = (checked: boolean): void => {
+  amendCommit.value = checked;
+  if (checked && !commitMessage.value.trim() && git.latestCommit.value?.subject) {
+    commitMessage.value = git.latestCommit.value.subject;
+  }
+};
+
+const handleCommit = async (mode: BranchCommitMode = defaultCommitMode.value): Promise<void> => {
+  commitMenuOpen.value = false;
+  if (mode === 'staged' ? !canCommitStagedOnly.value : !canCommit.value) return;
+  const ok = await git.commit(commitMessage.value, amendCommit.value, mode);
+  if (ok) {
+    commitMessage.value = '';
+    amendCommit.value = false;
+    confirmingDiscardPath.value = null;
+    emit('committed');
+  }
+};
+
+const handleStageOnly = async (): Promise<void> => {
+  commitMenuOpen.value = false;
+  if (!canStageOnly.value) return;
+  await git.stageAll();
+};
+
+const handleDocumentPointerDown = (event: PointerEvent): void => {
+  const target = event.target as Node | null;
+  if (commitMenuOpen.value && !(target && commitMenuRef.value?.contains(target))) {
+    commitMenuOpen.value = false;
+  }
+  if (compareMenuOpen.value && !(target && compareMenuRef.value?.contains(target))) {
+    compareMenuOpen.value = false;
+  }
+};
+
+const handleDocumentKeydown = (event: KeyboardEvent): void => {
+  if (event.key !== 'Escape') return;
+  if (commitMenuOpen.value) commitMenuOpen.value = false;
+  if (compareMenuOpen.value) compareMenuOpen.value = false;
+};
+
+const anyDropdownOpen = computed<boolean>(() => commitMenuOpen.value || compareMenuOpen.value);
+
+watch(anyDropdownOpen, (open) => {
+  if (open) {
+    document.addEventListener('pointerdown', handleDocumentPointerDown);
+    document.addEventListener('keydown', handleDocumentKeydown);
+  } else {
+    document.removeEventListener('pointerdown', handleDocumentPointerDown);
+    document.removeEventListener('keydown', handleDocumentKeydown);
+  }
+});
+
+onBeforeUnmount(() => {
+  document.removeEventListener('pointerdown', handleDocumentPointerDown);
+  document.removeEventListener('keydown', handleDocumentKeydown);
+});
+
+const handleCommitKeydown = (event: KeyboardEvent): void => {
+  if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
+    event.preventDefault();
+    void handleCommit();
+  }
+};
+
+const handleConfirmDiscard = async (row: BranchGitFileRow): Promise<void> => {
+  const ok = await git.discardFile(row);
+  if (ok && confirmingDiscardPath.value === row.path) {
+    confirmingDiscardPath.value = null;
+  }
+};
+
+/** 切工作区时重置分支状态与内联确认，避免上一个仓库的状态短暂残留。 */
+watch(workspaceDirRef, (cwd, prev) => {
+  if (prev !== undefined && prev !== cwd) {
+    confirmingDiscardPath.value = null;
+    commitMenuOpen.value = false;
+    compareMenuOpen.value = false;
+    commitMessage.value = '';
+    amendCommit.value = false;
+    git.reset();
+  }
+  if (props.open && cwd) {
+    void git.refresh();
+  }
+});
+
+/** 仓库不可用时自动退回「本轮改动」。 */
+watch(() => git.isRepo.value, (repo) => {
+  if (!repo && activeScope.value === 'branch') {
+    activeScope.value = 'turn';
+  }
+});
 
 // 展开着才查数据；轮次切换先清空再按需重拉，避免上一条轮的清单留在新轮头上。
 watch(
@@ -123,13 +383,21 @@ watch(
       items.value = [];
       errorMessage.value = '';
     }
-    if (!open) return;
-    if (!turnId) {
-      items.value = [];
-      errorMessage.value = '';
+    if (!open) {
+      confirmingDiscardPath.value = null;
+      commitMenuOpen.value = false;
+      compareMenuOpen.value = false;
       return;
     }
-    void load();
+    if (turnId) {
+      void load();
+    } else {
+      items.value = [];
+      errorMessage.value = '';
+    }
+    if (props.workspaceDir) {
+      void git.refresh();
+    }
   },
   {immediate: true},
 );
@@ -137,8 +405,6 @@ watch(
 
 <template>
   <Transition name="change-list-slide">
-    <!-- 高度上限：视口高度的 1/4 与容器剩余高度取小 —— 文件再多也只是内部滚动，
-         不会把浮层拉成几乎贴底的整屏抽屉。 -->
     <aside
       v-if="open"
       data-testid="file-change-panel"
@@ -146,13 +412,13 @@ watch(
       role="region"
       :aria-label="t('chat.changeList.title')"
       :class="[
-        'absolute right-4 z-30 flex w-[320px] max-w-[calc(100%-2rem)] flex-col overflow-hidden rounded-lx-lg border border-lx-border bg-lx-surface-elevated shadow-lx-3 backdrop-blur-lx-panel',
+        'absolute right-4 z-30 flex w-[328px] max-w-[calc(100%-2rem)] flex-col overflow-hidden rounded-lx-lg border border-lx-border bg-lx-surface-elevated shadow-lx-3 backdrop-blur-lx-panel',
         titlebarInset
-          ? 'top-[calc(var(--lx-titlebar-height,0px)+3rem)] max-h-[min(25vh,calc(100%-4rem-var(--lx-titlebar-height,0px)))]'
-          : 'top-12 max-h-[min(25vh,calc(100%-4rem))]',
+          ? 'top-[calc(var(--lx-titlebar-height,0px)+3rem)] max-h-[min(74vh,calc(100%-4rem-var(--lx-titlebar-height,0px)))]'
+          : 'top-12 max-h-[min(74vh,calc(100%-4rem))]',
       ]"
     >
-      <!-- 头部：标题 + 总量 + 收起。与用量审计面板同一个锚点，两者互斥（由顶栏入口统一控制）。 -->
+      <!-- 头部：标题 + 当前作用域总量 + 收起 -->
       <header class="flex shrink-0 items-center justify-between gap-2 border-b border-lx-border-subtle px-3 py-2">
         <h3 class="flex min-w-0 items-center gap-1.5 text-lx-fs-md font-semibold text-lx-primary">
           <svg class="h-3.5 w-3.5 shrink-0 text-lx-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -160,14 +426,13 @@ watch(
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 3v4h4M9.5 12h5M9.5 16h3" />
           </svg>
           <span class="shrink-0">{{ t('chat.changeList.title') }}</span>
-          <!-- 全轮合计增删行数：与每行同一口径的总量，未改动时不画「+0 -0」。 -->
           <span
-            v-if="rows.length"
+            v-if="hasHeaderTotals"
             data-testid="file-change-panel-totals"
-            class="inline-flex items-center gap-1 font-mono text-lx-fs-sm font-medium leading-none select-none"
+            class="inline-flex items-center gap-1 font-mono text-lx-fs-sm font-medium leading-none tabular-nums select-none"
           >
-            <span class="text-lx-diff-add-ink">+{{ totals.plusLines }}</span>
-            <span class="text-lx-diff-del-ink">-{{ totals.minusLines }}</span>
+            <span class="text-lx-diff-add-ink">+{{ headerTotals.plusLines }}</span>
+            <span class="text-lx-diff-del-ink">-{{ headerTotals.minusLines }}</span>
           </span>
         </h3>
         <button
@@ -184,16 +449,574 @@ watch(
         </button>
       </header>
 
-      <!-- 内容区：浮层内部独立滚动，恒定预留滚动条槽位避免结构横向抖动。 -->
+      <!-- 首次点开面板且正在探测工作区 Git 仓库：先铺与真实结构同高的骨架屏，加载完平滑落位不跳动 -->
+      <template v-if="isInitialGitProbe">
+        <div class="shrink-0 border-b border-lx-border-subtle px-2.5 py-2" aria-hidden="true">
+          <div class="grid grid-cols-2 gap-1 rounded-lg border border-lx-border-subtle bg-lx-surface-sunken p-0.5">
+            <div class="lx-skeleton h-6 rounded-md" />
+            <div class="lx-skeleton h-6 rounded-md" />
+          </div>
+        </div>
+        <div
+          data-testid="file-change-panel-loading"
+          role="status"
+          aria-busy="true"
+          class="flex h-[280px] shrink-0 flex-col overflow-hidden"
+        >
+          <span class="sr-only">{{ t('chat.changeList.loading') }}</span>
+          <div class="flex h-[28px] shrink-0 items-center justify-between gap-2 px-3 pt-1" aria-hidden="true">
+            <div class="lx-skeleton h-3 w-24" />
+            <div class="lx-skeleton h-3 w-16" />
+          </div>
+          <div class="flex shrink-0 items-center gap-3 border-b border-lx-border-subtle px-3 py-2" aria-hidden="true">
+            <div class="lx-skeleton h-3 w-12" />
+            <div class="lx-skeleton h-3 w-12" />
+            <div class="lx-skeleton h-3 w-9" />
+          </div>
+          <div class="min-h-0 flex-1 overflow-hidden px-1 py-1">
+            <LxSkeleton variant="list" :rows="6" compact />
+          </div>
+          <div class="flex shrink-0 items-center justify-between gap-2 border-t border-lx-border-subtle bg-lx-canvas px-2.5 py-2" aria-hidden="true">
+            <div class="lx-skeleton h-3 w-3/4" />
+            <div class="lx-skeleton h-2.5 w-10" />
+          </div>
+        </div>
+      </template>
+
+      <template v-else>
+      <!-- 一级作用域切换：仅当当前工作区是 Git 仓库时显示 -->
       <div
-        data-testid="file-change-panel-body"
-        class="min-h-0 flex-1 space-y-2 overflow-y-auto px-2 py-2 [scrollbar-gutter:stable]"
+        v-if="git.isRepo.value"
+        class="shrink-0 border-b border-lx-border-subtle px-2.5 py-2"
       >
-        <!-- 刷新失败时保留上一份已展示的清单。 -->
+        <div
+          role="group"
+          :aria-label="t('chat.changeList.scopeAria')"
+          class="grid grid-cols-2 gap-0.5 rounded-lg border border-lx-border-subtle bg-lx-surface-sunken p-0.5"
+        >
+          <button
+            type="button"
+            data-testid="change-list-scope-turn"
+            :aria-pressed="!isBranchScope"
+            :class="[
+              'flex min-h-[24px] cursor-pointer items-center justify-center gap-1.5 rounded-md px-2 text-lx-fs-sm font-medium transition',
+              !isBranchScope
+                ? 'bg-lx-surface-elevated text-lx-primary shadow-lx-1'
+                : 'text-lx-muted hover:text-lx-primary',
+            ]"
+            @click="activeScope = 'turn'"
+          >
+            <span>{{ t('chat.changeList.scopeTurn') }}</span>
+            <span class="rounded-full bg-lx-surface-active px-1.5 font-mono text-lx-fs-xs leading-[15px] text-lx-secondary tabular-nums">{{ rows.length }}</span>
+          </button>
+          <button
+            type="button"
+            data-testid="change-list-scope-branch"
+            :aria-pressed="isBranchScope"
+            :class="[
+              'flex min-h-[24px] cursor-pointer items-center justify-center gap-1.5 rounded-md px-2 text-lx-fs-sm font-medium transition',
+              isBranchScope
+                ? 'bg-lx-surface-elevated text-lx-primary shadow-lx-1'
+                : 'text-lx-muted hover:text-lx-primary',
+            ]"
+            @click="activeScope = 'branch'"
+          >
+            <span>{{ t('chat.changeList.scopeBranch') }}</span>
+            <span class="rounded-full bg-lx-surface-active px-1.5 font-mono text-lx-fs-xs leading-[15px] text-lx-secondary tabular-nums">{{ git.totalEntryCount.value }}</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 主内容区：Git 仓库下两个一级作用域共用同一固定高度（280px），切「本轮改动 / 当前分支」外框零跳动 -->
+      <div :class="['flex shrink-0 flex-col overflow-hidden', git.isRepo.value ? 'h-[280px]' : 'h-[192px]']">
+      <!-- 分支元信息行：当前分支名 + 「对比(灰色小字) 基线切换」，左右等高同字号同基线对齐 -->
+      <div
+        v-if="isBranchScope"
+        class="flex h-[28px] shrink-0 items-center justify-between gap-2 px-3 pt-1 text-lx-fs-xs leading-none text-lx-muted"
+      >
+          <span class="flex h-full min-w-0 items-center gap-1" :title="git.branchLabel.value">
+            <svg class="h-3 w-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <circle cx="6" cy="6" r="3" />
+              <circle cx="18" cy="6" r="3" />
+              <circle cx="6" cy="18" r="3" />
+              <path d="M6 9v6M18 9a6 6 0 0 1-6 6H6" />
+            </svg>
+            <span class="truncate font-mono text-lx-fs-xs font-medium leading-none text-lx-secondary">{{ git.branchLabel.value }}</span>
+            <span
+              v-if="(git.status.value?.ahead ?? 0) > 0"
+              :title="aheadTooltip"
+              class="shrink-0 font-mono text-lx-fs-xs font-semibold leading-none text-lx-diff-add-ink"
+            >
+              ↑{{ git.status.value?.ahead }}
+            </span>
+          </span>
+          <div ref="compareMenuRef" class="relative inline-flex h-full shrink-0 items-center">
+            <button
+              v-if="git.compareOptions.value.length > 1"
+              type="button"
+              data-testid="change-list-compare-trigger"
+              :aria-expanded="compareMenuOpen"
+              aria-haspopup="menu"
+              :aria-label="t('chat.changeList.compareRefAria')"
+              class="inline-flex h-full cursor-pointer items-center gap-1 rounded px-1 leading-none transition hover:bg-lx-surface-hover"
+              @click="compareMenuOpen = !compareMenuOpen"
+            >
+              <span class="text-lx-fs-xs leading-none text-lx-faint">{{ t('chat.changeList.compareLabel') }}</span>
+              <span class="max-w-[110px] truncate font-mono text-lx-fs-xs font-medium leading-none text-lx-secondary">{{ git.compareRef.value }}</span>
+              <svg
+                :class="['h-2.5 w-2.5 shrink-0 text-lx-faint transition-transform', compareMenuOpen ? 'rotate-180' : '']"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.2"
+                aria-hidden="true"
+              >
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6 9l6 6 6-6" />
+              </svg>
+            </button>
+            <span v-else class="inline-flex h-full items-center gap-1 leading-none select-none">
+              <span class="text-lx-fs-xs leading-none text-lx-faint">{{ t('chat.changeList.compareLabel') }}</span>
+              <span class="font-mono text-lx-fs-xs font-medium leading-none text-lx-secondary">HEAD</span>
+            </span>
+
+            <div
+              v-if="compareMenuOpen"
+              role="menu"
+              data-testid="change-list-compare-menu"
+              class="absolute top-full right-0 z-40 mt-1 min-w-[186px] rounded-lx-md border border-lx-border bg-lx-popover-surface p-1 text-lx-popover-ink shadow-lx-3"
+            >
+              <button
+                v-for="refOpt in git.compareOptions.value"
+                :key="refOpt"
+                type="button"
+                role="menuitemradio"
+                :aria-checked="git.compareRef.value === refOpt"
+                :data-testid="`change-list-compare-opt-${refOpt}`"
+                class="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left transition hover:bg-lx-surface-hover"
+                @click="handleSelectCompareRef(refOpt)"
+              >
+                <span class="min-w-0">
+                  <span class="block truncate font-mono text-lx-fs-sm font-medium text-lx-primary">{{ refOpt }}</span>
+                  <span class="block text-lx-fs-2xs text-lx-muted">
+                    {{ refOpt === 'HEAD' ? t('chat.changeList.compareHeadDesc') : t('chat.changeList.compareUpstreamDesc') }}
+                  </span>
+                </span>
+                <svg
+                  v-if="git.compareRef.value === refOpt"
+                  class="h-3.5 w-3.5 shrink-0 text-lx-primary"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.2"
+                  aria-hidden="true"
+                >
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                </svg>
+              </button>
+            </div>
+          </div>
+      </div>
+
+      <!-- 二级 Tab 栏（对比 HEAD 时展示更改 / 已暂存 / 提交；对比上游基线时为只读汇总条） -->
+      <div
+        v-if="isBranchScope"
+        class="flex shrink-0 items-center justify-between border-b border-lx-border-subtle px-2.5"
+      >
+        <div
+          v-if="!git.isCompareBaseMode.value"
+          role="tablist"
+          :aria-label="t('chat.changeList.branchTabAria')"
+          class="flex items-stretch gap-3"
+        >
+          <button
+            type="button"
+            role="tab"
+            data-testid="change-list-tab-unstaged"
+            :aria-selected="git.activeTab.value === 'unstaged'"
+            :class="[
+              'relative flex cursor-pointer items-center gap-1.5 py-1.5 text-lx-fs-sm transition',
+              git.activeTab.value === 'unstaged'
+                ? 'font-semibold text-lx-primary after:absolute after:inset-x-0 after:-bottom-px after:h-[2px] after:rounded-t after:bg-lx-accent'
+                : 'font-medium text-lx-muted hover:text-lx-primary',
+            ]"
+            @click="git.activeTab.value = 'unstaged'; confirmingDiscardPath = null; commitMenuOpen = false"
+          >
+            <span>{{ t('chat.changeList.tabUnstaged') }}</span>
+            <span class="rounded-full bg-lx-surface-sunken px-1.5 font-mono text-lx-fs-xs leading-[15px] tabular-nums">
+              {{ git.unstagedRows.value.length }}
+            </span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            data-testid="change-list-tab-staged"
+            :aria-selected="git.activeTab.value === 'staged'"
+            :class="[
+              'relative flex cursor-pointer items-center gap-1.5 py-1.5 text-lx-fs-sm transition',
+              git.activeTab.value === 'staged'
+                ? 'font-semibold text-lx-primary after:absolute after:inset-x-0 after:-bottom-px after:h-[2px] after:rounded-t after:bg-lx-accent'
+                : 'font-medium text-lx-muted hover:text-lx-primary',
+            ]"
+            @click="git.activeTab.value = 'staged'; confirmingDiscardPath = null; commitMenuOpen = false"
+          >
+            <span>{{ t('chat.changeList.tabStaged') }}</span>
+            <span class="rounded-full bg-lx-surface-sunken px-1.5 font-mono text-lx-fs-xs leading-[15px] tabular-nums">
+              {{ git.stagedRows.value.length }}
+            </span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            data-testid="change-list-tab-commit"
+            :aria-selected="git.activeTab.value === 'commit'"
+            :class="[
+              'relative flex cursor-pointer items-center gap-1.5 py-1.5 text-lx-fs-sm transition',
+              git.activeTab.value === 'commit'
+                ? 'font-semibold text-lx-primary after:absolute after:inset-x-0 after:-bottom-px after:h-[2px] after:rounded-t after:bg-lx-accent'
+                : 'font-medium text-lx-muted hover:text-lx-primary',
+            ]"
+            @click="git.activeTab.value = 'commit'; confirmingDiscardPath = null"
+          >
+            <span>{{ t('chat.changeList.tabCommit') }}</span>
+          </button>
+        </div>
+        <div
+          v-else
+          data-testid="change-list-compare-banner"
+          class="flex w-full items-center justify-between gap-2 py-1.5 text-lx-fs-xs text-lx-muted"
+        >
+          <span class="truncate">{{ t('chat.changeList.compareReadonlyBanner', {ref: git.compareRef.value}) }}</span>
+          <span class="shrink-0 rounded-full bg-lx-surface-sunken px-1.5 font-mono text-lx-fs-xs leading-[15px] text-lx-secondary tabular-nums">
+            {{ git.activeRows.value.length }}
+          </span>
+        </div>
+      </div>
+
+      <!-- ================= 视图 1：当前分支（固定高度内容区：更改 / 已暂存 / 提交） ================= -->
+      <template v-if="isBranchScope">
+        <!-- 二级 Tab 3：提交表单（独立页签，与列表共用固定高度避免切换跳动） -->
+        <div
+          v-if="!git.isCompareBaseMode.value && git.activeTab.value === 'commit'"
+          role="tabpanel"
+          data-testid="file-change-panel-commit-body"
+          class="flex min-h-0 flex-1 flex-col gap-2 bg-lx-canvas-subtle p-2.5"
+        >
+          <div class="flex min-h-0 flex-1 rounded-lg border border-lx-border bg-lx-field-bg transition-colors focus-within:border-lx-border-strong">
+            <textarea
+              v-model="commitMessage"
+              data-testid="change-list-commit-input"
+              :placeholder="t('chat.changeList.commitPlaceholder')"
+              class="block h-full w-full resize-none border-0 bg-transparent px-2.5 py-2 text-lx-fs-sm leading-relaxed text-lx-primary placeholder:text-lx-field-placeholder outline-none focus:outline-none focus-visible:outline-none"
+              @keydown="handleCommitKeydown"
+            />
+          </div>
+          <div class="flex shrink-0 items-center justify-between gap-2">
+            <label
+              :class="[
+                'inline-flex items-center gap-1.5 text-lx-fs-xs select-none',
+                git.latestCommit.value ? 'cursor-pointer text-lx-muted' : 'cursor-not-allowed text-lx-faint opacity-50',
+              ]"
+            >
+              <input
+                type="checkbox"
+                data-testid="change-list-amend-checkbox"
+                :checked="amendCommit"
+                :disabled="!git.latestCommit.value || git.busy.value"
+                class="h-3 w-3 accent-lx-accent"
+                @change="handleAmendChange(($event.target as HTMLInputElement).checked)"
+              />
+              <span>{{ t('chat.changeList.amendLast') }}</span>
+            </label>
+            <div ref="commitMenuRef" class="relative inline-flex">
+              <div
+                :class="[
+                  'inline-flex items-stretch overflow-hidden rounded-lg bg-lx-accent text-lx-on-accent',
+                  !canCommit && !canStageOnly ? 'opacity-40' : '',
+                ]"
+              >
+                <button
+                  type="button"
+                  data-testid="change-list-commit-btn"
+                  :disabled="!canCommit"
+                  class="inline-flex min-h-[26px] cursor-pointer items-center justify-center gap-1 pl-2.5 pr-2 text-lx-fs-xs font-semibold transition hover:bg-lx-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
+                  @click="handleCommit()"
+                >
+                  <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                  </svg>
+                  <span>{{ commitButtonLabel }}</span>
+                </button>
+                <span class="my-1 w-px bg-lx-on-accent/25" aria-hidden="true" />
+                <button
+                  type="button"
+                  data-testid="change-list-commit-menu-trigger"
+                  :disabled="git.busy.value || (!canCommit && !canStageOnly)"
+                  :aria-expanded="commitMenuOpen"
+                  aria-haspopup="menu"
+                  :title="t('chat.changeList.commitMenuAria')"
+                  :aria-label="t('chat.changeList.commitMenuAria')"
+                  class="inline-flex min-h-[26px] w-[24px] cursor-pointer items-center justify-center transition hover:bg-lx-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
+                  @click="commitMenuOpen = !commitMenuOpen"
+                >
+                  <svg
+                    :class="['h-3 w-3 transition-transform', commitMenuOpen ? 'rotate-180' : '']"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2.2"
+                    aria-hidden="true"
+                  >
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 9l6 6 6-6" />
+                  </svg>
+                </button>
+              </div>
+
+              <!-- 上拉动作菜单：在提交页签内向上展开，避免被底部边界裁切 -->
+              <div
+                v-if="commitMenuOpen"
+                role="menu"
+                data-testid="change-list-commit-menu"
+                class="absolute right-0 bottom-full z-40 mb-1.5 min-w-[164px] rounded-lx-md border border-lx-border bg-lx-popover-surface p-1 text-lx-popover-ink shadow-lx-3"
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-testid="change-list-menu-stage-only"
+                  :disabled="!canStageOnly"
+                  class="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-lx-fs-sm text-lx-primary transition hover:bg-lx-surface-hover disabled:cursor-not-allowed disabled:opacity-40"
+                  @click="handleStageOnly"
+                >
+                  <span>{{ t('chat.changeList.menuStageOnly') }}</span>
+                  <span class="font-mono text-lx-fs-xs text-lx-muted tabular-nums">{{ git.unstagedRows.value.length }}</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-testid="change-list-menu-commit-staged"
+                  :disabled="!canCommitStagedOnly"
+                  class="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-lx-fs-sm text-lx-primary transition hover:bg-lx-surface-hover disabled:cursor-not-allowed disabled:opacity-40"
+                  @click="handleCommit('staged')"
+                >
+                  <span>{{ t('chat.changeList.menuCommitStaged') }}</span>
+                  <span class="font-mono text-lx-fs-xs text-lx-muted tabular-nums">{{ git.stagedRows.value.length }}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 二级 Tab 1 / 2：更改与已暂存文件列表（固定高度滚动框） -->
+        <div
+          v-else
+          role="tabpanel"
+          data-testid="file-change-panel-branch-body"
+          class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-1.5 py-1.5 [scrollbar-gutter:stable]"
+        >
+          <div
+            v-if="git.errorMessage.value"
+            data-testid="file-change-panel-git-error"
+            class="mb-2 space-y-1.5 rounded-lx-md border border-lx-danger-border bg-lx-danger-soft px-2.5 py-2 text-lx-fs-sm text-lx-danger"
+          >
+            <p class="leading-relaxed">{{ git.errorMessage.value }}</p>
+            <button
+              type="button"
+              :disabled="git.loading.value"
+              class="rounded-lx-sm border border-lx-danger-border px-2 py-0.5 text-lx-fs-xs font-medium transition hover:bg-lx-surface-hover disabled:cursor-not-allowed disabled:opacity-40"
+              @click="git.refresh()"
+            >{{ t('chat.changeList.retry') }}</button>
+          </div>
+
+          <div
+            v-if="switchingCompare || (git.loading.value && !git.totalEntryCount.value)"
+            data-testid="file-change-panel-branch-loading"
+            class="py-0.5"
+          >
+            <LxSkeleton variant="list" :rows="6" compact :label="t('chat.changeList.loading')" />
+          </div>
+
+          <div
+            v-else-if="!git.activeRows.value.length"
+            data-testid="file-change-panel-branch-empty"
+            class="flex h-full flex-col items-center justify-center gap-2 px-2 text-center text-lx-fs-sm text-lx-muted"
+          >
+            <template v-if="git.isCompareBaseMode.value">
+              <span>{{ t('chat.changeList.compareClean', {ref: git.compareRef.value}) }}</span>
+            </template>
+            <template v-else-if="git.totalEntryCount.value === 0">
+              <span>{{ t('chat.changeList.branchClean') }}</span>
+            </template>
+            <template v-else-if="git.activeTab.value === 'unstaged'">
+              <span>{{ t('chat.changeList.unstagedEmpty') }}</span>
+              <button
+                type="button"
+                class="cursor-pointer rounded-md border border-lx-border px-2 py-0.5 text-lx-fs-xs font-medium text-lx-secondary transition hover:bg-lx-surface-hover hover:text-lx-primary"
+                @click="git.activeTab.value = 'staged'"
+              >{{ t('chat.changeList.jumpToStaged', {count: String(git.stagedRows.value.length)}) }}</button>
+            </template>
+            <template v-else>
+              <span>{{ t('chat.changeList.stagedEmpty') }}</span>
+              <button
+                type="button"
+                class="cursor-pointer rounded-md border border-lx-border px-2 py-0.5 text-lx-fs-xs font-medium text-lx-secondary transition hover:bg-lx-surface-hover hover:text-lx-primary"
+                @click="git.activeTab.value = 'unstaged'"
+              >{{ t('chat.changeList.jumpToUnstaged', {count: String(git.unstagedRows.value.length)}) }}</button>
+            </template>
+          </div>
+
+          <div v-else class="flex flex-col gap-0.5">
+            <div
+              v-for="row in git.activeRows.value"
+              :key="`${git.compareRef.value}:${row.scope}:${row.path}`"
+              :title="rowTooltip(row)"
+              data-testid="branch-change-row"
+              :class="[
+                'group flex h-[30px] w-full shrink-0 cursor-pointer items-center justify-between gap-2 rounded-lg px-2 transition-colors hover:bg-lx-surface-hover',
+                confirmingDiscardPath === row.path ? 'bg-lx-surface-hover' : '',
+              ]"
+              @click="openGitDiff(row)"
+            >
+              <!-- 纯文件名左对齐（无左侧图标），保留后缀截断 -->
+              <span class="flex min-w-0 flex-1 items-baseline">
+                <span
+                  :class="[
+                    'truncate text-lx-fs-sm font-normal',
+                    row.deleted ? 'text-lx-faint line-through' : 'text-lx-primary',
+                  ]"
+                >{{ row.stem }}</span>
+                <span
+                  v-if="row.ext"
+                  :class="[
+                    'shrink-0 text-lx-fs-sm font-normal',
+                    row.deleted ? 'text-lx-faint line-through' : 'text-lx-primary',
+                  ]"
+                >{{ row.ext }}</span>
+                <span
+                  v-if="rowStatusTag(row)"
+                  :class="[
+                    'ml-1.5 shrink-0 text-lx-fs-xs',
+                    row.conflicted ? 'text-lx-danger' : 'text-lx-muted',
+                  ]"
+                >· {{ rowStatusTag(row) }}</span>
+              </span>
+
+              <!-- 右侧固定高度槽位：三列（时间右对齐 / +行右对齐 / -行左对齐）紧凑贴合；对比 HEAD 时悬停切操作按钮 -->
+              <span class="inline-flex h-[22px] shrink-0 items-center justify-end" @click.stop>
+                <span
+                  :style="branchRowMetaLayout.gridStyle"
+                  :class="[
+                    'h-[22px] items-center gap-x-1 font-mono text-lx-fs-sm leading-none select-none',
+                    git.isCompareBaseMode.value
+                      ? 'grid'
+                      : (confirmingDiscardPath === row.path ? 'hidden' : 'grid group-hover:hidden group-focus-within:hidden'),
+                  ]"
+                >
+                  <span
+                    v-if="branchRowMetaLayout.hasAge"
+                    data-testid="branch-change-row-age"
+                    class="whitespace-nowrap text-right font-sans text-lx-fs-2xs text-lx-faint tabular-nums"
+                  >{{ formatRelativeTime(row.lastModifiedAt) }}</span>
+                  <span class="text-right text-lx-diff-add-ink tabular-nums">+{{ row.plusLines }}</span>
+                  <span class="text-left text-lx-diff-del-ink tabular-nums">-{{ row.minusLines }}</span>
+                </span>
+
+                <template v-if="!git.isCompareBaseMode.value">
+                  <span
+                    v-if="confirmingDiscardPath === row.path"
+                    class="inline-flex h-[22px] items-center gap-1 rounded-md border border-lx-danger-border bg-lx-danger-soft px-1.5 text-lx-fs-xs text-lx-danger"
+                  >
+                    <span>{{ t('chat.changeList.discardConfirm') }}</span>
+                    <button
+                      type="button"
+                      data-testid="branch-discard-confirm"
+                      :disabled="git.busy.value"
+                      class="cursor-pointer rounded bg-lx-danger px-1.5 py-0.5 text-lx-fs-xs leading-none font-semibold text-white disabled:opacity-40"
+                      @click="handleConfirmDiscard(row)"
+                    >{{ t('common.confirm') }}</button>
+                    <button
+                      type="button"
+                      class="cursor-pointer rounded px-1 py-0.5 text-lx-fs-xs leading-none text-lx-secondary hover:text-lx-primary"
+                      @click="confirmingDiscardPath = null"
+                    >{{ t('common.cancel') }}</button>
+                  </span>
+
+                  <span
+                    v-else
+                    class="hidden items-center gap-0.5 group-hover:inline-flex group-focus-within:inline-flex"
+                  >
+                    <button
+                      v-if="row.scope === 'unstaged'"
+                      type="button"
+                      data-testid="branch-row-discard"
+                      :disabled="git.busy.value"
+                      :title="t('chat.changeList.discardFile')"
+                      :aria-label="t('chat.changeList.discardFile')"
+                      class="inline-flex h-[22px] w-[22px] cursor-pointer items-center justify-center rounded-md text-lx-muted transition hover:bg-lx-danger-soft hover:text-lx-danger disabled:opacity-40"
+                      @click="confirmingDiscardPath = row.path"
+                    >
+                      <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 14L4 9l5-5" />
+                        <path stroke-linecap="round" d="M20 20v-7a4 4 0 0 0-4-4H4" />
+                      </svg>
+                    </button>
+                    <button
+                      type="button"
+                      :data-testid="row.staged ? 'branch-row-unstage' : 'branch-row-stage'"
+                      :disabled="git.busy.value"
+                      :title="row.staged ? t('chat.changeList.unstageFile') : t('chat.changeList.stageFile')"
+                      :aria-label="row.staged ? t('chat.changeList.unstageFile') : t('chat.changeList.stageFile')"
+                      class="inline-flex h-[22px] w-[22px] cursor-pointer items-center justify-center rounded-md text-lx-muted transition hover:bg-lx-surface-active hover:text-lx-primary disabled:opacity-40"
+                      @click="row.staged ? git.unstageFile(row.path) : git.stageFile(row.path)"
+                    >
+                      <svg v-if="row.staged" class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                        <path stroke-linecap="round" d="M5 12h14" />
+                      </svg>
+                      <svg v-else class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                        <path stroke-linecap="round" d="M12 5v14M5 12h14" />
+                      </svg>
+                    </button>
+                  </span>
+                </template>
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 最近一条提交：标题接入现有 LxMarqueeText，悬停溢出时平滑跑马灯滚动 -->
+        <div
+          v-if="git.latestCommit.value"
+          data-testid="change-list-latest-commit"
+          class="flex shrink-0 items-center justify-between gap-2 border-t border-lx-border-subtle bg-lx-canvas px-2.5 py-1.5 text-lx-fs-xs text-lx-muted"
+        >
+          <span class="flex min-w-0 flex-1 items-center gap-1.5">
+            <span class="shrink-0 rounded bg-lx-surface-sunken px-1 py-0.5 font-mono text-lx-fs-2xs text-lx-secondary">
+              {{ git.latestCommit.value.shortSha }}
+            </span>
+            <LxMarqueeText
+              :text="git.latestCommit.value.subject"
+              :title="git.latestCommit.value.subject"
+            />
+          </span>
+          <span
+            v-if="latestCommitAge"
+            data-testid="change-list-latest-commit-age"
+            :title="latestCommitTimeTitle"
+            class="shrink-0 text-lx-fs-2xs text-lx-faint select-none"
+          >
+            {{ latestCommitAge }}
+          </span>
+        </div>
+      </template>
+
+      <!-- ================= 视图 2：本轮改动（与当前分支一致的固定高度滚动框，无内容居中） ================= -->
+      <div
+        v-else
+        data-testid="file-change-panel-body"
+        class="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-1.5 py-1.5 [scrollbar-gutter:stable]"
+      >
         <div
           v-if="errorMessage"
           data-testid="file-change-panel-error"
-          class="space-y-2 rounded-lx-md border border-lx-danger-border bg-lx-danger-soft px-2.5 py-2 text-lx-fs-sm text-lx-danger"
+          class="mb-2 shrink-0 space-y-2 rounded-lx-md border border-lx-danger-border bg-lx-danger-soft px-2.5 py-2 text-lx-fs-sm text-lx-danger"
         >
           <p class="leading-relaxed">{{ errorMessage }}</p>
           <button
@@ -204,23 +1027,26 @@ watch(
           >{{ t('chat.changeList.retry') }}</button>
         </div>
 
-        <!-- 没有可查看的轮次：一行提示，不发请求 -->
-        <p v-if="!canLoad" data-testid="file-change-panel-no-turn" class="px-1 text-lx-fs-sm text-lx-muted">
+        <p
+          v-if="!canLoad"
+          data-testid="file-change-panel-no-turn"
+          class="flex flex-1 items-center justify-center px-2 text-center text-lx-fs-sm text-lx-muted"
+        >
           {{ t('chat.changeList.noTurn') }}
         </p>
 
         <template v-else>
-          <p
+          <div
             v-if="loading && !rows.length"
-            role="status"
-            aria-busy="true"
             data-testid="file-change-panel-loading"
-            class="px-1 text-lx-fs-sm text-lx-muted"
-          >{{ t('chat.changeList.loading') }}</p>
+            class="py-0.5"
+          >
+            <LxSkeleton variant="list" :rows="6" compact :label="t('chat.changeList.loading')" />
+          </div>
           <p
             v-else-if="!rows.length"
             data-testid="file-change-panel-empty"
-            class="px-1 text-lx-fs-sm text-lx-muted"
+            class="flex flex-1 items-center justify-center px-2 text-center text-lx-fs-sm text-lx-muted"
           >{{ t('chat.changeList.empty') }}</p>
 
           <template v-else>
@@ -232,7 +1058,7 @@ watch(
                 :type="row.edit ? 'button' : undefined"
                 :title="row.filePath"
                 :class="[
-                  'group flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors',
+                  'group flex h-[30px] w-full shrink-0 items-center gap-2 rounded-lg px-2 text-left transition-colors',
                   row.edit
                     ? 'cursor-pointer hover:bg-lx-surface-hover focus-visible:outline focus-visible:outline-1 focus-visible:outline-lx-border-focus'
                     : '',
@@ -258,6 +1084,8 @@ watch(
           </template>
         </template>
       </div>
+      </div>
+      </template>
     </aside>
   </Transition>
 </template>

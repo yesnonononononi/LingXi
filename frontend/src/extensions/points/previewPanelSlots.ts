@@ -16,7 +16,7 @@ export interface PreviewPanelActions {
   readonly createNewTab: () => void;
   readonly sendToChat: (payload: {readonly prompt: string; readonly files?: File[]; readonly autoSend?: boolean}) => void;
   readonly openTab: (payload: {
-    readonly type: 'url' | 'page' | 'files';
+    readonly type: 'url' | 'page' | 'files' | 'review';
     readonly tabId: string;
     readonly url?: string;
   }) => void;
@@ -104,9 +104,9 @@ export interface PreviewPanelTabMenuOwner {
   };
 }
 
-/** 新标签页卡片的动作载荷：`files` / `url` / `page`。 */
+/** 新标签页卡片的动作载荷：`files` / `review` / `url` / `page`。 */
 export interface PreviewNewTabAction {
-  readonly type: 'url' | 'page' | 'files';
+  readonly type: 'url' | 'page' | 'files' | 'review';
   readonly tabId: string;
   readonly url?: string;
 }

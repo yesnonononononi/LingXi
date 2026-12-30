@@ -11,6 +11,11 @@ export interface GitChange {
   unstaged: boolean;
   untracked: boolean;
   conflicted: boolean;
+  stagedAdditions?: number;
+  stagedDeletions?: number;
+  unstagedAdditions?: number;
+  unstagedDeletions?: number;
+  lastModifiedAt?: number | null;
 }
 
 /** 工作区状态快照（对应后端 GitStatus）。 */
@@ -150,6 +155,7 @@ export interface GitDiffQuery {
   filePath: string;
   scope?: 'unstaged' | 'staged' | 'all';
   contextLines?: number;
+  baseRef?: string;
 }
 
 export interface GitPathsCommand {
@@ -244,8 +250,10 @@ export interface GitPushCommand {
  * Git 仓库与版本控制后端 API（对应后端 Git*Controller）。
  */
 export class GitAPI {
-  static status(cwd: string): Promise<Result<GitStatus>> {
-    return http.get<any, Result<GitStatus>>('/git/status', {params: {cwd}});
+  static status(cwd: string, baseRef?: string): Promise<Result<GitStatus>> {
+    return http.get<any, Result<GitStatus>>('/git/status', {
+      params: baseRef ? {cwd, baseRef} : {cwd},
+    });
   }
 
   static diff(query: GitDiffQuery): Promise<Result<GitDiff>> {

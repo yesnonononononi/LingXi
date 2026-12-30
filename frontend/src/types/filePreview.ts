@@ -6,6 +6,17 @@ export interface FilePreviewEditRef {
   recordId: string;
 }
 
+/** Git 分支差异定位：由当前分支改动清单点开时携带。 */
+export interface FilePreviewGitDiffRef {
+  cwd: string;
+  filePath: string;
+  scope: 'unstaged' | 'staged' | 'all';
+  /** 可选基线引用（如 `origin/main`）；缺省按 HEAD 对比。 */
+  baseRef?: string;
+  /** 状态刷新序号：同文件同 scope 再次点开或暂存态变更时用于重拉最新补丁。 */
+  revision?: number;
+}
+
 /** 打开预览后要定位到的行：`line` 是目标行号（1 起），`seq` 是请求序号。 */
 /**
  * diff 侧栏「文件 review 列表」的一行。
@@ -26,8 +37,10 @@ export interface FilePreviewReviewFile {
   created: boolean;
   /** 该文件已不在磁盘上：仍列在本轮清单里，只把标记摆出来（与对话里清单同口径）。 */
   deleted: boolean;
-  /** 切到该文件差异所需的记录定位；缺失表示这一行不可切换。 */
+  /** 切到该文件差异所需的记录定位；缺失表示这一行不可按编辑记录切换。 */
   edit: FilePreviewEditRef | null;
+  /** 切到该文件 Git 差异所需的定位；由分支改动清单投影时携带。 */
+  gitDiff?: FilePreviewGitDiffRef | null;
 }
 
 /**
@@ -68,6 +81,8 @@ export interface FilePreviewOpenRequest {
   path: string;
   /** 由编辑工具行打开时携带；缺失表示「只是看文件」，面板不提供差异与撤销。 */
   edit?: FilePreviewEditRef;
+  /** 由分支改动清单打开时携带；提供工作区/暂存区 Git 差异视图。 */
+  gitDiff?: FilePreviewGitDiffRef;
   /** 同轮改动清单；携带时差异视图右侧列出本轮所有改动文件，点行直接切换。 */
   review?: FilePreviewReview;
   /** 打开后定位到的行号（1 起）；缺省只打开文件不定位。 */
@@ -87,6 +102,8 @@ export interface FilePreviewRequest {
   watch?: boolean;
   /** 由编辑工具行打开时携带；缺失表示「只是看文件」，面板不提供差异与撤销。 */
   edit?: FilePreviewEditRef;
+  /** 由分支改动清单打开时携带（渲染态）；不参与跨进程读文件调用。 */
+  gitDiff?: FilePreviewGitDiffRef;
   /** 同轮改动清单（渲染态）；不参与任何跨进程调用。 */
   review?: FilePreviewReview;
 }
@@ -94,12 +111,12 @@ export interface FilePreviewRequest {
 /**
  * 交给主进程的读文件入参：<b>只含主进程真正用得上的字段</b>。
  *
- * <p>{@code edit} 与 {@code review} 是渲染进程的展示状态，主进程根本不读。它们留在这里有两个害处：
+ * <p>{@code edit}、{@code gitDiff} 与 {@code review} 是渲染进程的展示状态，主进程根本不读。它们留在这里有两个害处：
  * 一来是跨界载荷里的无用数据，二来——这才是真踩过的坑——Vue 的 {@code ref} 会把嵌套对象
  * 变成响应式 Proxy，而 V8 结构化克隆<b>拒收 Proxy</b>，IPC 直接报
  * {@code An object could not be cloned.}。所以跨界一律走白名单，不做整对象透传。</p>
  */
-export type FilePreviewIpcRequest = Omit<FilePreviewRequest, 'edit' | 'review'>;
+export type FilePreviewIpcRequest = Omit<FilePreviewRequest, 'edit' | 'gitDiff' | 'review'>;
 /**
  * 「在系统文件管理器中定位」的入参。
  *

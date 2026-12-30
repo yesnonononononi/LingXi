@@ -25,6 +25,7 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{
   (e: 'openFiles'): void;
+  (e: 'openReview'): void;
   (e: 'activateFile', id: string): void;
   (e: 'activatePlan', id: string): void;
 }>();
@@ -572,6 +573,7 @@ onBeforeUnmount(() => {
           :isDark="isDark"
           :embedded="true"
           @openFiles="emit('openFiles')"
+          @openReview="emit('openReview')"
           @activateFile="emit('activateFile', $event)"
           @activatePlan="emit('activatePlan', $event)"
         />

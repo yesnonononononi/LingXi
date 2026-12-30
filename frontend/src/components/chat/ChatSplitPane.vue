@@ -46,6 +46,8 @@ const props = withDefaults(defineProps<{
   sessionTitle?: string;
   /** 所属工作区的展示项目名：按「项目名 / 会话名」与主视图顶栏对齐，未绑定工作区时为空。 */
   projectName?: string;
+  /** 所属工作区的本地目录：用于分屏内改动清单读取当前分支 Git 状态。 */
+  workspaceDir?: string | null;
   isDark?: boolean;
   /** 模型清单由宿主下发，避免每个分屏各拉一次同一份全局配置。 */
   models?: ModelConfig[];
@@ -350,6 +352,7 @@ const handleInputSend = (
       v-model:open="isChangeListOpen"
       :turnId="lastTurnId"
       :sessionId="current.id"
+      :workspaceDir="workspaceDir"
       :editRevision="lastTurnFileEditCount"
       :executing="executing"
       :titlebarInset="titlebarInset"

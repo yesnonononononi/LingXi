@@ -21,6 +21,7 @@ const emit = defineEmits<{
   (e: 'openUrl', url: string): void;
   (e: 'openPage'): void;
   (e: 'openFiles'): void;
+  (e: 'openReview'): void;
   (e: 'activateFile', id: string): void;
   (e: 'activatePlan', id: string): void;
 }>();
@@ -103,6 +104,21 @@ const submitUrl = () => {
             <span class="tool-meta">
               <span class="tool-title">{{ t('filePreview.openFilesTool') }}</span>
               <span class="tool-desc">{{ t('filePreview.openFilesDesc') }}</span>
+            </span>
+          </button>
+
+          <button type="button" class="tool-card" data-testid="new-tab-open-review" @click="emit('openReview')">
+            <span class="tool-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+                <circle cx="6" cy="6" r="2.5" />
+                <circle cx="18" cy="18" r="2.5" />
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6 8.5v9M13 6h3.5A1.5 1.5 0 0 1 18 7.5v8" />
+                <path stroke-linecap="round" stroke-linejoin="round" d="m15 4-2 2 2 2" />
+              </svg>
+            </span>
+            <span class="tool-meta">
+              <span class="tool-title">{{ t('filePreview.openReviewTool') }}</span>
+              <span class="tool-desc">{{ t('filePreview.openReviewDesc') }}</span>
             </span>
           </button>
 
