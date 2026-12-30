@@ -216,8 +216,8 @@ defineExpose({
     :style="{ width: `${panelWidth}px` }"
     :class="[
       // 顶部让位：面板表面（含 border-l）铺到窗口顶，内容退到标题栏条带下方
-      'relative shrink-0 border-l flex flex-col h-full z-20 backdrop-blur-md select-none lx-titlebar-inset',
-      isDark ? 'bg-lx-panel-surface-strong/95 border-lx-border-subtle text-lx-secondary' : 'bg-lx-canvas-subtle/90 border-lx-border text-lx-primary-soft'
+      'relative shrink-0 border-l flex flex-col h-full z-20 select-none lx-titlebar-inset bg-lx-canvas',
+      isDark ? 'border-lx-border-subtle text-lx-secondary' : 'border-lx-border text-lx-primary-soft'
     ]"
   >
     <!-- 左边缘拖拽分割条 (Resize Handle) -->
@@ -239,8 +239,8 @@ defineExpose({
     </div>
     <!-- 2.1 当选中子会话时：展示该子代理的专属任务卡片与消息流 (图二/图三右侧排版) -->
     <div v-if="activeItem" class="flex flex-col h-full overflow-hidden">
-      <!-- 顶部：头像、标题与收束按钮（名字为纯agentName无后缀，仅保留右侧向右按钮） -->
-      <div :class="['px-4 py-3 border-b flex items-center justify-between shrink-0', isDark ? 'border-lx-border-subtle bg-lx-panel-surface-strong/80' : 'border-lx-border/80 bg-lx-surface-hover']">
+      <!-- 顶部：头像、标题与收束按钮（名字为纯agentName无后缀，仅保留右侧向右按钮；下边界线由消息滚动容器自身承担） -->
+      <div class="px-4 py-3 flex items-center justify-between shrink-0 bg-lx-canvas">
         <div class="flex flex-1 items-center gap-2.5 min-w-0">
           <AgentAvatar :name="activeItem.agentName" :size="30" />
           <div class="min-w-0 flex-1">
@@ -327,7 +327,7 @@ defineExpose({
     <!-- 2.2 未选中具体子会话时：展示全部成员 Options 概览列表 -->
     <div v-else class="flex flex-col h-full overflow-hidden">
       <!-- 面板顶栏：协作状态与折叠操作 -->
-      <div :class="['px-4 py-3 border-b flex items-center justify-between gap-2 shrink-0', isDark ? 'border-lx-border-subtle bg-lx-panel-surface-strong/80' : 'border-lx-border/80 bg-lx-surface-hover']">
+      <div :class="['px-4 py-3 border-b flex items-center justify-between gap-2 shrink-0 bg-lx-canvas', isDark ? 'border-lx-border-subtle' : 'border-lx-border/80']">
         <div class="flex items-center gap-2.5 min-w-0">
           <div
             v-if="headerAvatars.length"
@@ -340,9 +340,8 @@ defineExpose({
               :name="it.agentName"
               :size="26"
               :class="[
-                'ring-2',
-                idx > 0 ? '-ml-2.5' : '',
-                isDark ? 'ring-lx-panel-surface-strong' : 'ring-lx-canvas-subtle'
+                'ring-2 ring-lx-canvas',
+                idx > 0 ? '-ml-2.5' : ''
               ]"
             />
           </div>

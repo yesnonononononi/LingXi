@@ -5,7 +5,7 @@
   <ScrollCursorLoader
     ref="scrollLoaderRef"
     v-bind="$attrs"
-    class="scrollbar-thin relative flex flex-col flex-1 h-full"
+    class="scrollbar-thin relative flex flex-col flex-1 h-full border-t border-lx-border-subtle/70"
     direction="top"
     :threshold="80"
     :hasMore="!isLoading && !!hasMore"
