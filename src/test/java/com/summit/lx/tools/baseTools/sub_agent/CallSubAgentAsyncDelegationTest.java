@@ -244,20 +244,22 @@ class CallSubAgentAsyncDelegationTest {
     }
 
     @Test
-    @DisplayName("请求组装失败即返回错误，且不登记、不提交任何异步任务（不产生孤儿）")
+    @DisplayName("请求组装失败即返回错误，立即撤销占位与新建子会话且不提交任何异步任务（不产生孤儿）")
     void assemblyFailureFailsClosed() {
-        // 跟随默认模型但设置里没有默认模型：组装阶段即失败。
+        // 跟随默认模型但设置里没有默认模型：锁外组装阶段失败。
         AgentVO agentWithoutModel = childAgent();
         agentWithoutModel.setModelId(null);
         agentWithoutModel.setFollowDefaultModel(true);
         when(agentService.findById(CHILD_AGENT_ID)).thenReturn(Result.success(agentWithoutModel));
         when(teamService.findById(TEAM_ID)).thenReturn(Result.success(team()));
+        when(registry.registerPendingChild(eq(ROOT_SESSION_ID), any(), any(), any())).thenReturn(true);
 
         ToolExecuteResult result = tool.execute(toolExecution(args()));
 
         assertFalse(result.isSuccess(), "组装失败必须当场报错");
         verify(asyncSubmitter, never()).submit(any(AsyncDelegationTask.class));
-        verify(registry, never()).registerPendingChild(any(), any(), any(), any());
+        verify(registry, times(1)).revokeChild(eq(ROOT_SESSION_ID), any(), any());
+        verify(sessionRepository, times(1)).deleteByIds(any());
         verify(subAgent, never()).execute(any(AgentRequest.class));
     }
 }

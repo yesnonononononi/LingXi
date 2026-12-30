@@ -24,7 +24,7 @@ import java.util.Set;
  */
 @Component
 public class LocalSubAgentDelegationStrategy
-        extends AbstractSubAgentDelegationStrategy<Void, LocalSubAgentDelegationStrategy.LocalPrepared> {
+        extends AbstractSubAgentDelegationStrategy<Void, AsyncDelegationTask> {
 
     private static final Set<AgentKind> SUPPORTED = EnumSet.of(AgentKind.SYSTEM, AgentKind.CUSTOM);
 
@@ -74,27 +74,22 @@ public class LocalSubAgentDelegationStrategy
     }
 
     @Override
-    protected LocalPrepared prepareInLock(SubAgentDelegationContext context,
-                                          SubSessionTarget target,
-                                          Long rootSessionId,
-                                          String parentCwd,
-                                          Void prechecked) {
-        AgentRequest request = requestFactory.build(
+    protected AsyncDelegationTask prepare(DelegationPreparation<Void> preparation) {
+        SubAgentDelegationContext context = preparation.context();
+        SubSessionTarget target = preparation.target();
+        AgentRequest request = requestFactory.build(new SubAgentRequestFactory.BuildRequest(
                 context.argument(), context.agent(), context.team(), context.toolExecution(),
-                context.workDir(), target.subSessionId(), parentCwd, target.priorMessages());
+                context.workDir(), target.subSessionId(), preparation.parentCwd(),
+                target.priorMessages(), preparation.childExecutionIdStr()));
         Long rootExecutionId = ExecutionAttributes.workflowExecutionId(
                 context.toolExecution().getAttributes(), context.toolExecution().getExecutionId());
-        AsyncDelegationTask task = new AsyncDelegationTask(
-                rootSessionId, target.numericSubSessionId(), parentCwd, rootExecutionId,
-                target, context.agent(), context.argument(), context.toolExecution(), request);
-        return new LocalPrepared(request.getExecutionId(), task);
+        return new AsyncDelegationTask(
+                preparation.rootSessionId(), target.numericSubSessionId(), preparation.parentCwd(),
+                rootExecutionId, target, context.agent(), context.argument(), context.toolExecution(), request);
     }
 
     @Override
-    protected void submitPrepared(LocalPrepared prepared) {
-        asyncDelegationSubmitter.submit(prepared.task());
-    }
-
-    public record LocalPrepared(String childExecutionId, AsyncDelegationTask task) implements PreparedSubmission {
+    protected void submitPrepared(AsyncDelegationTask prepared) {
+        asyncDelegationSubmitter.submit(prepared);
     }
 }

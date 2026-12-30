@@ -1,6 +1,5 @@
 package com.summit.lx.workflow.application.runtime;
 
-import cn.hutool.core.util.IdUtil;
 import com.summit.core.tool.ToolExecuteResult;
 import com.summit.lx.acp.application.AcpPeerRegistryService;
 import com.summit.lx.acp.application.port.AcpClient;
@@ -32,7 +31,7 @@ import java.util.Set;
 @Slf4j
 @Component
 public class ExternalSubAgentDelegationStrategy
-        extends AbstractSubAgentDelegationStrategy<AcpPeer, ExternalSubAgentDelegationStrategy.ExternalPrepared> {
+        extends AbstractSubAgentDelegationStrategy<AcpPeer, ExternalAsyncDelegationTask> {
 
     private static final Set<AgentKind> SUPPORTED = EnumSet.of(AgentKind.EXTERNAL);
 
@@ -88,29 +87,25 @@ public class ExternalSubAgentDelegationStrategy
     }
 
     @Override
-    protected ExternalPrepared prepareInLock(SubAgentDelegationContext context,
-                                             SubSessionTarget target,
-                                             Long rootSessionId,
-                                             String parentCwd,
-                                             AcpPeer peer) {
-        long childExecutionId = IdUtil.getSnowflakeNextId();
-        String childExecutionIdStr = String.valueOf(childExecutionId);
+    protected ExternalAsyncDelegationTask prepare(DelegationPreparation<AcpPeer> preparation) {
+        SubAgentDelegationContext context = preparation.context();
+        SubSessionTarget target = preparation.target();
         Long rootExecutionId = ExecutionAttributes.workflowExecutionId(
                 context.toolExecution().getAttributes(), context.toolExecution().getExecutionId());
         Long parentTurnId = ExecutionEventMetadata.turnId(context.toolExecution().getEventMetaData());
         Long parsedRevision = ExecutionEventMetadata.parseHistoryRevision(context.toolExecution().getEventMetaData());
         long historyRevision = parsedRevision == null || parsedRevision <= 0L ? 1L : parsedRevision;
-        ExternalAsyncDelegationTask task = new ExternalAsyncDelegationTask(
-                rootSessionId, target.numericSubSessionId(), parentCwd, rootExecutionId,
-                parentTurnId, historyRevision, childExecutionId, context.agent().getId(), target, peer,
-                context.argument().getTask(), context.argument().getPrompt(), context.workDir(),
+        return new ExternalAsyncDelegationTask(
+                preparation.rootSessionId(), target.numericSubSessionId(), preparation.parentCwd(), rootExecutionId,
+                parentTurnId, historyRevision, preparation.childExecutionId(), context.agent().getId(), target,
+                preparation.prechecked(), context.argument().getTask(), context.argument().getPrompt(),
+                context.workDir(),
                 promptComposer.compose(new ExternalAcpPromptComposer.Request(context.agent().getPrompt())));
-        return new ExternalPrepared(childExecutionIdStr, task);
     }
 
     @Override
-    protected void submitPrepared(ExternalPrepared prepared) {
-        externalAsyncDelegationSubmitter.submit(prepared.task());
+    protected void submitPrepared(ExternalAsyncDelegationTask prepared) {
+        externalAsyncDelegationSubmitter.submit(prepared);
     }
 
     @Override
@@ -150,8 +145,5 @@ public class ExternalSubAgentDelegationStrategy
     @Override
     protected String submitFailureMessage(RuntimeException e) {
         return "Failed to submit external delegation: " + e.getMessage();
-    }
-
-    public record ExternalPrepared(String childExecutionId, ExternalAsyncDelegationTask task) implements PreparedSubmission {
     }
 }

@@ -203,8 +203,12 @@ class QaIndependentDelegationLifecycleTest {
                         .agents(List.of(childAgent, commander)).build()));
         when(sessionRepository.findById(ROOT_SESSION_ID)).thenReturn(Optional.empty());
         when(subSessionResolver.resolve(ROOT_SESSION_ID, childAgent, false, true)).thenReturn(SubSessionTarget.fresh("660"));
-        when(requestFactory.build(any(), any(), any(), any(), any(), any(), any(), any()))
-                .thenReturn(AgentRequest.builder().executionId("901").build());
+        when(requestFactory.build(any(SubAgentRequestFactory.BuildRequest.class)))
+                .thenAnswer(invocation -> {
+                    SubAgentRequestFactory.BuildRequest req = invocation.getArgument(0);
+                    String executionId = req.childExecutionId() != null ? req.childExecutionId() : "901";
+                    return AgentRequest.builder().executionId(executionId).build();
+                });
 
         // 提交失败：线程池拒绝之类。撤销的归属是提交方，桩按真实契约先撤销再抛。
         SessionExecutionRegistry failingRegistry = new SessionExecutionRegistry();

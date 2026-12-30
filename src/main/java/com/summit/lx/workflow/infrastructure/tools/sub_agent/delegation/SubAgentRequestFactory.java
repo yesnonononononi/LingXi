@@ -92,6 +92,24 @@ public class SubAgentRequestFactory {
                               String subSessionId,
                               String parentCwd,
                               List<Message> priorMessages) {
+        return build(new BuildRequest(argument, subAgent, team, toolExecution, workDir,
+                subSessionId, parentCwd, priorMessages, null));
+    }
+
+    /**
+     * 按收敛入参组装子执行请求；当调用方已在控制锁内预分配 {@code childExecutionId} 时直接沿用，
+     * 未指定时由本方法生成新的雪花标识。
+     */
+    public AgentRequest build(BuildRequest req) {
+        CallSubAgentToolArgument argument = req.argument();
+        AgentVO subAgent = req.subAgent();
+        TeamVO team = req.team();
+        ToolExecution toolExecution = req.toolExecution();
+        String workDir = req.workDir();
+        String subSessionId = req.subSessionId();
+        String parentCwd = req.parentCwd();
+        List<Message> priorMessages = req.priorMessages();
+
         ResolvedChildModel child = resolveChildModel(subAgent);
         RuntimeModel childModel = child.model();
 
@@ -145,7 +163,9 @@ public class SubAgentRequestFactory {
                 .vision(childModel.vision()).permissionMode(permissionMode)
                 .projectMemory(workspaceSpec != null).build());
 
-        String childExecutionId = String.valueOf(IdUtil.getSnowflakeNextId());
+        String childExecutionId = (req.childExecutionId() != null && !req.childExecutionId().isBlank())
+                ? req.childExecutionId()
+                : String.valueOf(IdUtil.getSnowflakeNextId());
         Long rootSessionId = ExecutionAttributes.mailboxSessionId(toolExecution.getAttributes());
         ModelHeaderTemplates.HeaderContext headerContext = ModelHeaderTemplates.HeaderContext.of(
                 subSessionId, rootSessionId == null ? subSessionId : String.valueOf(rootSessionId), childExecutionId);
@@ -173,6 +193,18 @@ public class SubAgentRequestFactory {
                 .toolSpec(toolSpec)
                 .skillConfig(skillRoots.isEmpty() ? null : new SkillConfig(skillRoots))
                 .build();
+    }
+
+    /** 子执行请求组装参数载体（收敛长参数列表，并支持透传锁内预分配的子执行标识）。 */
+    public record BuildRequest(CallSubAgentToolArgument argument,
+                               AgentVO subAgent,
+                               TeamVO team,
+                               ToolExecution toolExecution,
+                               String workDir,
+                               String subSessionId,
+                               String parentCwd,
+                               List<Message> priorMessages,
+                               String childExecutionId) {
     }
 
     /**

@@ -1,5 +1,6 @@
 package com.summit.lx.workflow.application.runtime;
 
+import cn.hutool.core.util.IdUtil;
 import com.summit.core.tool.ToolExecuteResult;
 import com.summit.lx.shared.exception.ClientException;
 import com.summit.lx.workflow.infrastructure.lifecycle.ExecutionCoordination;
@@ -16,17 +17,18 @@ import lombok.extern.slf4j.Slf4j;
  * <p>收口所有类别共用的核心不变量：
  * <ol>
  *   <li>锁前通过 {@link #precheck} 校验类别前置条件并带出一次性查询产物，避免锁内外重复查询；</li>
- *   <li>同一根会话在 {@code control:{rootSessionId}} 锁内串行化查重、取号、占槽与建行；</li>
- *   <li>先 {@code registerPendingChild} 占槽，再对新会话 {@code createSubSession}，建行失败立即 {@code revokeChild}；</li>
- *   <li>提交到异步提交器后统一渲染结构化受理回执（提交失败的登记撤销由提交方负责）。</li>
+ *   <li>同一根会话在 {@code control:{rootSessionId}} 锁内只做轻量的查重、取号、占槽与建行，
+ *       不在锁内读取 JSON 配置或磁盘文件（避免持锁做磁盘 IO，也避免 {@code synchronized} 在 JDK 21 下 pin 载体线程）；</li>
+ *   <li>锁内先 {@code registerPendingChild} 占槽，再对新会话 {@code createSubSession}，建行失败立即 {@code revokeChild}；</li>
+ *   <li>锁外通过 {@link #prepare} 组装重型委派请求并提交；锁外组装失败时立即撤销占位并回收新建的子会话行。</li>
  * </ol>
  * </p>
  *
- * @param <C> 锁前预检带入锁内的上下文类型（不需要时用 {@link Void}）
- * @param <P> 锁内构造出的待提交任务载体
+ * @param <C> 锁前预检带入的上下文类型（不需要时用 {@link Void}）
+ * @param <P> 锁外构造出的待提交任务载体
  */
 @Slf4j
-public abstract class AbstractSubAgentDelegationStrategy<C, P extends AbstractSubAgentDelegationStrategy.PreparedSubmission>
+public abstract class AbstractSubAgentDelegationStrategy<C, P>
         implements SubAgentDelegationStrategy {
 
     protected final SubSessionResolver subSessionResolver;
@@ -54,17 +56,20 @@ public abstract class AbstractSubAgentDelegationStrategy<C, P extends AbstractSu
         String parentCwd = toolScope.resolveParentCwd(rootSessionId);
         boolean newSession = Boolean.TRUE.equals(context.argument().getNewSession());
 
+        SubSessionTarget target;
+        Long numericSubSessionId;
+        long childExecutionId;
+        String childExecutionIdStr;
         synchronized (ExecutionCoordination.monitor("control:" + rootSessionId)) {
-            SubSessionTarget target = subSessionResolver.resolve(
+            target = subSessionResolver.resolve(
                     rootSessionId, context.agent(), newSession, loadLocalPriorMessages());
-            Long numericSubSessionId = target.numericSubSessionId();
-            P prepared = prepareInLock(context, target, rootSessionId, parentCwd, precheck.value());
-            context.argument().setSubSessionId(target.subSessionId());
+            numericSubSessionId = target.numericSubSessionId();
+            childExecutionId = IdUtil.getSnowflakeNextId();
+            childExecutionIdStr = String.valueOf(childExecutionId);
 
-            String childExecutionId = prepared.childExecutionId();
             try {
                 if (!sessionExecutionRegistry.registerPendingChild(rootSessionId, numericSubSessionId,
-                        childExecutionId, context.toolExecution().getExecutionId())) {
+                        childExecutionIdStr, context.toolExecution().getExecutionId())) {
                     return ToolExecuteResult.err(stoppedCancellationMessage());
                 }
             } catch (ClientException e) {
@@ -76,27 +81,46 @@ public abstract class AbstractSubAgentDelegationStrategy<C, P extends AbstractSu
                     subSessionResolver.createSubSession(numericSubSessionId, rootSessionId, parentCwd,
                             context.agent(), context.argument().getTask(), fallbackSessionLabel());
                 } catch (RuntimeException e) {
-                    sessionExecutionRegistry.revokeChild(rootSessionId, numericSubSessionId, childExecutionId);
+                    sessionExecutionRegistry.revokeChild(rootSessionId, numericSubSessionId, childExecutionIdStr);
                     log.warn("子会话建行失败: kind={}, rootSessionId={}, subSessionId={}, agentId={}, executionId={}",
                             context.agent().effectiveKind(), rootSessionId, numericSubSessionId,
-                            context.agent().getId(), childExecutionId, e);
+                            context.agent().getId(), childExecutionIdStr, e);
                     return ToolExecuteResult.err(createSubSessionFailureMessage(e));
                 }
             }
+        }
 
-            try {
-                submitPrepared(prepared);
-            } catch (RuntimeException e) {
-                log.warn("委派提交失败，登记撤销由提交方负责: kind={}, rootSessionId={}, subSessionId={}, agentId={}, executionId={}",
-                        context.agent().effectiveKind(), rootSessionId, numericSubSessionId,
-                        context.agent().getId(), childExecutionId, e);
-                return ToolExecuteResult.err(submitFailureMessage(e));
-            }
-            return asyncResultRenderer.render(target.subSessionId(), context.agent().getId(), context.agent().getName());
+        context.argument().setSubSessionId(target.subSessionId());
+        P prepared;
+        try {
+            prepared = prepare(new DelegationPreparation<>(
+                    context, target, rootSessionId, parentCwd, childExecutionId, precheck.value()));
+        } catch (RuntimeException | Error e) {
+            abandonReservedChild(rootSessionId, numericSubSessionId, childExecutionIdStr, target);
+            throw e;
+        }
+
+        try {
+            submitPrepared(prepared);
+        } catch (RuntimeException e) {
+            log.warn("委派提交失败，登记撤销由提交方负责: kind={}, rootSessionId={}, subSessionId={}, agentId={}, executionId={}",
+                    context.agent().effectiveKind(), rootSessionId, numericSubSessionId,
+                    context.agent().getId(), childExecutionIdStr, e);
+            return ToolExecuteResult.err(submitFailureMessage(e));
+        }
+        return asyncResultRenderer.render(target.subSessionId(), context.agent().getId(), context.agent().getName());
+    }
+
+    /** 锁外组装失败时撤销已占用的子登记并回收本次新建的子会话行（复用行不删）。 */
+    private void abandonReservedChild(Long rootSessionId, Long numericSubSessionId,
+                                      String childExecutionId, SubSessionTarget target) {
+        sessionExecutionRegistry.revokeChild(rootSessionId, numericSubSessionId, childExecutionId);
+        if (!target.reused()) {
+            subSessionResolver.discardSubSession(numericSubSessionId);
         }
     }
 
-    /** 锁前类别预检，可将查询到的只读对象随 {@link PrecheckOutcome} 带入锁内。 */
+    /** 锁前类别预检，可将查询到的只读对象随 {@link PrecheckOutcome} 带入锁外组装阶段。 */
     protected PrecheckOutcome<C> precheck(SubAgentDelegationContext context) {
         return PrecheckOutcome.pass(null);
     }
@@ -115,12 +139,8 @@ public abstract class AbstractSubAgentDelegationStrategy<C, P extends AbstractSu
     /** 新建子会话时的兜底名称标签。 */
     protected abstract String fallbackSessionLabel();
 
-    /** 在 {@code control:} 锁内构造本次待提交的任务载体（包含已确定的子执行 ID）。 */
-    protected abstract P prepareInLock(SubAgentDelegationContext context,
-                                       SubSessionTarget target,
-                                       Long rootSessionId,
-                                       String parentCwd,
-                                       C prechecked);
+    /** 在 {@code control:} 锁外构造本次待提交的任务载体（使用锁内已登记的子执行 ID）。 */
+    protected abstract P prepare(DelegationPreparation<C> preparation);
 
     /** 将已准备好的任务提交到对应类别的异步提交器。 */
     protected abstract void submitPrepared(P prepared);
@@ -153,8 +173,25 @@ public abstract class AbstractSubAgentDelegationStrategy<C, P extends AbstractSu
         }
     }
 
-    /** 锁内准备完成的任务载体最小契约。 */
-    public interface PreparedSubmission {
-        String childExecutionId();
+    /**
+     * 锁内占位完成后交给子类在锁外组装请求的上下文载体。
+     *
+     * @param context          委派工具入参与目标智能体信息
+     * @param target           锁内解析好的子会话目标（复用或新派）
+     * @param rootSessionId    根会话标识
+     * @param parentCwd        父会话工作目录
+     * @param childExecutionId 锁内已占位的子执行标识
+     * @param prechecked       锁前预检产物
+     */
+    public record DelegationPreparation<C>(SubAgentDelegationContext context,
+                                           SubSessionTarget target,
+                                           Long rootSessionId,
+                                           String parentCwd,
+                                           long childExecutionId,
+                                           C prechecked) {
+
+        public String childExecutionIdStr() {
+            return String.valueOf(childExecutionId);
+        }
     }
 }
