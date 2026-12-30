@@ -80,6 +80,7 @@
   --color-lx-code-lang-ink: var(--lx-code-lang-ink);
   --color-lx-code-text: var(--lx-code-text);
   --color-lx-inline-code-bg: var(--lx-inline-code-bg);
+  --color-lx-inline-code-ink: var(--lx-inline-code-ink);
   --color-lx-diff-add-bg: var(--lx-diff-add-bg);
   --color-lx-diff-del-bg: var(--lx-diff-del-bg);
   --color-lx-diff-add-ink: var(--lx-diff-add-ink);

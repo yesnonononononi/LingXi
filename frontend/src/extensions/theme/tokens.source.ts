@@ -91,6 +91,7 @@ export const THEME_TOKEN_SOURCE: readonly ThemeTokenSourceEntry[] = Object.freez
   { name: 'code-lang-ink', group: 'code', valueKind: 'color', overridable: true, tailwindVar: '--color-lx-code-lang-ink', dark: '#a1a1aa', light: '#71717a', comment: '代码块语言徽标文字' },
   { name: 'code-text', group: 'code', valueKind: 'color', overridable: true, tailwindVar: '--color-lx-code-text', dark: '#e4e4e7', light: '#27272a', comment: '代码块文字' },
   { name: 'inline-code-bg', group: 'code', valueKind: 'color', overridable: true, tailwindVar: '--color-lx-inline-code-bg', dark: 'rgba(255, 255, 255, 0.08)', light: 'rgba(0, 0, 0, 0.06)', comment: '行内代码底' },
+  { name: 'inline-code-ink', group: 'code', valueKind: 'color', overridable: true, tailwindVar: '--color-lx-inline-code-ink', dark: '#8ca5d3', light: '#262626', comment: '行内代码文字色（暗色使用淡蓝提高辨识度，亮色沿用正文柔和色）' },
   { name: 'diff-add-bg', group: 'code', valueKind: 'color', overridable: true, tailwindVar: '--color-lx-diff-add-bg', dark: 'rgba(34, 197, 94, 0.20)', light: 'rgba(34, 197, 94, 0.22)', comment: 'diff 新增行底' },
   { name: 'diff-del-bg', group: 'code', valueKind: 'color', overridable: true, tailwindVar: '--color-lx-diff-del-bg', dark: 'rgba(239, 68, 68, 0.20)', light: 'rgba(239, 68, 68, 0.16)', comment: 'diff 删除行底' },
   { name: 'diff-add-ink', group: 'code', valueKind: 'color', overridable: true, tailwindVar: '--color-lx-diff-add-ink', dark: '#22c55e', light: '#088f50', comment: 'diff +N 文字色（亮色需更深绿才在白底够对比）' },

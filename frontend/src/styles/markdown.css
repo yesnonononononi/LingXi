@@ -116,7 +116,7 @@
   border-radius: 0.35rem;
   white-space: break-spaces;
   background-color: var(--lx-inline-code-bg);
-  color: var(--lx-text-primary-soft);
+  color: var(--lx-inline-code-ink);
 }
 
 /* Tables */
