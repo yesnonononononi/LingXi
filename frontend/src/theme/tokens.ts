@@ -94,7 +94,7 @@ export const THEME_TOKEN_META: readonly ThemeTokenMeta[] = Object.freeze([
   def('code-lang-ink', 'code', 'color', true, '代码块语言徽标文字'),
   def('code-text', 'code', 'color', true, '代码块文字'),
   def('inline-code-bg', 'code', 'color', true, '行内代码底'),
-  def('inline-code-ink', 'code', 'color', true, '行内代码文字色（暗色使用淡蓝提高辨识度，亮色沿用正文柔和色）'),
+  def('inline-code-ink', 'code', 'color', true, '行内代码文字色（暗色淡蓝，亮色深蓝灰以保住白底对比度）'),
   def('diff-add-bg', 'code', 'color', true, 'diff 新增行底'),
   def('diff-del-bg', 'code', 'color', true, 'diff 删除行底'),
   def('diff-add-ink', 'code', 'color', true, 'diff +N 文字色（亮色需更深绿才在白底够对比）'),
