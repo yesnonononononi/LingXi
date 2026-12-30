@@ -40,13 +40,15 @@ import java.util.Locale;
 @Tool(
         id = ToolCatalog.WRITE_USER_MEMORY,
         name = ToolCatalog.WRITE_USER_MEMORY,
-        description = "Write or compact cross-project user long-term memory (~/.lingxi/memory/user/memory.md) for recording cross-project user preferences, stable conventions, or corrections. "
+        description = "Write or compact cross-project user long-term memory (~/.lingxi/memory/user/memory.md). "
+                + "It carries the user's long-term profile (role, domain, primary stack, environment and toolchain, long-term goals) "
+                + "and habits (coding/workflow conventions, comment and documentation language, tooling preferences, verification expectations, communication style, explicit corrections). "
                 + "Works regardless of whether a project is bound; automatically attempts a single compaction when exceeding the token limit.",
         executor = UserMemoryWriter.class,
         parameters = @ObjectValue(
                 properties = {
                         @ToolProperty(key = "content", value = @Value(type = ValueType.STRING,
-                                description = "Markdown entry or body to write; APPEND mode (default) appends new preferences, OVERRIDE mode replaces the entire file for deduplication/compaction.")),
+                                description = "Markdown entry or body to write; APPEND mode (default) appends new profile/habit entries, OVERRIDE mode replaces the entire file for deduplication/compaction and must keep the profile facts.")),
                         @ToolProperty(key = "mode", value = @Value(type = ValueType.STRING,
                                 description = "Write mode: APPEND to append (default), OVERRIDE to overwrite the entire file.",
                                 stringValue = @StringValue(enums = {"APPEND", "OVERRIDE"})))
