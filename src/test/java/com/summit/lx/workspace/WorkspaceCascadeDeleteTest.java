@@ -11,6 +11,7 @@ import com.summit.lx.session.domain.repo.MessageRepository;
 import com.summit.lx.session.infrastructure.persistence.mapper.SessionMapper;
 import com.summit.lx.session.infrastructure.persistence.po.SessionPO;
 import com.summit.lx.session.infrastructure.persistence.repository.SessionRepositoryImpl;
+import com.summit.lx.session.infrastructure.purge.CwdSessionPurger;
 import com.summit.lx.session.infrastructure.purge.WorkspaceSessionPurgeAdapter;
 import com.summit.lx.shared.exception.ClientException;
 import com.summit.lx.shared.support.H2TestDatabase;
@@ -70,7 +71,8 @@ class WorkspaceCascadeDeleteTest {
         SessionAggregateService aggregate = new SessionAggregateService(sessionRepository,
                 mock(MessageRepository.class), mock(ChatTurnRepository.class), guard, nodeDeletion,
                 mock(ApplicationEventPublisher.class));
-        WorkspaceSessionPurgeAdapter purgePort = new WorkspaceSessionPurgeAdapter(sessionRepository, guard, aggregate);
+        WorkspaceSessionPurgeAdapter purgePort =
+                new WorkspaceSessionPurgeAdapter(new CwdSessionPurger(sessionRepository, guard, aggregate));
 
         workspaceJsonDir = Files.createTempDirectory("lingxi-ws-cascade-");
         workspaceJson = workspaceJsonDir.resolve("workspaces.json");
@@ -118,7 +120,7 @@ class WorkspaceCascadeDeleteTest {
         assertNull(sessionMapper.selectById(rootA), "工作空间下的根会话应被级联删除");
         assertNull(sessionMapper.selectById(childOfA), "子会话随根会话的整棵树一起删除");
         assertNull(sessionMapper.selectById(rootB), "工作空间下第二个根会话也应被删除");
-        assertTrue(sessionRepository.findRootSessionIdsByCwd(cwd).isEmpty(),
+        assertTrue(sessionRepository.findRootSessionsByCwd(cwd).isEmpty(),
                 "该工作空间下不应再有任何根会话");
         // 别的工作空间与它的会话必须原样保留：级联边界只到本工作空间。
         assertTrue(workspaceRepository.findById(otherWorkspaceId).isPresent(), "另一个工作空间必须保留");

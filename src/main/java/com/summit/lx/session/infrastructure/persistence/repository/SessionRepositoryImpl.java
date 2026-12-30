@@ -335,22 +335,21 @@ public class SessionRepositoryImpl extends AbstractRepository<Session, SessionPO
     }
 
     /**
-     * 某个项目目录下的根会话 id：匹配物理目录 {@code cwd} 或逻辑归属项目目录 {@code project_dir}。
+     * 某个项目目录下的根会话：匹配物理目录 {@code cwd} 或逻辑归属项目目录 {@code project_dir}。
      */
     @Override
-    public List<Long> findRootSessionIdsByCwd(String cwd) {
+    public List<Session> findRootSessionsByCwd(String cwd) {
         String normalized = WorkspaceDirResolver.normalizeString(cwd);
         if (normalized == null) {
             return List.of();
         }
         return sessionMapper.selectList(new LambdaQueryWrapper<SessionPO>()
-                        .select(SessionPO::getId)
                         .and(w -> w.eq(SessionPO::getCwd, normalized)
                                 .or()
                                 .eq(SessionPO::getProjectDir, normalized))
                         .eq(SessionPO::getRootSessionId, SessionPO.ROOT_SESSION_ID)
                         .orderByAsc(SessionPO::getId))
-                .stream().map(SessionPO::getId).toList();
+                .stream().map(this::toModel).toList();
     }
 
     @Override

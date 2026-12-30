@@ -7,6 +7,7 @@ import com.summit.core.agent.ExecutionState;
 import com.summit.core.conversation.message.UserMessageEntity;
 import com.summit.core.runtime.loop.ExecutionControl;
 import com.summit.lx.execution.application.service.ExecutionQueryService;
+import com.summit.lx.git.application.port.CwdSessionPort;
 import com.summit.lx.git.application.service.GitBranchService;
 import com.summit.lx.git.application.service.GitRepositoryService;
 import com.summit.lx.git.application.service.GitWorktreePaths;
@@ -246,7 +247,7 @@ class SessionDraftWorktreeAdmissionTest {
         SettingsProvider provider = settingsProvider();
         GitRepositoryLocator locator = new GitRepositoryLocator(gitExecutor);
         return new DraftWorktreeInitializer(sessionRepository,
-                new GitWorktreeService(gitExecutor, locator, new GitWorktreePaths(provider)),
+                new GitWorktreeService(gitExecutor, locator, new GitWorktreePaths(provider), mock(CwdSessionPort.class)),
                 new GitBranchService(gitExecutor, locator, mock(GitRepositoryService.class)),
                 new WorkspaceConverter(provider, mock(SandboxPolicyFactory.class)));
     }

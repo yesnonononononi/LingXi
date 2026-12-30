@@ -105,7 +105,8 @@ public class DraftWorktreeInitializer {
      */
     private void cleanup(String baseCwd, String worktreePath, ChatCommand.WorktreeIntent intent) {
         try {
-            gitWorktreeService.remove(new GitWorktreeRemoveCommand(baseCwd, worktreePath, true));
+            // 回滚补偿只清盘：工作树刚建出来，还没有会话落到这个目录上。
+            gitWorktreeService.remove(new GitWorktreeRemoveCommand(baseCwd, worktreePath, true, false));
         } catch (RuntimeException failure) {
             log.error("受理回滚后清理新建工作树失败: path={}", worktreePath, failure);
         }

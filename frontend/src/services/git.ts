@@ -200,7 +200,27 @@ export interface GitWorktreeAddCommand {
 export interface GitWorktreeRemoveCommand {
   cwd: string;
   targetPath: string;
+  /** true=越过 git 的保护性拒绝（未提交改动、锁定） */
   force?: boolean;
+  /** true=连同 cwd 指向该工作树的会话一起删除（用户确认后的选择） */
+  deleteSessions?: boolean;
+}
+
+/** 扫描工作树关联会话的请求（移除前问用户要不要一并删除）。 */
+export interface GitWorktreeSessionsQuery {
+  cwd: string;
+  targetPath: string;
+}
+
+/** 工作树关联会话摘要（id 是雪花字符串，不做数值转换）。 */
+export interface GitWorktreeSessionRef {
+  id: string;
+  title: string;
+}
+
+/** 工作树关联会话清单（对应后端 GitWorktreeSessionsVO）。 */
+export interface GitWorktreeSessionsVO {
+  items: GitWorktreeSessionRef[];
 }
 
 export interface GitLogQuery {
@@ -297,6 +317,10 @@ export class GitAPI {
 
   static addWorktree(command: GitWorktreeAddCommand): Promise<Result<GitWorktree>> {
     return http.post<any, Result<GitWorktree>>('/git/worktrees', command);
+  }
+
+  static worktreeSessions(query: GitWorktreeSessionsQuery): Promise<Result<GitWorktreeSessionsVO>> {
+    return http.post<any, Result<GitWorktreeSessionsVO>>('/git/worktrees/sessions', query);
   }
 
   static removeWorktree(command: GitWorktreeRemoveCommand): Promise<Result<GitWorktreeListVO>> {

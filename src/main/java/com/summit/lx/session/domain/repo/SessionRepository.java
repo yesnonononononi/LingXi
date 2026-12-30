@@ -185,12 +185,15 @@ public interface SessionRepository extends RepositoryTemplate<Session, Long> {
     /** 查询全部会话 id（含子会话），用于整库清空。 */
     List<Long> findAllIds();
     /**
-     * 查某个宿主目录下的全部<b>根会话</b> id（按主键升序）。
+     * 查某个宿主目录下的全部<b>根会话</b>（按主键升序）：匹配物理目录 {@code cwd} 或逻辑归属项目目录
+     * {@code project_dir}，路径先归一。
      *
-     * @param cwd 规范化后的宿主机目录路径；为空返回空列表
-     * @return 该目录下的根会话 id，按主键升序
+     * <p>这是「会话属于哪个目录」的唯一口径：删工作空间与删工作树（扫描受影响会话 + 级联清理）都走它。</p>
+     *
+     * @param cwd 宿主机目录路径；为空或非法返回空列表
+     * @return 该目录下的根会话，按主键升序
      */
-    List<Long> findRootSessionIdsByCwd(String cwd);
+    List<Session> findRootSessionsByCwd(String cwd);
 
 
     /**

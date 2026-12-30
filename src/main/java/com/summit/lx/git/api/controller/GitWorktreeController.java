@@ -4,8 +4,10 @@ import com.summit.ddd.application.vo.Result;
 import com.summit.lx.git.application.command.GitCwdCommand;
 import com.summit.lx.git.application.command.GitWorktreeAddCommand;
 import com.summit.lx.git.application.command.GitWorktreeRemoveCommand;
+import com.summit.lx.git.application.command.GitWorktreeSessionsQuery;
 import com.summit.lx.git.application.service.GitWorktreeService;
 import com.summit.lx.git.application.vo.GitWorktreeListVO;
+import com.summit.lx.git.application.vo.GitWorktreeSessionsVO;
 import com.summit.lx.git.domain.model.GitWorktree;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -40,6 +42,13 @@ public class GitWorktreeController {
     @PostMapping
     public Result<GitWorktree> add(@RequestBody GitWorktreeAddCommand command) {
         return Result.success(service.add(command));
+    }
+
+    /** 扫出 cwd 指向该工作树的会话（移除前问用户是否一并删除）。 */
+    @Operation(summary = "工作树关联会话")
+    @PostMapping("/sessions")
+    public Result<GitWorktreeSessionsVO> sessions(@RequestBody GitWorktreeSessionsQuery query) {
+        return Result.success(service.affectedSessions(query));
     }
 
     /** 移除工作树。 */

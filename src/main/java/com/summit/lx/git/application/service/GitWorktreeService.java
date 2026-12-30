@@ -3,7 +3,10 @@ package com.summit.lx.git.application.service;
 import com.summit.lx.git.application.command.GitCwdCommand;
 import com.summit.lx.git.application.command.GitWorktreeAddCommand;
 import com.summit.lx.git.application.command.GitWorktreeRemoveCommand;
+import com.summit.lx.git.application.command.GitWorktreeSessionsQuery;
+import com.summit.lx.git.application.port.CwdSessionPort;
 import com.summit.lx.git.application.vo.GitWorktreeListVO;
+import com.summit.lx.git.application.vo.GitWorktreeSessionsVO;
 import com.summit.lx.git.domain.model.GitRefNames;
 import com.summit.lx.git.domain.model.GitWorktree;
 import com.summit.lx.git.infrastructure.parse.GitWorktreeParser;
@@ -24,7 +27,8 @@ import java.util.List;
 /**
  * 工作树管理：列表、创建、移除、清理失效记录。
  *
- * <p>主工作树不可移除；不带 {@code force} 时目标工作树有未提交改动会失败，由 git 给出原因。</p>
+ * <p>主工作树不可移除；不带 {@code force} 时目标工作树有未提交改动或被锁定会失败，由 git 给出原因。
+ * 目录名下的会话（cwd 指向该工作树）在移除前先扫出来交给用户，同意时随工作树一并清掉。</p>
  */
 @Service
 @RequiredArgsConstructor
@@ -33,6 +37,7 @@ public class GitWorktreeService {
     private final GitCommandExecutor executor;
     private final GitRepositoryLocator locator;
     private final GitWorktreePaths paths;
+    private final CwdSessionPort sessions;
 
     /**
      * 列出工作树。
@@ -79,20 +84,46 @@ public class GitWorktreeService {
     }
 
     /**
-     * 移除工作树。
+     * 扫出 cwd 指向该工作树的会话，供移除前询问用户是否一并删除。
      *
-     * @param command 目标目录与强制标记
+     * <p>只认本仓库登记在册的工作树：路径先按工作树列表校验过，任意目录名换不来一份会话清单。</p>
+     *
+     * @param query 工作区目录与工作树目录
+     * @return 受影响会话清单；为空表示没有会话绑在这个目录上
+     */
+    public GitWorktreeSessionsVO affectedSessions(GitWorktreeSessionsQuery query) {
+        Path root = locator.requireRoot(GitRepositoryLocator.directoryOf(query.cwd()));
+        Path target = targetDirectory(query.targetPath());
+        requireWorktree(root, target);
+        String directory = realPath(target).toString();
+        return new GitWorktreeSessionsVO(sessions.findRootSessionsUnder(directory).stream()
+                .map(bound -> new GitWorktreeSessionsVO.SessionRef(String.valueOf(bound.id()), bound.title()))
+                .toList());
+    }
+
+    /**
+     * 移除工作树；{@code deleteSessions} 为真时连带清掉 cwd 指向它的会话。
+     *
+     * <p><b>顺序不能倒：先移除工作树，再清会话。</b>倒过来的话，工作树本身没删成（有未提交改动、
+     * 被锁）却已经把会话删掉，是不可挽回的删数据；现在的顺序里任何失败只留下「工作树已走、会话还在」，
+     * 用户重试或手工删会话都还能收场。</p>
+     *
+     * @param command 目标目录、强制标记与是否连带删会话
      * @return 移除后的工作树列表
      */
     public GitWorktreeListVO remove(GitWorktreeRemoveCommand command) {
         Path root = locator.requireRoot(GitRepositoryLocator.directoryOf(command.cwd()));
         Path target = targetDirectory(command.targetPath());
-        GitWorktree entry = worktrees(root).stream()
-                .filter(item -> sameLocation(item.path(), target))
-                .findFirst()
-                .orElseThrow(() -> new ClientException("未找到该工作树: " + command.targetPath()));
+        GitWorktree entry = requireWorktree(root, target);
         if (entry.isMain()) {
             throw new ClientException("主工作树不能移除");
+        }
+        // 会话落的 cwd 是目录的真实路径（建树时经 toRealPath 归一），所以必须在目录还在时先把真实路径算出来：
+        // 移除后再算只能回落字面路径，父目录带联接点或大小写不一致时就对不上会话。
+        String directory = realPath(target).toString();
+        // 锁定的工作树 git 只认「解锁 + 强制移除」两步：用户已确认强制，这里显式解锁，不让它卡死在命令行。
+        if (command.force() && entry.locked()) {
+            executor.executeOrThrow(GitCommand.local(root, "worktree", "unlock", target.toString()));
         }
         List<String> args = new ArrayList<>(List.of("worktree", "remove"));
         if (command.force()) {
@@ -100,6 +131,9 @@ public class GitWorktreeService {
         }
         args.add(target.toString());
         executor.executeOrThrow(GitCommand.local(root, args.toArray(String[]::new)));
+        if (command.deleteSessions()) {
+            sessions.purgeRootSessionsUnder(directory);
+        }
         return new GitWorktreeListVO(worktrees(root));
     }
 
@@ -113,6 +147,14 @@ public class GitWorktreeService {
         Path root = locator.requireRoot(GitRepositoryLocator.directoryOf(command.cwd()));
         executor.executeOrThrow(GitCommand.local(root, "worktree", "prune"));
         return new GitWorktreeListVO(worktrees(root));
+    }
+
+    /** 按目录取本仓库登记的工作树；不在册即拒绝，不拿任意路径当工作树用。 */
+    private GitWorktree requireWorktree(Path root, Path target) {
+        return worktrees(root).stream()
+                .filter(item -> sameLocation(item.path(), target))
+                .findFirst()
+                .orElseThrow(() -> new ClientException("未找到该工作树: " + target));
     }
 
     private List<GitWorktree> worktrees(Path root) {
