@@ -1709,7 +1709,6 @@ pub fn run() {
             let state = app.state::<AppState>();
             let id = event.id().as_ref();
             state.plugin_windows.handle_context_menu_event(app, id);
-            state.project_page.handle_context_menu_event(app, id);
         })
         .on_window_event(|window, event| {
             if window.label() == "main" {

@@ -11,7 +11,6 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::webview::{NewWindowResponse, PageLoadEvent, WebviewBuilder};
 use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Url, WebviewUrl};
 use tokio::sync::Notify;
@@ -91,6 +90,7 @@ pub struct ProjectPageLayoutRequest {
     pub bounds: ProjectPageBounds,
 }
 
+#[allow(dead_code)]
 #[derive(Debug, Clone, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectPageMenuLabels {
@@ -432,7 +432,6 @@ struct SessionState {
     tabs: Vec<TabRecord>,
     layout: Option<LayoutState>,
     menu_labels: ProjectPageMenuLabels,
-    pending_ctx_selection: String,
     theme_mode: String,
     dark_theme: bool,
     ua_sanitization: bool,
@@ -459,7 +458,6 @@ impl ProjectPageManager {
                 tabs: Vec::new(),
                 layout: None,
                 menu_labels: ProjectPageMenuLabels::default(),
-                pending_ctx_selection: String::new(),
                 theme_mode: "system".to_string(),
                 dark_theme: false,
                 ua_sanitization: false,
@@ -537,86 +535,6 @@ impl ProjectPageManager {
             if let Some(wv) = app.get_webview(&label) {
                 apply_webview2_user_agent_to_webview(&wv, &target_ua);
             }
-        }
-    }
-
-    pub fn handle_context_menu_event(&self, app: &AppHandle, menu_id: &str) {
-        let Some(rest) = menu_id.strip_prefix("projpage-ctx:") else {
-            return;
-        };
-        let Some((tab_id, action)) = rest.split_once('|') else {
-            return;
-        };
-        match action {
-            "show-with-agent" => {
-                let (meta, selection_text) = {
-                    let Ok(mut guard) = self.inner.lock() else {
-                        return;
-                    };
-                    let sel = std::mem::take(&mut guard.pending_ctx_selection);
-                    let Some(tab) = guard.tabs.iter().find(|t| t.id == tab_id) else {
-                        return;
-                    };
-                    (tab.to_meta(), sel)
-                };
-                let app_clone = app.clone();
-                tauri::async_runtime::spawn(async move {
-                    let Some(wv) = app_clone.get_webview(&meta.label) else {
-                        return;
-                    };
-                    let Ok(shot) = webview2_cdp::capture_screenshot(
-                        &wv,
-                        CdpScreenshotOptions {
-                            viewport_width: 0,
-                            viewport_height: 0,
-                            max_width: 0,
-                            full_page: false,
-                            format: "png".to_string(),
-                            quality: 100,
-                        },
-                    )
-                    .await
-                    else {
-                        return;
-                    };
-                    let html = webview2_cdp::eval_js_isolated(
-                        &wv,
-                        "document.documentElement ? document.documentElement.outerHTML : ''",
-                        5000,
-                    )
-                    .await
-                    .ok()
-                    .and_then(|v| v.as_str().map(str::to_string))
-                    .unwrap_or_default();
-                    let payload = json!({
-                        "tabId": meta.id,
-                        "url": meta.url,
-                        "title": meta.title,
-                        "selectionText": selection_text.trim(),
-                        "imageBuffer": shot.bytes,
-                        "html": html,
-                    });
-                    let _ = app_clone.emit_to("main", "project-page:show-with-agent", &payload);
-                });
-            }
-            "back" | "forward" | "reload" => {
-                let label = self
-                    .inner
-                    .lock()
-                    .ok()
-                    .and_then(|g| g.tabs.iter().find(|t| t.id == tab_id).map(|t| t.label.clone()));
-                if let Some(lbl) = label {
-                    if let Some(wv) = app.get_webview(&lbl) {
-                        match action {
-                            "back" => { let _ = wv.eval("window.history.back()"); }
-                            "forward" => { let _ = wv.eval("window.history.forward()"); }
-                            "reload" => { let _ = wv.reload(); }
-                            _ => {}
-                        }
-                    }
-                }
-            }
-            _ => {}
         }
     }
 
@@ -2201,86 +2119,8 @@ impl ProjectPageManager {
                 .unwrap_or((0, false))
         });
 
-        // 拦截默认右键菜单，弹出与 Electron 对齐的「分析 / 后退 / 前进 / 重新加载」原生菜单
-        let inner_for_ctx = Arc::clone(&self.inner);
-        let tab_id_for_ctx = tab_id.to_string();
-        let app_for_ctx = app.clone();
-        webview2_cdp::attach_context_menu_handler(&wv, move |selection| {
-            let menu_info = {
-                let Ok(mut guard) = inner_for_ctx.lock() else {
-                    return;
-                };
-                guard.pending_ctx_selection = selection.clone();
-                let Some(tab) = guard.tabs.iter().find(|t| t.id == tab_id_for_ctx) else {
-                    return;
-                };
-                let dto = tab.to_dto();
-                let labels = guard.menu_labels.clone();
-                (dto.can_go_back, dto.can_go_forward, !tab.url.is_empty(), labels)
-            };
-            let (can_back, can_forward, has_url, labels) = menu_info;
-            let has_sel = !selection.trim().is_empty();
-            let analyze_label = if has_sel {
-                if labels.show_with_agent_with_selection.is_empty() {
-                    "分析选中文本与页面".to_string()
-                } else {
-                    labels.show_with_agent_with_selection
-                }
-            } else if labels.show_with_agent.is_empty() {
-                "分析".to_string()
-            } else {
-                labels.show_with_agent
-            };
-            let back_label = if labels.back.is_empty() { "后退".to_string() } else { labels.back };
-            let forward_label = if labels.forward.is_empty() { "前进".to_string() } else { labels.forward };
-            let reload_label = if labels.reload.is_empty() { "重新加载".to_string() } else { labels.reload };
-            let app_ui = app_for_ctx.clone();
-            let tid = tab_id_for_ctx.clone();
-            let _ = app_for_ctx.run_on_main_thread(move || {
-                let Some(main_win) = app_ui.get_window("main") else {
-                    return;
-                };
-                let Ok(item_analyze) = MenuItem::with_id(
-                    &app_ui,
-                    format!("projpage-ctx:{tid}|show-with-agent"),
-                    &analyze_label,
-                    has_url,
-                    None::<&str>,
-                ) else { return; };
-                let Ok(sep) = PredefinedMenuItem::separator(&app_ui) else { return; };
-                let Ok(item_back) = MenuItem::with_id(
-                    &app_ui,
-                    format!("projpage-ctx:{tid}|back"),
-                    &back_label,
-                    can_back,
-                    None::<&str>,
-                ) else { return; };
-                let Ok(item_forward) = MenuItem::with_id(
-                    &app_ui,
-                    format!("projpage-ctx:{tid}|forward"),
-                    &forward_label,
-                    can_forward,
-                    None::<&str>,
-                ) else { return; };
-                let Ok(item_reload) = MenuItem::with_id(
-                    &app_ui,
-                    format!("projpage-ctx:{tid}|reload"),
-                    &reload_label,
-                    has_url,
-                    None::<&str>,
-                ) else { return; };
-                let items: Vec<&dyn tauri::menu::IsMenuItem<tauri::Wry>> = vec![
-                    &item_analyze,
-                    &sep,
-                    &item_back,
-                    &item_forward,
-                    &item_reload,
-                ];
-                if let Ok(menu) = Menu::with_items(&app_ui, &items) {
-                    let _ = main_win.popup_menu(&menu);
-                }
-            });
-        });
+        // 屏蔽 WebView2 默认右键菜单，仅保留目标网页自带的自定义右键菜单
+        webview2_cdp::suppress_context_menu(&wv);
 
         let _ = visible;
         if let Ok(mut guard) = self.inner.lock() {
@@ -2487,6 +2327,7 @@ impl ProjectPageManager {
                 LogicalSize::new(width, height),
             )
             .map_err(|e| format!("创建书签浮层视图失败：{e}"))?;
+        webview2_cdp::suppress_context_menu(&wv);
         // 背景色已通过 WebviewBuilder::background_color 预置，直接显露即可；
         // 不再 add_child 后 hide 等 PageLoadEvent::Finished，彻底消除竞态卡死与远程图标阻塞。
         let _ = wv.show();
@@ -3853,7 +3694,6 @@ mod tests {
             tabs,
             layout,
             menu_labels: ProjectPageMenuLabels::default(),
-            pending_ctx_selection: String::new(),
             theme_mode: "system".to_string(),
             dark_theme: false,
             ua_sanitization: false,

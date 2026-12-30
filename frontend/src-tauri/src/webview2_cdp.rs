@@ -1100,23 +1100,17 @@ where
 {
 }
 
-/// 注册 WebView2 右键请求处理器：默认菜单一律判掉，再把这次请求交给回调。
+/// 屏蔽 WebView2 默认右键菜单，不弹出宿主原生菜单。
 ///
-/// <p>沙箱 iframe 内部的事件冒不出宿主 document，前端监听管不到那种地方；
-/// 要在宿主这一层统一判掉默认菜单，才盖得住所有嵌入的 iframe。</p>
+/// <p>主窗口与内嵌网页子视图共用它：主窗口的右键菜单由前端 `ContextMenu.vue` 自己弹，
+/// 内嵌网页则保留目标站点自带的自定义右键菜单，宿主这层统一判掉 WebView2 默认菜单
+/// （同时覆盖沙箱 iframe 等事件冒不出宿主 document 的场景）。</p>
 #[cfg(windows)]
-fn bind_context_menu_suppressor<F>(webview: &tauri::Webview, on_request: F)
-where
-    F: Fn(&webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2ContextMenuRequestedEventArgs)
-        + Send
-        + Sync
-        + 'static,
-{
+pub fn suppress_context_menu(webview: &tauri::Webview) {
     use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2_11;
     use webview2_com::ContextMenuRequestedEventHandler;
     use windows::core::Interface;
 
-    let cb = Arc::new(on_request);
     let _ = webview.with_webview(move |platform_wv| {
         let Ok(core) = (unsafe { platform_wv.controller().CoreWebView2() }) else {
             return;
@@ -1124,58 +1118,15 @@ where
         let Ok(core11) = core.cast::<ICoreWebView2_11>() else {
             return;
         };
-        let cb_inner = Arc::clone(&cb);
         let mut token = 0i64;
         let handler = ContextMenuRequestedEventHandler::create(Box::new(move |_wv, args| {
             if let Some(args) = args {
                 let _ = unsafe { args.SetHandled(true) };
-                cb_inner(&args);
             }
             Ok(())
         }));
         let _ = unsafe { core11.add_ContextMenuRequested(&handler, &mut token) };
     });
-}
-
-/// 拦截子 WebView2 默认右键菜单，改为回调宿主弹出自定义原生菜单（含选中文本）。
-#[cfg(windows)]
-pub fn attach_context_menu_handler<F>(webview: &tauri::Webview, on_request: F)
-where
-    F: Fn(String) + Send + Sync + 'static,
-{
-    use webview2_com::take_pwstr;
-    use windows::core::PWSTR;
-
-    bind_context_menu_suppressor(webview, move |args| {
-        let selection = unsafe { args.ContextMenuTarget() }
-            .ok()
-            .and_then(|target| {
-                let mut raw = PWSTR::null();
-                if unsafe { target.SelectionText(&mut raw) }.is_ok() {
-                    Some(take_pwstr(raw))
-                } else {
-                    None
-                }
-            })
-            .unwrap_or_default();
-        on_request(selection);
-    });
-}
-
-/// 只判掉默认右键菜单，不回传任何内容。
-///
-/// <p>主窗口用它：右键菜单由前端 `ContextMenu.vue` 自己弹，宿主这层只负责让原生菜单
-/// 在任何嵌入的 iframe（如聊天里的 HTML 预览）里都不露头。</p>
-#[cfg(windows)]
-pub fn suppress_context_menu(webview: &tauri::Webview) {
-    bind_context_menu_suppressor(webview, |_| {});
-}
-
-#[cfg(not(windows))]
-pub fn attach_context_menu_handler<F>(_webview: &tauri::Webview, _on_request: F)
-where
-    F: Fn(String) + Send + Sync + 'static,
-{
 }
 
 #[cfg(not(windows))]
