@@ -84,7 +84,9 @@ function findExternalRefs(js, moduleKind) {
   const stripped = js.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/[^\n]*/g, '$1');
   const hits = [];
   const specifiers = [
-    ...stripped.matchAll(/(?:\bfrom\s+|\bimport\s*\(\s*|\brequire\s*\(\s*|\bimport\s+)(['"])([^'"\n;{}]+)\1/g),
+    ...stripped.matchAll(
+      /(?:\b(?:import|export)\b[^'"`\n;]*?\bfrom\s+|\bimport\s*\(\s*|\brequire\s*\(\s*|\bimport\s+)(['"])([^'"\n;{}]+)\1/g,
+    ),
   ].map(match => match[2]);
   for (const specifier of specifiers) {
     const isRelative = specifier.startsWith('./') || specifier.startsWith('../');

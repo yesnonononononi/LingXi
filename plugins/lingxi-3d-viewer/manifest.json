@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 3,
+  "id": "lingxi-3d-viewer",
+  "name": "3D 模型",
+  "version": "0.1.0",
+  "publisher": "LingXi",
+  "author": "LingXi",
+  "builtin": true,
+  "description": "在预览面板中交互查看与轻量编辑 3D 模型（GLB / GLTF / FBX / OBJ / STL）。",
+  "frontend": {
+    "main": "dist/index.js",
+    "styles": "dist/index.css",
+    "module": "package"
+  },
+  "permissions": ["storage", "slots"],
+  "contributes": {}
+}

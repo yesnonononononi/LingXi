@@ -1,0 +1,9 @@
+{
+  "name": "lingxi-3d-viewer-plugin",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "three": "^0.188.0"
+  }
+}

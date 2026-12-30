@@ -165,10 +165,18 @@ export interface WorkspaceFileWatchResult {
   readonly dispose: Disposable;
 }
 
+/** 工作区二进制文件读取结果（3D 模型等非文本资源经受控桥读取）。 */
+export interface WorkspaceBinaryFileResult {
+  readonly path: string;
+  readonly name: string;
+  readonly size: number;
+  readonly bytes: Uint8Array;
+}
+
 /**
  * 工作区能力（仅受信 / 内置插件可用）。
  *
- * <p>插件需要监听工作区文件变动时经宿主受控桥接入，不许自己摸 `window.desktopAPI`，
+ * <p>插件需要监听或读取工作区文件时经宿主受控桥接入，不许自己摸 `window.desktopAPI`，
  * 否则契约外行为既无类型也无回收。</p>
  */
 export interface PluginWorkspaceApi {
@@ -177,6 +185,11 @@ export interface PluginWorkspaceApi {
     request: {readonly sessionId: string | number; readonly path: string},
     onChange: (content: string) => void,
   ) => Promise<WorkspaceFileWatchResult>;
+  /** 读取工作区二进制文件（复用主进程附件边界与体积限制）。 */
+  readonly readBinaryFile: (request: {
+    readonly sessionId?: string | number | null;
+    readonly path: string;
+  }) => Promise<WorkspaceBinaryFileResult>;
 }
 
 /** 插件向 Agent 发布的工具；handler 在渲染层执行，返回值按 MCP content 输出（可带 images）。 */

@@ -1,14 +1,19 @@
 import {resolveBackendOrigin} from '../utils/apiConfig';
 import {createLocalId} from '../utils/ids';
-import type {Disposable, PluginWorkspaceApi, WorkspaceFileWatchResult} from './types';
+import type {
+  Disposable,
+  PluginWorkspaceApi,
+  WorkspaceBinaryFileResult,
+  WorkspaceFileWatchResult,
+} from './types';
 
 /**
- * 插件的工作区文件监听桥。
+ * 插件的工作区文件监听与二进制读取桥。
  *
- * <p>安全边界全在主进程：监听仍是「按目录 watch + watchId 归属 sender」。
- * 这里只做参数透传与订阅回收，不新增任何能绕开白名单的入口。</p>
+ * <p>安全边界全在主进程：监听仍是「按目录 watch + watchId 归属 sender」，
+ * 二进制读取复用附件接口的路径白名单与大小上限；这里只做参数透传与订阅回收。</p>
  *
- * <p>只装配给受信（内置）插件：文件监听扩大的是宿主能力面，不该对用户随意安装的插件一视同仁。</p>
+ * <p>只装配给受信（内置）插件：文件能力扩大的是宿主能力面，不该对用户随意安装的插件一视同仁。</p>
  */
 export function buildPluginWorkspaceApi(track?: (fn: Disposable) => Disposable): PluginWorkspaceApi {
   const handlers = new Map<string, () => void>();
@@ -84,6 +89,19 @@ export function buildPluginWorkspaceApi(track?: (fn: Disposable) => Disposable):
         path: request.path,
         dispose,
       };
+    },
+
+    async readBinaryFile(request): Promise<WorkspaceBinaryFileResult> {
+      const api = window.desktopAPI;
+      const readAttachment = api?.readWorkspaceAttachment;
+      if (!readAttachment) throw new Error('读取工作区二进制文件需要桌面客户端');
+      const result = await readAttachment({
+        sessionId: request.sessionId == null ? undefined : String(request.sessionId),
+        path: request.path,
+        baseUrl: baseUrl(),
+      });
+      if (!result.ok) throw new Error(result.error);
+      return result.data;
     },
   };
 }
