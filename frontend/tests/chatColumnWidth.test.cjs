@@ -40,8 +40,8 @@ const CONSUMERS = [
   {
     rel: '../src/components/chat/ChatMessageList.vue',
     label: '消息列表容器',
-    // :class="['w-full', compact ? 'px-3.5 pt-4' : 'max-w-lx-chat mx-auto pt-6 pb-3 px-4']"
-    anchor: /max-w-lx-chat\s+mx-auto\s+pt-6\s+pb-3\s+px-4/,
+    // :class="['w-full', compact ? 'px-3.5 pt-4' : 'max-w-lx-chat mx-auto pt-6 px-4']"
+    anchor: /max-w-lx-chat\s+mx-auto\s+pt-6\s+px-4/,
   },
   {
     rel: '../src/components/chat/ChatInputArea.vue',
@@ -346,6 +346,6 @@ test('C9 消息窗口宿主不带内边距与行距，行距写在消息槽外�
   assert.notEqual(host, undefined, '未找到消息窗口宿主（ref="listRef"）');
   assert.equal(PADDING_OR_GAP_CLASS.test(classTextOfTag(host)), false,
     `消息窗口宿主不得带内边距或行距：${classTextOfTag(host)}`);
-  assert.match(list.source, /:style="\{paddingBottom: rowGapPx\}"/,
+  assert.match(list.source, /:style="\{paddingBottom:[^}]*rowGapPx[^}]*\}"/,
     '每条消息槽外层必须自带行距（与 MESSAGE_ROW_GAP_PX 同一个值）');
 });

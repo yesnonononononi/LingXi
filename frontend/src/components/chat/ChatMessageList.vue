@@ -18,7 +18,7 @@
   >
     <div :class="['w-full', { 'lx-chat-canvas': !compact }]">
     <!-- 内边距与失败横幅留在窗口坐标系之外：listRef 的顶边就是量高原点，不扣掉就整体错位 -->
-    <div :class="['w-full', compact ? 'px-3.5 pt-4' : 'max-w-lx-chat mx-auto pt-6 pb-3 px-4']">
+    <div :class="['w-full', compact ? 'px-3.5 pt-4' : 'max-w-lx-chat mx-auto pt-6 px-4']">
       <!-- 历史消息加载失败：可见失败态 + 重试 -->
       <div
         v-if="historyLoadError"
@@ -72,7 +72,7 @@
           aria-hidden="true"
         ></div>
         <template v-for="entry in visibleMessages" :key="entry.key">
-          <div class="min-w-0" :style="{paddingBottom: rowGapPx}">
+          <div class="min-w-0" :style="{paddingBottom: entry.index < messages.length - 1 ? rowGapPx : undefined}">
           <div :data-message-slot="entry.key" :data-message-id="entry.key" class="min-w-0">
           <SlotOutlet
             name="conversation.message.item"
