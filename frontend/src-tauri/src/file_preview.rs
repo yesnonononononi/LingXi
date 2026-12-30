@@ -455,71 +455,28 @@ impl FilePreviewManager {
         };
         let size = meta.len();
 
-        let watch_id = if req.watch.unwrap_or(false) {
-            self.start_watch(app, &file_path)
-        } else {
-            None
-        };
-
         let ext = file_path
             .extension()
             .and_then(|s| s.to_str())
             .map(|s| format!(".{}", s.to_ascii_lowercase()))
             .unwrap_or_default();
 
-        if let Some(mime) = preview_image_mime(&ext) {
-            if size as usize > PREVIEW_IMAGE_MAX_BYTES {
-                return NativeFileResult::err("图片超过 16MB 预览上限");
-            }
-            let bytes = match fs::read(&file_path) {
-                Ok(b) => b,
-                Err(e) => return NativeFileResult::err(format!("读取图片失败: {e}")),
-            };
-            return NativeFileResult::ok(FilePreviewPayload::Image {
-                path: file_path.to_string_lossy().into_owned(),
-                mime: mime.to_string(),
-                size,
-                bytes,
-                watch_id,
-            });
-        }
-
-        let raw = match fs::read(&file_path) {
-            Ok(b) => b,
-            Err(e) => return NativeFileResult::err(format!("读取文件失败: {e}")),
-        };
-
-        // 检测明显二进制文件（前 8KB 含 NUL 字节）
-        let probe_len = raw.len().min(8192);
-        if raw[..probe_len].contains(&0) {
-            return NativeFileResult::err("二进制文件暂不支持文本预览");
-        }
-
-        let mut truncated = raw.len() > MAX_TEXT_BYTES;
-        let slice = if truncated {
-            &raw[..MAX_TEXT_BYTES]
+        let watch_id = if req.watch.unwrap_or(false) {
+            self.start_watch(app, &file_path)
         } else {
-            &raw[..]
+            None
         };
-        let decoded = String::from_utf8_lossy(slice).into_owned();
-        let mut lines = Vec::new();
-        for (idx, line) in decoded.lines().enumerate() {
-            if idx >= MAX_TEXT_LINES {
-                truncated = true;
-                break;
-            }
-            lines.push(line);
-        }
-        let content = lines.join("\n");
 
-        NativeFileResult::ok(FilePreviewPayload::Text {
-            path: file_path.to_string_lossy().into_owned(),
-            content,
-            encoding: "utf-8".to_string(),
-            size,
-            truncated,
-            watch_id,
-        })
+        match build_preview_payload(&file_path, size, &ext, watch_id.clone()) {
+            Ok(payload) => NativeFileResult::ok(payload),
+            Err(error) => {
+                // 失败路径同样要摘掉监听，否则每次失败都留一个没人认领的 watcher
+                if let Some(id) = watch_id.as_deref() {
+                    let _ = self.unwatch(id);
+                }
+                NativeFileResult::err(error)
+            }
+        }
     }
 
     fn start_watch(&self, app: &AppHandle, target_file: &Path) -> Option<String> {
@@ -983,6 +940,66 @@ fn resolve_dir_within_root(root: &Path, rel: &str) -> Result<PathBuf, String> {
     Ok(canon_dir)
 }
 
+/// 有界读取：最多读 `max_bytes` 字节，不把整个文件拉进内存。
+fn read_prefix(path: &Path, max_bytes: usize) -> Result<Vec<u8>, String> {
+    use std::io::Read;
+    let file = fs::File::open(path).map_err(|e| format!("读取文件失败: {e}"))?;
+    let mut buf = Vec::with_capacity(max_bytes.min(MAX_TEXT_BYTES));
+    file.take(max_bytes as u64)
+        .read_to_end(&mut buf)
+        .map_err(|e| format!("读取文件失败: {e}"))?;
+    Ok(buf)
+}
+
+/// 组装预览数据：图片按上限直读，文本只读前缀再判二进制与行数上限。
+fn build_preview_payload(
+    file_path: &Path,
+    size: u64,
+    ext: &str,
+    watch_id: Option<String>,
+) -> Result<FilePreviewPayload, String> {
+    if let Some(mime) = preview_image_mime(ext) {
+        if size as usize > PREVIEW_IMAGE_MAX_BYTES {
+            return Err("图片超过 16MB 预览上限".to_string());
+        }
+        let bytes = fs::read(file_path).map_err(|e| format!("读取图片失败: {e}"))?;
+        return Ok(FilePreviewPayload::Image {
+            path: file_path.to_string_lossy().into_owned(),
+            mime: mime.to_string(),
+            size,
+            bytes,
+            watch_id,
+        });
+    }
+
+    let raw = read_prefix(file_path, (size as usize).min(MAX_TEXT_BYTES))?;
+
+    // 检测明显二进制文件（前 8KB 含 NUL 字节）
+    let probe_len = raw.len().min(8192);
+    if raw[..probe_len].contains(&0) {
+        return Err("二进制文件暂不支持文本预览".to_string());
+    }
+
+    let mut truncated = size as usize > MAX_TEXT_BYTES;
+    let decoded = String::from_utf8_lossy(&raw).into_owned();
+    let mut lines = Vec::new();
+    for (idx, line) in decoded.lines().enumerate() {
+        if idx >= MAX_TEXT_LINES {
+            truncated = true;
+            break;
+        }
+        lines.push(line);
+    }
+    Ok(FilePreviewPayload::Text {
+        path: file_path.to_string_lossy().into_owned(),
+        content: lines.join("\n"),
+        encoding: "utf-8".to_string(),
+        size,
+        truncated,
+        watch_id,
+    })
+}
+
 fn preview_image_mime(ext: &str) -> Option<&'static str> {
     match ext {
         ".png" => Some("image/png"),
@@ -1071,5 +1088,56 @@ fn sanitize_attachment_name(raw_name: Option<&str>, fallback_ext: Option<&str>) 
         safe.to_string()
     } else {
         format!("{safe}{ext}")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_file(name: &str, bytes: &[u8]) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("lx-preview-test-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join(name);
+        fs::write(&path, bytes).unwrap();
+        path
+    }
+
+    #[test]
+    fn text_preview_reads_bounded_prefix_and_flags_truncation() {
+        // 超过 MAX_TEXT_BYTES 的文本：只读前缀，仍然标记 truncated
+        let oversized = "a".repeat(MAX_TEXT_BYTES + 1024);
+        let big = temp_file("big.txt", oversized.as_bytes());
+        let size = fs::metadata(&big).unwrap().len();
+
+        let prefix = read_prefix(&big, (size as usize).min(MAX_TEXT_BYTES)).unwrap();
+        assert_eq!(prefix.len(), MAX_TEXT_BYTES, "只读上限内的字节");
+
+        let payload = build_preview_payload(&big, size, ".txt", None).unwrap();
+        match payload {
+            FilePreviewPayload::Text {
+                truncated, content, ..
+            } => {
+                assert!(truncated, "超出上限的文件必须标记已截断");
+                assert!(content.len() <= MAX_TEXT_BYTES);
+            }
+            _ => panic!("文本文件应返回文本预览"),
+        }
+        fs::remove_dir_all(big.parent().unwrap()).ok();
+    }
+
+    #[test]
+    fn text_preview_rejects_binary_without_reading_whole_file() {
+        let mut bytes = vec![b'x'; 4096];
+        bytes[10] = 0;
+        let bin = temp_file("model.glb", &bytes);
+        let size = fs::metadata(&bin).unwrap().len();
+
+        let err = match build_preview_payload(&bin, size, ".glb", None) {
+            Ok(_) => panic!("含 NUL 字节的文件不该当成文本预览"),
+            Err(err) => err,
+        };
+        assert_eq!(err, "二进制文件暂不支持文本预览");
+        fs::remove_dir_all(bin.parent().unwrap()).ok();
     }
 }
