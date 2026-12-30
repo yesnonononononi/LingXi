@@ -273,43 +273,38 @@
             </div>
             <!-- 侧栏对话与定时任务没有顶栏按钮：两者都是「打开一个面板」的一次性动作，
                  统一收进输入栏的快捷指令（/side-chat、/scheduled-tasks），顶栏只留常驻的改动清单、用量审计与预览开关。 -->
-            <!-- 改动清单入口：执行途中也能看本轮净改动（面板只在展开时查一次数据）。
+            <!-- 改动清单入口：常驻图标按钮，执行途中与新会话工作区均能看改动（面板只在展开时查一次数据）。
                  与用量审计同一个浮层锚点，两个面板互斥，由 toggleChangeList / toggleTokenAudit 统一控制。 -->
             <button
-              v-if="currentActiveSession?.id != null"
               type="button"
               data-testid="file-change-panel-entry"
               :aria-label="t('chat.changeList.open')"
               :title="t('chat.changeList.open')"
               :aria-expanded="isChangeListOpen"
-              class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer"
-              :class="isChangeListOpen ? 'bg-lx-surface-active/80 dark:bg-lx-surface-elevated text-lx-primary' : 'text-lx-tertiary hover:text-lx-primary dark:hover:text-lx-primary-soft hover:bg-lx-surface-sunken/90 dark:hover:bg-lx-surface-elevated/90'"
+              class="inline-flex items-center justify-center w-8 h-8 rounded-lg transition-colors cursor-pointer"
+              :class="isChangeListOpen ? 'bg-lx-surface-active/80 dark:bg-lx-surface-elevated text-lx-primary dark:text-lx-primary-soft' : 'text-lx-tertiary hover:text-lx-primary dark:hover:text-lx-primary-soft hover:bg-lx-surface-sunken/90 dark:hover:bg-lx-surface-elevated/90'"
               @click="toggleChangeList"
             >
-              <svg class="w-3.5 h-3.5 opacity-75" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M6 3h8l4 4v14H6z" />
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M14 3v4h4M9.5 12h5M9.5 16h3" />
               </svg>
-              <span>{{ t('chat.changeList.title') }}</span>
             </button>
-            <!-- 用量审计入口：与预览开关并排。面板是绝对定位抽屉，故入口始终留在入口行里，
-                 收起后由它重新打开（面板自带的「收起」按钮只负责关）。 -->
+            <!-- 用量审计入口：与改动清单、预览开关并排常驻。面板是绝对定位抽屉，收起后由它重新打开。 -->
             <button
-              v-if="currentActiveSession?.id != null"
               type="button"
               data-testid="token-audit-entry"
               :aria-label="t('chat.tokenAudit.open')"
               :title="t('chat.tokenAudit.open')"
               :aria-expanded="isTokenAuditOpen"
-              class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer"
-              :class="isTokenAuditOpen ? 'bg-lx-surface-active/80 dark:bg-lx-surface-elevated text-lx-primary' : 'text-lx-tertiary hover:text-lx-primary dark:hover:text-lx-primary-soft hover:bg-lx-surface-sunken/90 dark:hover:bg-lx-surface-elevated/90'"
+              class="inline-flex items-center justify-center w-8 h-8 rounded-lg transition-colors cursor-pointer"
+              :class="isTokenAuditOpen ? 'bg-lx-surface-active/80 dark:bg-lx-surface-elevated text-lx-primary dark:text-lx-primary-soft' : 'text-lx-tertiary hover:text-lx-primary dark:hover:text-lx-primary-soft hover:bg-lx-surface-sunken/90 dark:hover:bg-lx-surface-elevated/90'"
               @click="toggleTokenAudit"
             >
-              <svg class="w-3.5 h-3.5 opacity-75" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M10.5 6a7.5 7.5 0 1 0 7.5 7.5h-7.5V6Z" />
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M13.5 10.5H21A7.5 7.5 0 0 0 13.5 3v7.5Z" />
               </svg>
-              <span>{{ t('chat.tokenAudit.title') }}</span>
             </button>
             <button
               type="button"
@@ -337,23 +332,21 @@
         <!-- 用量审计浮动面板：贴在消息区容器内做绝对定位（与顶部横条同一坐标系），
               偏移 = 标题栏条带 + 3rem，正好落在横条下方不盖住入口；高度由容器剩余空间约束，内部自行滚动。 -->
         <TokenAuditPanel
-          v-if="currentActiveSession?.id != null"
           v-model:open="isTokenAuditOpen"
-          :sessionId="currentActiveSession.id"
-          :executing="currentActiveSession.runStatus === 'RUNNING'"
+          :sessionId="currentActiveSession?.id ?? null"
+          :executing="currentActiveSession?.runStatus === 'RUNNING'"
         />
 
         <!-- 改动清单浮动面板：与用量审计同一坐标系（标题栏条带下沿），执行中也能读。
              轮次取末轮（末轮正在跑时就是当前执行）；数据在展开、轮次切换、每次文件编辑落盘与
              执行收尾时按需回查，不看就没有这笔开销。 -->
         <TurnFileChangePanel
-          v-if="currentActiveSession?.id != null"
           v-model:open="isChangeListOpen"
           :turnId="lastTurnId"
-          :sessionId="currentActiveSession.id"
+          :sessionId="currentActiveSession?.id ?? null"
           :workspaceDir="activeWorkspaceDir"
           :editRevision="lastTurnFileEditCount"
-          :executing="currentActiveSession.runStatus === 'RUNNING'"
+          :executing="currentActiveSession?.runStatus === 'RUNNING'"
           @committed="activeWorkspaceDir && void loadWorkspaceBranches(activeWorkspaceDir, { silent: true })"
         />
 

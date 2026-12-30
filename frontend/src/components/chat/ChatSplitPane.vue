@@ -286,38 +286,34 @@ const handleInputSend = (
       </div>
       <div class="flex shrink-0 items-center gap-0.5">
         <button
-          v-if="current?.id != null"
           type="button"
           data-testid="split-pane-file-change-entry"
           :aria-label="t('chat.changeList.open')"
           :title="t('chat.changeList.open')"
           :aria-expanded="isChangeListOpen"
-          class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors"
-          :class="isChangeListOpen ? 'bg-lx-surface-active/80 dark:bg-lx-surface-elevated text-lx-primary' : 'text-lx-tertiary hover:bg-lx-surface-sunken/90 hover:text-lx-primary dark:hover:bg-lx-surface-elevated/90 dark:hover:text-lx-primary-soft'"
+          class="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg transition-colors"
+          :class="isChangeListOpen ? 'bg-lx-surface-active/80 dark:bg-lx-surface-elevated text-lx-primary dark:text-lx-primary-soft' : 'text-lx-tertiary hover:bg-lx-surface-sunken/90 hover:text-lx-primary dark:hover:bg-lx-surface-elevated/90 dark:hover:text-lx-primary-soft'"
           @click="toggleChangeList"
         >
-          <svg class="h-3.5 w-3.5 opacity-75" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+          <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M6 3h8l4 4v14H6z" />
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M14 3v4h4M9.5 12h5M9.5 16h3" />
           </svg>
-          <span>{{ t('chat.changeList.title') }}</span>
         </button>
         <button
-          v-if="current?.id != null"
           type="button"
           data-testid="split-pane-token-audit-entry"
           :aria-label="t('chat.tokenAudit.open')"
           :title="t('chat.tokenAudit.open')"
           :aria-expanded="isTokenAuditOpen"
-          class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors"
-          :class="isTokenAuditOpen ? 'bg-lx-surface-active/80 dark:bg-lx-surface-elevated text-lx-primary' : 'text-lx-tertiary hover:bg-lx-surface-sunken/90 hover:text-lx-primary dark:hover:bg-lx-surface-elevated/90 dark:hover:text-lx-primary-soft'"
+          class="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg transition-colors"
+          :class="isTokenAuditOpen ? 'bg-lx-surface-active/80 dark:bg-lx-surface-elevated text-lx-primary dark:text-lx-primary-soft' : 'text-lx-tertiary hover:bg-lx-surface-sunken/90 hover:text-lx-primary dark:hover:bg-lx-surface-elevated/90 dark:hover:text-lx-primary-soft'"
           @click="toggleTokenAudit"
         >
-          <svg class="h-3.5 w-3.5 opacity-75" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+          <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M10.5 6a7.5 7.5 0 1 0 7.5 7.5h-7.5V6Z" />
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M13.5 10.5H21A7.5 7.5 0 0 0 13.5 3v7.5Z" />
           </svg>
-          <span>{{ t('chat.tokenAudit.title') }}</span>
         </button>
         <button
           type="button"
@@ -335,18 +331,16 @@ const handleInputSend = (
     </header>
 
     <TokenAuditPanel
-      v-if="current?.id != null"
       v-model:open="isTokenAuditOpen"
-      :sessionId="current.id"
+      :sessionId="current?.id ?? null"
       :executing="executing"
       :titlebarInset="titlebarInset"
     />
 
     <TurnFileChangePanel
-      v-if="current?.id != null"
       v-model:open="isChangeListOpen"
       :turnId="lastTurnId"
-      :sessionId="current.id"
+      :sessionId="current?.id ?? null"
       :workspaceDir="workspaceDir"
       :editRevision="lastTurnFileEditCount"
       :executing="executing"
