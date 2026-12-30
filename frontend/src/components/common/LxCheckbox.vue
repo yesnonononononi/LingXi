@@ -80,7 +80,7 @@ function handleChange(event: Event): void {
     />
     <span
       aria-hidden="true"
-      class="pointer-events-none flex h-3.5 w-3.5 items-center justify-center rounded-[4px] border transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-lx-accent/40"
+      class="pointer-events-none relative flex h-3.5 w-3.5 items-center justify-center rounded-[4px] border transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-lx-accent/40"
       :class="
         isChecked || indeterminate
           ? 'border-lx-accent bg-lx-accent text-lx-on-accent'
@@ -89,7 +89,7 @@ function handleChange(event: Event): void {
     >
       <svg
         v-if="indeterminate && !isChecked"
-        class="h-2.5 w-2.5"
+        class="absolute inset-0 m-auto h-2.5 w-2.5"
         viewBox="0 0 12 12"
         fill="none"
         stroke="currentColor"
@@ -100,7 +100,7 @@ function handleChange(event: Event): void {
       </svg>
       <svg
         v-else-if="isChecked"
-        class="h-2.5 w-2.5"
+        class="absolute inset-0 m-auto h-2.5 w-2.5"
         viewBox="0 0 12 12"
         fill="none"
         stroke="currentColor"

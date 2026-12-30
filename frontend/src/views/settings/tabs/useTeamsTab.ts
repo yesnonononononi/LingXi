@@ -27,7 +27,7 @@ export const TEAM_SIZE_MAX = 50;
 const TEAM_AVATAR_MAX_LENGTH = 255;
 
 /** 成员责任分工上限，与后端 `Team.MAX_RESPONSIBILITY_LENGTH` 一致 */
-const TEAM_RESPONSIBILITY_MAX_LENGTH = 100;
+export const TEAM_RESPONSIBILITY_MAX_LENGTH = 100;
 
 /** 团队成员关联记录的表单形态：成员身份 + 责任分工（输入框绑定的空串即未填） */
 export interface TeamMemberForm {
@@ -155,6 +155,29 @@ export function useTeamsTab(emit: (e: 'modelUpdated') => void) {
         teamForm.value.commanderAgentId = agentId;
       }
     }
+  };
+
+  /** 按表单提交新增成员：校验上限、去重与责任长度，可选同步设为管理者。 */
+  const addTeamMember = (
+    agentId: number | string,
+    responsibility: string,
+    asCommander = false,
+  ): boolean => {
+    if (isTeamMember(agentId)) return false;
+    if (teamForm.value.teamAgents.length >= maxMemberSize.value) {
+      toast(t('settings.teams.errTooManyMembers', { max: maxMemberSize.value }), 'danger');
+      return false;
+    }
+    const trimmedResponsibility = responsibility.trim();
+    if (trimmedResponsibility.length > TEAM_RESPONSIBILITY_MAX_LENGTH) {
+      toast(t('settings.teams.errResponsibilityTooLong', { max: TEAM_RESPONSIBILITY_MAX_LENGTH }), 'danger');
+      return false;
+    }
+    teamForm.value.teamAgents.push({ agentId, responsibility: trimmedResponsibility });
+    if (asCommander || !teamForm.value.commanderAgentId) {
+      teamForm.value.commanderAgentId = agentId;
+    }
+    return true;
   };
 
   /** 写回某个成员的责任分工（成员被移除后写不进去，由行内输入框自己消失）。 */
@@ -324,6 +347,7 @@ export function useTeamsTab(emit: (e: 'modelUpdated') => void) {
     startAddTeam,
     startEditTeam,
     cancelTeamForm,
+    addTeamMember,
     toggleTeamMember,
     isTeamMember,
     setTeamMemberResponsibility,

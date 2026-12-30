@@ -11,6 +11,7 @@ import com.summit.lx.execution.ExecutionAttributes;
 import com.summit.lx.execution.ExecutionEventMetadata;
 import com.summit.lx.shared.exception.ClientException;
 import com.summit.lx.workflow.application.acp.ExternalAcpPromptComposer;
+import com.summit.lx.workflow.application.chat.TeamPromptComposer;
 import com.summit.lx.workflow.infrastructure.lifecycle.SessionExecutionRegistry;
 import com.summit.lx.workflow.infrastructure.tools.sub_agent.SubAgentToolScope;
 import com.summit.lx.workflow.infrastructure.tools.sub_agent.delegation.ExternalAsyncDelegationSubmitter;
@@ -95,12 +96,16 @@ public class ExternalSubAgentDelegationStrategy
         Long parentTurnId = ExecutionEventMetadata.turnId(context.toolExecution().getEventMetaData());
         Long parsedRevision = ExecutionEventMetadata.parseHistoryRevision(context.toolExecution().getEventMetaData());
         long historyRevision = parsedRevision == null || parsedRevision <= 0L ? 1L : parsedRevision;
+        String rolePrompt = context.team() == null
+                ? context.agent().getPrompt()
+                : TeamPromptComposer.externalMemberPrompt(
+                        context.agent().getPrompt(), context.team().getTeamAgents(), context.agent().getId());
         return new ExternalAsyncDelegationTask(
                 preparation.rootSessionId(), target.numericSubSessionId(), preparation.parentCwd(), rootExecutionId,
                 parentTurnId, historyRevision, preparation.childExecutionId(), context.agent().getId(), target,
                 preparation.prechecked(), context.argument().getTask(), context.argument().getPrompt(),
                 context.workDir(),
-                promptComposer.compose(new ExternalAcpPromptComposer.Request(context.agent().getPrompt())));
+                promptComposer.compose(new ExternalAcpPromptComposer.Request(rolePrompt)));
     }
 
     @Override

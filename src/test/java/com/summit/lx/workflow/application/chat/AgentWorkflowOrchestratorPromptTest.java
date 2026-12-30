@@ -159,13 +159,17 @@ class AgentWorkflowOrchestratorPromptTest {
         AgentVO commander = new AgentVO();
         commander.setId(5L);
         commander.setPrompt("开发团队主理人");
+        commander.setDescription("通用主理人描述");
         commander.setToolList(List.of(ToolCatalog.READ_FILE));
         AgentVO member = new AgentVO();
         member.setId(6L);
         member.setName("测试成员");
         member.setDescription("验证回归用例");
         TeamVO team = TeamVO.builder().id(8L).commanderAgentId(5L).description("开发团队")
-                .teamAgents(List.of(TeamAgentVO.of(commander), TeamAgentVO.of(member))).build();
+                .teamAgents(List.of(
+                        TeamAgentVO.builder().agentId(5L).responsibility("统筹拆解与终审").agent(commander).build(),
+                        TeamAgentVO.of(member)))
+                .build();
         when(teamService.findById(8L)).thenReturn(Result.success(team));
         when(agentService.findById(5L)).thenReturn(Result.success(commander));
         RuntimeContext context = context(5L, 8L, "修复这个问题");
@@ -177,8 +181,9 @@ class AgentWorkflowOrchestratorPromptTest {
         AgentRequest request = captor.getValue();
         assertTrue(request.getContextSpec().getSystemPrompt()
                 .startsWith("全局规则\n\n" + PRODUCT_SECTIONS + "\n\n开发团队主理人\n"));
+        assertTrue(request.getContextSpec().getSystemPrompt().contains("Your responsibility in this team: 统筹拆解与终审"));
         assertTrue(request.getContextSpec().getSystemPrompt().contains("- id: 6"));
-        assertTrue(request.getContextSpec().getSystemPrompt().contains("验证回归用例"));
+        assertTrue(request.getContextSpec().getSystemPrompt().contains("- responsibility: 验证回归用例"));
         assertEquals(context.messageList(), request.getContextSpec().getContext());
         assertEquals(List.of(ToolCatalog.READ_FILE, ToolCatalog.CALL_SUB_AGENT, ToolCatalog.TERMINATE_SUB_AGENT,
                         ToolCatalog.PEEK_TEAMMATE_STATE, ToolCatalog.SEND_MAIL_TO_AGENT),

@@ -1,6 +1,7 @@
 package com.summit.lx.workflow.application.chat;
 
 import com.summit.lx.agent.application.vo.AgentVO;
+import com.summit.lx.team.application.vo.TeamAgentVO;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -15,8 +16,11 @@ import java.util.stream.Stream;
  *
  * <p>为什么要共用：团队成员现在也有 {@code TEAM_ID} 与 {@code send_mail_to_agent}，
  * 发信要填 {@code subSessionId}——名单必须和指挥者看到的是<b>同一份渲染</b>（同一个
- * {@code - id: … | name: … | description: …} 格式、同样的空名单占位），否则成员会猜 id
+ * {@code - id: … | name: … | responsibility: …} 格式、同样的空名单占位），否则成员会猜 id
  * 或写信给不存在的角色。</p>
+ *
+ * <p>成员在团队中的责任优先取 {@link TeamAgentVO#getResponsibility()}，缺省回落为该 Agent 自身的
+ * {@code description}；既用于渲染 {@code TEAM ROSTER}，也注入指挥者与队员自身的 {@code # Identity} 段。</p>
  *
  * <p>两者的差别只在<b>职责段</b>：指挥者负责拆分与委派、汇总；成员只对自己的任务负责，
  * 没有委派能力，需要同步信息时用邮件。名单段两边完全一致。</p>
@@ -30,7 +34,7 @@ public final class TeamPromptComposer {
     }
 
     /**
-     * 一次协作的名单上下文：团队名单、自身 id、主理人所在会话（{@code subSessionId}）与团队规则。
+     * 一次协作的名单上下文：团队成员关联记录（含责任分工）、自身 id、主理人所在会话（{@code subSessionId}）与团队规则。
      *
      * <p>成员发信与窥探靠 {@code subSessionId} 定位，主理人的那一个就是协作根会话，在提示词里给出；
      * 同根下的每一路队员子会话 id 则由委派回执与邮件注入文本给出。</p>
@@ -38,16 +42,16 @@ public final class TeamPromptComposer {
      * <p>{@code teamRules} 是唯一被注入提示词的团队列：团队描述只作界面展示，不进提示词；
      * 规则为空（null / 空白）时归一为空串，渲染成统一占位文案，不让 {@code null} 字面量落到模型面前。</p>
      */
-    public record TeamContext(List<AgentVO> team, Long selfAgentId, Long commanderSessionId, String teamRules) {
+    public record TeamContext(List<TeamAgentVO> members, Long selfAgentId, Long commanderSessionId, String teamRules) {
 
         public TeamContext {
             teamRules = teamRules == null ? "" : teamRules.trim();
         }
 
         /** 指挥者视角：自身即主理人，名单从自身剔除；主理人会话就是当前根会话。 */
-        public static TeamContext commander(List<AgentVO> team, Long commanderAgentId, Long commanderSessionId,
+        public static TeamContext commander(List<TeamAgentVO> members, Long commanderAgentId, Long commanderSessionId,
                                             String teamRules) {
-            return new TeamContext(team, commanderAgentId, commanderSessionId, teamRules);
+            return new TeamContext(members, commanderAgentId, commanderSessionId, teamRules);
         }
     }
 
@@ -60,13 +64,13 @@ public final class TeamPromptComposer {
     }
 
     /**
-     * 指挥者提示词：人设 + 协作职责 + 可委派队友名单。
+     * 指挥者提示词：人设 + 协作职责（含自身团队责任）+ 可委派队友名单。
      *
      * @param defaultPrompt Agent 自身人设
-     * @param context       团队名单、自身 id 与团队规则（指挥者的 selfAgentId 即主理人 id）
+     * @param context       团队成员名单、自身 id 与团队规则（指挥者的 selfAgentId 即主理人 id）
      */
     public static String commanderPrompt(String defaultPrompt, TeamContext context) {
-        String roster = roster(context.team(), context.selfAgentId(), "(No delegatable teammates available; complete the task yourself)");
+        String roster = teamRoster(context.members(), context.selfAgentId(), "(No delegatable teammates available; complete the task yourself)");
         return String.format("""
                 %s
                 #### **TEAM COORDINATION MODE**
@@ -74,7 +78,7 @@ public final class TeamPromptComposer {
                 %s
                 ### Commander Responsibilities
                 # Identity:
-                 - You are the team commander responsible for accurately analyzing user requirements and tackling complex development work by delegating tasks to team members, either concurrently or sequentially as results arrive.
+                %s
                 # Coordination Capabilities:
                  - You have delegation capability (TOOL: `call_sub_agent`) to assign tasks to team members.
                  - Delegation is asynchronous and collaborative: once accepted, continue other main-thread steps or end the turn and wait for system notifications when members finish. Delivery notes and emails are not acceptance proof—you must verify actual artifacts and verification records in the workspace, and re-delegate if usable deliverables are missing.
@@ -90,18 +94,18 @@ public final class TeamPromptComposer {
                  - You own final sign-off: verify files are actually written to disk, match the task, and pass applicable verification gates yourself; for bug fixes, confirm reverting breaks the regression test. A member claiming completion is not acceptance.
                  - If no email arrives, output is empty, or delivery is vague, inspect files and run checks yourself first; if there is genuinely no output or the member failed, fill the gap yourself or re-delegate with the delivery format restated—do not push internal failures onto the user.
                 %s
-                """, defaultPrompt, rulesText(context), roster);
+                """, defaultPrompt, rulesText(context), bullets(commanderIdentity(context)), roster);
     }
 
     /**
-     * 团队成员提示词：人设 + 协作职责（无委派能力）+ 团队成员名单。
+     * 团队成员提示词：人设 + 协作职责（含自身团队责任，无委派能力）+ 团队成员名单。
      *
      * @param defaultPrompt Agent 自身人设
-     * @param context       团队名单、自身 id、主理人所在会话（subSessionId）、团队规则
+     * @param context       团队成员名单、自身 id、主理人所在会话（subSessionId）、团队规则
      * @param writable      本轮是否具备写能力：只读成员不下发「产物必须落盘」要求，改讲只读边界
      */
     public static String memberPrompt(String defaultPrompt, TeamContext context, boolean writable) {
-        String roster = roster(context.team(), context.selfAgentId(), "(No other team members)");
+        String roster = teamRoster(context.members(), context.selfAgentId(), "(No other team members)");
         String commander = context.commanderSessionId() == null ? "not provided" : String.valueOf(context.commanderSessionId());
         return String.format("""
                 %s
@@ -110,33 +114,57 @@ public final class TeamPromptComposer {
                 %s
                 ### Member Responsibilities
                 # Identity:
-                 - %s
+                %s
                 # Coordination Capabilities:
                 %s
                 # Notes:
                 %s
                 %s
-                """, defaultPrompt, rulesText(context), memberIdentity(writable),
+                """, defaultPrompt, rulesText(context), bullets(memberIdentity(writable, context)),
                 bullets(memberCoordination(writable)), bullets(memberNotes(writable, commander)), roster);
     }
 
     /**
-     * 团队成员名单：指挥者与成员共用同一份渲染。
+     * 外部 ACP 团队成员角色话术：保留其自身人设，并在责任非空时追加本团队责任声明（缺省回落 Agent 描述）。
      *
-     * @param team           团队全部成员（可为 null）
-     * @param excludeAgentId 需要剔除的自身 id
-     * @param emptyText      名单为空时的占位文案
+     * <p>外部子代理没有本地邮箱与协作工具，不注入 {@code TEAM ROSTER} 或邮件规范，
+     * 但仍应明确知道自己在本团队承担的责任边界。</p>
      */
-    public static String roster(List<AgentVO> team, Long excludeAgentId, String emptyText) {
-        return roster(team, excludeAgentId, emptyText, "TEAM ROSTER");
+    public static String externalMemberPrompt(String defaultPrompt, List<TeamAgentVO> members, Long selfAgentId) {
+        String responsibility = selfResponsibility(members, selfAgentId);
+        if (responsibility == null) {
+            return defaultPrompt;
+        }
+        String line = "Your responsibility in this team: " + responsibility;
+        String base = nonBlank(defaultPrompt);
+        return base == null ? line : base + "\n" + line;
     }
 
     /**
-     * 名单渲染的唯一实现：团队与通用委派共用同一套 `- id / name / description` 格式。
+     * 团队成员名单：指挥者与成员共用同一份渲染，按「队员名称 + 责任（缺省为描述）」输出。
      *
-     * <p>格式必须共用，否则模型会看到两份长相不同的名单，在一份里学会的填法在另一份里失效。</p>
+     * @param members        团队全部成员关联记录（可为 null）
+     * @param excludeAgentId 需要剔除的自身 id
+     * @param emptyText      名单为空时的占位文案
+     */
+    public static String teamRoster(List<TeamAgentVO> members, Long excludeAgentId, String emptyText) {
+        List<TeamAgentVO> others = members == null ? Collections.emptyList() : members.stream()
+                .filter(member -> member != null && member.getAgent() != null)
+                .filter(member -> {
+                    Long id = memberAgentId(member);
+                    return id != null && !id.equals(excludeAgentId);
+                })
+                .toList();
+        if (others.isEmpty()) return emptyText;
+
+        List<String> lines = others.stream().map(TeamPromptComposer::describeTeamMember).toList();
+        return "\n\n ### TEAM ROSTER" + String.join("\n", lines);
+    }
+
+    /**
+     * 通用委派名单渲染：非团队模式没有团队责任字段，按 `- id / name / description` 输出。
      *
-     * @param title 名单标题（团队用「成员名单」，通用委派用「可委派子代理」）
+     * @param title 名单标题（如 {@code DELEGATION TARGETS}）
      */
     public static String roster(List<AgentVO> team, Long excludeAgentId, String emptyText, String title) {
         List<AgentVO> others = team == null ? Collections.emptyList() : team.stream()
@@ -245,13 +273,30 @@ public final class TeamPromptComposer {
              - Your final delivery must include the list of verified paths, supporting evidence, and open items (explicitly state none if there are none).
              - Stay within task scope and keep context clean.""";
 
-    /** 成员身份段：只读成员交的是调研结论，不是落盘产物。 */
-    private static String memberIdentity(boolean writable) {
-        return writable
+    /** 指挥者身份段：通用主理人身份 + 当前指挥者在本团队的责任（非空时注入）。 */
+    private static List<String> commanderIdentity(TeamContext context) {
+        List<String> lines = new ArrayList<>();
+        lines.add("You are the team commander responsible for accurately analyzing user requirements and tackling complex development work by delegating tasks to team members, either concurrently or sequentially as results arrive.");
+        String responsibility = selfResponsibility(context.members(), context.selfAgentId());
+        if (responsibility != null) {
+            lines.add("Your responsibility in this team: " + responsibility);
+        }
+        return lines;
+    }
+
+    /** 成员身份段：只读成员交的是调研结论，不是落盘产物；并在责任非空时注入本成员责任。 */
+    private static List<String> memberIdentity(boolean writable, TeamContext context) {
+        List<String> lines = new ArrayList<>();
+        lines.add(writable
                 ? "You are a collaborating team member responsible for completing the task assigned by the commander. Your final delivery must include the list of modified files, "
                   + "self-check results (exact commands run and outcomes), and open items (explicitly state none if there are none)."
                 : "You are a read-only collaborating team member responsible for completing the investigation/verification task assigned by the commander. "
-                  + "Your final delivery must include the list of verified paths, supporting evidence, and open items (explicitly state none if there are none).";
+                  + "Your final delivery must include the list of verified paths, supporting evidence, and open items (explicitly state none if there are none).");
+        String responsibility = selfResponsibility(context.members(), context.selfAgentId());
+        if (responsibility != null) {
+            lines.add("Your responsibility in this team: " + responsibility);
+        }
+        return lines;
     }
 
     /** 协作能力段：只读成员没有「抢写」这回事，去掉共享文件交接与抢写提醒。 */
@@ -317,14 +362,67 @@ public final class TeamPromptComposer {
         return items.stream().map(item -> " - " + item).collect(Collectors.joining("\n"));
     }
 
-    private static String describeAgent(AgentVO agent) {
-        String teammateName = agent.getName();
-        String teammateDes = agent.getDescription();
+    /**
+     * 解析团队成员的生效责任：优先使用关联记录上的 {@code responsibility}，
+     * 缺省（null 或纯空白）时回落为该 Agent 自身的 {@code description}；两者皆空则返回 {@code null}。
+     */
+    public static String resolveResponsibility(TeamAgentVO member) {
+        if (member == null) return null;
+        String responsibility = nonBlank(member.getResponsibility());
+        if (responsibility != null) return responsibility;
+        AgentVO agent = member.getAgent();
+        return agent == null ? null : nonBlank(agent.getDescription());
+    }
 
-        if (teammateName == null || teammateName.isEmpty()) {
+    /** 查找当前执行者在团队里的生效责任（缺省回落为 Agent 自身描述）。 */
+    private static String selfResponsibility(List<TeamAgentVO> members, Long selfAgentId) {
+        if (members == null || selfAgentId == null) return null;
+        return members.stream()
+                .filter(member -> member != null && Objects.equals(memberAgentId(member), selfAgentId))
+                .map(TeamPromptComposer::resolveResponsibility)
+                .filter(Objects::nonNull)
+                .findFirst()
+                .orElse(null);
+    }
+
+    private static Long memberAgentId(TeamAgentVO member) {
+        if (member.getAgentId() != null) return member.getAgentId();
+        return member.getAgent() == null ? null : member.getAgent().getId();
+    }
+
+    private static String nonBlank(String value) {
+        if (value == null) return null;
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    private static String describeTeamMember(TeamAgentVO member) {
+        AgentVO agent = member.getAgent();
+        String teammateName = nonBlank(agent.getName());
+        if (teammateName == null) {
             teammateName = "Unknown member";
         }
-        if (teammateDes == null || teammateDes.isEmpty()) {
+        String responsibility = resolveResponsibility(member);
+        if (responsibility == null) {
+            responsibility = "No responsibility provided";
+        }
+        return String.format("""
+                        - id: %s \n
+                        - name: %s \n
+                        - responsibility: %s \n
+                        """,
+                memberAgentId(member), teammateName, responsibility
+        );
+    }
+
+    private static String describeAgent(AgentVO agent) {
+        String teammateName = nonBlank(agent.getName());
+        String teammateDes = nonBlank(agent.getDescription());
+
+        if (teammateName == null) {
+            teammateName = "Unknown member";
+        }
+        if (teammateDes == null) {
             teammateDes = "No capability description provided";
         }
 

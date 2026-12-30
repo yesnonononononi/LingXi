@@ -100,7 +100,7 @@ public class ExternalCollaborationBootstrapFactory {
                 COLLAB_MCP_SERVER_NAME, collabEndpoint(serverPort), Map.of("Authorization", "Bearer " + token));
         String rolePrompt = TeamPromptComposer.commanderPrompt(
                 personaWithLeadIn(commander.getPrompt(), COMMANDER_LEAD_IN),
-                TeamPromptComposer.TeamContext.commander(team.getAgents(), commanderAgentId, rootSessionId, team.getRules()));
+                TeamPromptComposer.TeamContext.commander(team.getTeamAgents(), commanderAgentId, rootSessionId, team.getRules()));
         return new AcpClient.SessionBootstrap(List.of(server), composePrefix(rolePrompt));
     }
 

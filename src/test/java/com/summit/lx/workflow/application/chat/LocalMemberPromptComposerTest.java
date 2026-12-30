@@ -31,18 +31,27 @@ class LocalMemberPromptComposerTest {
         AgentVO member = new AgentVO();
         member.setId(6L);
         member.setPrompt("成员人设");
+        member.setDescription("通用描述");
         AgentVO commander = new AgentVO();
         commander.setId(5L);
         commander.setName("主理人");
+        commander.setDescription("统筹描述");
         TeamVO team = TeamVO.builder().commanderAgentId(5L).rules("团队规则文本").description("团队描述")
-                .teamAgents(List.of(TeamAgentVO.of(member), TeamAgentVO.of(commander))).build();
+                .teamAgents(List.of(
+                        TeamAgentVO.builder().agentId(6L).responsibility("前端界面研发").agent(member).build(),
+                        TeamAgentVO.builder().agentId(5L).responsibility("架构拍板与进度统筹").agent(commander).build()))
+                .build();
 
         String prompt = composer().compose(request(member, team, WRITABLE_SPEC));
 
         assertTrue(prompt.startsWith("成员人设\n"));
+        assertTrue(prompt.contains("Your responsibility in this team: 前端界面研发"), "成员自身身份段应注入本团队责任");
+        assertFalse(prompt.contains("Your responsibility in this team: 通用描述"));
         assertTrue(prompt.contains("团队规则文本"), "团队规则是唯一被注入提示词的团队列");
         assertFalse(prompt.contains("团队描述"), "团队描述只作展示，不进提示词");
         assertTrue(prompt.contains("- id: 5"));
+        assertTrue(prompt.contains("- responsibility: 架构拍板与进度统筹"), "队友名单应输出责任而非原描述");
+        assertFalse(prompt.contains("统筹描述"));
         assertFalse(prompt.contains("- id: 6"));
         assertFalse(prompt.contains("任务上下文"), "委派上下文每次委派都不同，不属于系统提示词: " + prompt);
         assertFalse(prompt.contains(RenderSyntaxPrompt.SECTION), "成员提示词刻意不带渲染语法段: " + prompt);

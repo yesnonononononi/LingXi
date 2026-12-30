@@ -6,6 +6,7 @@ import com.summit.core.tool.ToolDefinition;
 import com.summit.lx.agent.application.vo.AgentVO;
 import com.summit.lx.email.application.service.EmailService;
 import com.summit.lx.session.domain.repo.SessionRepository;
+import com.summit.lx.team.application.vo.TeamAgentVO;
 import com.summit.lx.tools.application.port.ToolCatalog;
 import com.summit.lx.workflow.application.chat.TeamPromptComposer;
 import com.summit.lx.workflow.application.input.CommanderMailWakeService;
@@ -48,7 +49,8 @@ class QaToolDefinitionAndPromptTest {
     @DisplayName("T02 memberPrompt：渲染结果里出现主理人 subSessionId（正则锁整句，非仅方法签名）")
     void memberPromptRendersCommanderAgentId() {
         // 主理人会话 77，成员 88；名单里天然也含 77，正则必须锁到「主理人的 subSessionId 是 77」整句。
-        List<AgentVO> team = List.of(agent(77L, "交付总监", "统筹"), agent(88L, "工程师", "写代码"));
+        List<TeamAgentVO> team = List.of(TeamAgentVO.of(agent(77L, "交付总监", "统筹")),
+                TeamAgentVO.of(agent(88L, "工程师", "写代码")));
 
         String prompt = TeamPromptComposer.memberPrompt("人设",
                 new TeamPromptComposer.TeamContext(team, 88L, 77L, "协作团队"), true);
@@ -63,7 +65,7 @@ class QaToolDefinitionAndPromptTest {
     @DisplayName("T02 memberPrompt：主理人 subSessionId 缺失时用占位文案，不产生 null 字面量")
     void memberPromptHandlesMissingCommander() {
         String prompt = TeamPromptComposer.memberPrompt("人设",
-                new TeamPromptComposer.TeamContext(List.of(agent(88L, "工程师", "x")), 88L, null, "团队"), true);
+                new TeamPromptComposer.TeamContext(List.of(TeamAgentVO.of(agent(88L, "工程师", "x"))), 88L, null, "团队"), true);
         assertTrue(prompt.contains("the commander's subSessionId is not provided"));
         assertFalse(prompt.contains("null"));
     }

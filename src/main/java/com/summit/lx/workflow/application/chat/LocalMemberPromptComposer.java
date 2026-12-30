@@ -62,7 +62,7 @@ public class LocalMemberPromptComposer implements SystemPromptComposer<LocalMemb
             rolePrompt = TeamPromptComposer.soloWorkerPrompt(request.agent().getPrompt(), request.rootSessionId(), writable);
         } else {
             rolePrompt = TeamPromptComposer.memberPrompt(request.agent().getPrompt(),
-                    new TeamPromptComposer.TeamContext(request.team().getAgents(), request.agent().getId(),
+                    new TeamPromptComposer.TeamContext(request.team().getTeamAgents(), request.agent().getId(),
                             request.rootSessionId(), request.team().getRules()), writable);
         }
         String memoryPrompt = projectMemoryPrompt.load(request.workspace(), request.toolSpec());

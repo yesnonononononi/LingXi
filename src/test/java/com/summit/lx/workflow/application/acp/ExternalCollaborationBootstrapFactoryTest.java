@@ -102,7 +102,10 @@ class ExternalCollaborationBootstrapFactoryTest {
         commander.setPrompt("指挥者人设");
         AgentVO member = agent(301L, "测试成员", "验证回归用例");
         TeamVO team = TeamVO.builder().id(200L).commanderAgentId(300L).description("开发团队")
-                .teamAgents(List.of(TeamAgentVO.of(commander), TeamAgentVO.of(member))).build();
+                .teamAgents(List.of(
+                        TeamAgentVO.builder().agentId(300L).responsibility("外部主理统筹").agent(commander).build(),
+                        TeamAgentVO.builder().agentId(301L).responsibility("专责端到端验收").agent(member).build()))
+                .build();
         when(fixture.teamService.findById(200L)).thenReturn(Result.success(team));
         when(fixture.agentService.findById(300L)).thenReturn(Result.success(commander));
 
@@ -124,8 +127,12 @@ class ExternalCollaborationBootstrapFactoryTest {
                 "首轮前缀必须以当前渲染语法 + 指挥者人设开头");
         assertTrue(bootstrap.initialSystemPrefix().contains("exposed by the `lingxi-collab` MCP server."),
                 "链路说明必须跟在人设后");
-        assertTrue(bootstrap.initialSystemPrefix().contains("- id: 301") && bootstrap.initialSystemPrefix().contains("测试成员"),
-                "团队名册必须列出成员");
+        assertTrue(bootstrap.initialSystemPrefix().contains("Your responsibility in this team: 外部主理统筹"),
+                "外部指挥者身份段应注入本团队责任");
+        assertTrue(bootstrap.initialSystemPrefix().contains("- id: 301") && bootstrap.initialSystemPrefix().contains("测试成员")
+                        && bootstrap.initialSystemPrefix().contains("- responsibility: 专责端到端验收"),
+                "团队名册必须列出成员及其责任");
+        assertFalse(bootstrap.initialSystemPrefix().contains("验证回归用例"), "已配置责任时名册不回退原描述");
         assertFalse(bootstrap.initialSystemPrefix().contains("- id: 300"), "团队名册必须剔除指挥者自身");
 
         // 团队不存在：不注入 MCP、撤销已签发令牌，指挥者也随之无从解析

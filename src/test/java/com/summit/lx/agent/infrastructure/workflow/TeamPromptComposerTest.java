@@ -1,6 +1,7 @@
 package com.summit.lx.agent.infrastructure.workflow;
 
 import com.summit.lx.agent.application.vo.AgentVO;
+import com.summit.lx.team.application.vo.TeamAgentVO;
 import com.summit.lx.workflow.application.chat.TeamPromptComposer;
 import com.summit.lx.workflow.application.chat.TeamPromptComposer.TeamContext;
 import org.junit.jupiter.api.DisplayName;
@@ -21,10 +22,10 @@ class TeamPromptComposerTest {
 
     private static final String TEAM_RULES = "后端研发协作团队规则";
 
-    private static final List<AgentVO> TEAM = List.of(
-            agent(5L, "产品经理", "负责需求拆解与验收"),
-            agent(6L, "架构师", "负责系统设计"),
-            agent(7L, "开发工程师", "负责编码实现"));
+    private static final List<TeamAgentVO> TEAM = List.of(
+            teamMember(5L, "产品经理", "负责需求拆解与验收", "统筹需求拆解与交付验收"),
+            teamMember(6L, "架构师", "负责系统设计", null),
+            teamMember(7L, "开发工程师", "负责编码实现", "负责后端核心模块编码"));
 
     /** 主理人所在会话的 subSessionId：成员发信/窥探靠它定位主理人。 */
     private static final long COMMANDER_SESSION_ID = 500L;
@@ -34,19 +35,24 @@ class TeamPromptComposerTest {
     private static final TeamContext MEMBER = new TeamContext(TEAM, 6L, COMMANDER_SESSION_ID, TEAM_RULES);
 
     @Test
-    @DisplayName("同一份名单渲染：两边共用 roster，行格式完全一致，只剔除自身")
+    @DisplayName("同一份名单渲染：两边共用 teamRoster，行格式完全一致，优先用责任、缺省回落描述，只剔除自身")
     void commanderAndMemberShareTheSameRosterWording() {
-        String commanderRoster = TeamPromptComposer.roster(TEAM, 5L, "（空）");
-        String memberRoster = TeamPromptComposer.roster(TEAM, 6L, "（空）");
+        String commanderRoster = TeamPromptComposer.teamRoster(TEAM, 5L, "（空）");
+        String memberRoster = TeamPromptComposer.teamRoster(TEAM, 6L, "（空）");
 
         assertTrue(commanderRoster.contains("### TEAM ROSTER"));
         assertTrue(commanderRoster.contains("- id: 6") && commanderRoster.contains("- name: 架构师")
-                        && commanderRoster.contains("- description: 负责系统设计"),
-                "指挥者名单：剔除自己，保留全部队友");
+                        && commanderRoster.contains("- responsibility: 负责系统设计"),
+                "责任缺省时应回落为 Agent 自身描述");
+        assertTrue(commanderRoster.contains("- id: 7") && commanderRoster.contains("- name: 开发工程师")
+                        && commanderRoster.contains("- responsibility: 负责后端核心模块编码"),
+                "已填责任时应使用责任而不是 Agent 自身描述");
+        assertFalse(commanderRoster.contains("负责编码实现"), "已填责任时不得再输出 Agent 原描述");
         assertFalse(commanderRoster.contains("- id: 5"), "指挥者自身不出现在名单里");
 
-        assertTrue(memberRoster.contains("- id: 5") && memberRoster.contains("- id: 7"),
-                "成员名单：保留指挥者与其他队友");
+        assertTrue(memberRoster.contains("- id: 5") && memberRoster.contains("- responsibility: 统筹需求拆解与交付验收")
+                        && memberRoster.contains("- id: 7"),
+                "成员名单：保留指挥者与其他队友，均展示责任");
         assertFalse(memberRoster.contains("- id: 6"), "成员自身不出现在名单里");
 
         assertTrue(TeamPromptComposer.commanderPrompt("人设", COMMANDER)
@@ -55,6 +61,33 @@ class TeamPromptComposerTest {
         assertTrue(TeamPromptComposer.memberPrompt("人设", MEMBER, true)
                         .contains(memberRoster),
                 "成员提示词里嵌的也是这份渲染");
+    }
+
+    @Test
+    @DisplayName("指挥者与队员自身身份段均注入本团队责任（缺省回落描述），并保留 Agent 原人设")
+    void selfResponsibilityInjectedIntoCommanderMemberAndExternalMember() {
+        String commander = TeamPromptComposer.commanderPrompt("主理人人设", COMMANDER);
+        assertTrue(commander.startsWith("主理人人设\n"));
+        assertTrue(commander.contains("Your responsibility in this team: 统筹需求拆解与交付验收"),
+                "指挥者有显式责任时优先注入责任");
+        assertFalse(commander.contains("Your responsibility in this team: 负责需求拆解与验收"));
+
+        String memberFallback = TeamPromptComposer.memberPrompt("架构师人设", MEMBER, true);
+        assertTrue(memberFallback.startsWith("架构师人设\n"));
+        assertTrue(memberFallback.contains("Your responsibility in this team: 负责系统设计"),
+                "队员责任缺省时回落为 Agent 自身描述");
+
+        TeamContext devMember = new TeamContext(TEAM, 7L, COMMANDER_SESSION_ID, TEAM_RULES);
+        String devPrompt = TeamPromptComposer.memberPrompt("开发人设", devMember, true);
+        assertTrue(devPrompt.contains("Your responsibility in this team: 负责后端核心模块编码"),
+                "队员有显式责任时优先注入责任");
+        assertFalse(devPrompt.contains("Your responsibility in this team: 负责编码实现"));
+
+        String externalPrompt = TeamPromptComposer.externalMemberPrompt("外部人设", TEAM, 7L);
+        assertTrue(externalPrompt.contains("外部人设") && externalPrompt.contains("Your responsibility in this team: 负责后端核心模块编码"));
+
+        String externalFallback = TeamPromptComposer.externalMemberPrompt("外部人设", TEAM, 6L);
+        assertTrue(externalFallback.contains("Your responsibility in this team: 负责系统设计"));
     }
 
     @Test
@@ -157,7 +190,7 @@ class TeamPromptComposerTest {
         String writable = TeamPromptComposer.memberPrompt("人设", MEMBER, true);
         String readOnly = TeamPromptComposer.memberPrompt("人设", MEMBER, false);
 
-        String roster = TeamPromptComposer.roster(TEAM, 6L, "(No other team members)");
+        String roster = TeamPromptComposer.teamRoster(TEAM, 6L, "(No other team members)");
         assertTrue(readOnly.contains(roster), "名单渲染必须与可写成员逐字一致");
         assertTrue(readOnly.contains("Emails between teammates do not notify or wake the commander"), "邮件协调规范不得因只读而缩水");
         assertTrue(readOnly.contains("The commander may also email supplemental requirements, constraints, or new findings"));
@@ -224,17 +257,25 @@ class TeamPromptComposerTest {
     }
 
     @Test
-    @DisplayName("名单成员缺名字/描述时用占位文案，不产生 null 字面量")
+    @DisplayName("名单成员缺名字/责任与描述时用占位文案，不产生 null 字面量")
     void describesAgentWithPlaceholders() {
         AgentVO blank = new AgentVO();
         blank.setId(9L);
 
-        String roster = TeamPromptComposer.roster(List.of(blank), 5L, "（空）");
+        String roster = TeamPromptComposer.teamRoster(List.of(TeamAgentVO.of(blank)), 5L, "（空）");
 
         assertTrue(roster.contains("- id: 9"));
         assertTrue(roster.contains("Unknown member"), "缺名字用占位文案");
-        assertTrue(roster.contains("No capability description provided"), "缺描述用占位文案");
+        assertTrue(roster.contains("- responsibility: No responsibility provided"), "缺责任与描述用占位文案");
         assertFalse(roster.contains("null"), "不产生 null 字面量");
+    }
+
+    private static TeamAgentVO teamMember(Long id, String name, String description, String responsibility) {
+        return TeamAgentVO.builder()
+                .agentId(id)
+                .responsibility(responsibility)
+                .agent(agent(id, name, description))
+                .build();
     }
 
     private static AgentVO agent(Long id, String name, String description) {
