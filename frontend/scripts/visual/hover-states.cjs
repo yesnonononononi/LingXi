@@ -117,22 +117,6 @@ const TARGETS = [
     prep: null,
     find: `document.querySelectorAll('[data-scene="choice"] button[aria-label]')[1] || null`,
   },
-  {
-    // V9：TeamModal:640 的智能体表单「取消」按钮。它已被折成 hover:text-lx-secondary，
-    // 但此前不在回归目标里 ⇒ 有人把令牌改错也没有任何门禁会红。
-    key: 'team-modal-row-action',
-    scene: 'team',
-    desc: 'TeamModal 智能体表单的「取消」按钮（需先点「新建 Agent」展开表单）',
-    token: '--lx-text-secondary',
-    prep: 'teamOpenAgentForm',
-    find: `(() => { const s = document.querySelector('[data-scene="team"]'); if (!s) return null;
-      // 表单卡片用 class 特征定位（含 p-3.5 与 rounded-xl），再取卡片内文案为「取消」的按钮；
-      // 不能只按文案找 —— 弹窗底部还有一个同名「取消」。
-      const form = [...s.querySelectorAll('div')].find((d) => typeof d.className === 'string'
-        && d.className.includes('p-3.5') && d.className.includes('rounded-xl'));
-      if (!form) return null;
-      return [...form.querySelectorAll('button')].find((b) => (b.textContent || '').trim() === '取消') || null; })()`,
-  },
 ];
 
 /**
@@ -168,12 +152,11 @@ function targetsOfScene(sceneKey) {
 
 const imp = (rel) => kit.relFrom(WORK, path.join(kit.FRONTEND_ROOT, rel));
 const APP_VUE = `<script setup>
-import { nextTick, onMounted, ref } from 'vue';
+import { nextTick } from 'vue';
 import ChatMessageItem from '${imp('src/components/chat/ChatMessageItem.vue')}';
 import PlanCard from '${imp('src/components/chat/PlanCard.vue')}';
 import Sidebar from '${imp('src/components/chat/Sidebar.vue')}';
 import RequireChoiceCard from '${imp('src/components/chat/RequireChoiceCard.vue')}';
-import TeamModal from '${imp('src/components/chat/TeamModal.vue')}';
 import { useTheme } from '${imp('src/composables/useTheme')}';
 import '${imp('src/style.css')}';
 
@@ -243,29 +226,7 @@ window.planAddTip = async () => {
 };
 
 /**
- * TeamModal：把「新建 Agent」表单打开，:640 的「取消」按钮才会渲染。
- *
- * 幂等：表单已打开（出现表单卡片）时不再点，避免切主题后重复点击把它收起。
- */
-window.teamOpenAgentForm = async () => {
-  const s = document.querySelector('[data-scene="team"]');
-  if (!s) return;
-  const formOpen = [...s.querySelectorAll('div')].some(
-    (d) => typeof d.className === 'string' && d.className.includes('p-3.5') && d.className.includes('rounded-xl'));
-  if (!formOpen) {
-    const btn = [...s.querySelectorAll('button')].find((b) => (b.textContent || '').includes('新建 Agent'));
-    if (btn) btn.click();
-    await settle(320);
-  }
-};
-
-// TeamModal 必须先挂载（isOpen=false）再打开：它的 watch(immediate) 在「挂载即打开」分支会调用
-// 尚未初始化的 closeAgentForm（const 声明在后）而抛 TDZ，成员列表永远不加载 —— 生产里弹窗
-// 总是先挂载再打开，场景照真实顺序走。
-const teamOpen = ref(false);
-onMounted(async () => { await nextTick(); teamOpen.value = true; });
-/**
- * G-5：场景页参数（「?scene=chat|plan|sidebar|choice|team」）。
+ * G-5：场景页参数（「?scene=chat|plan|sidebar|choice」）。
  *
  * <p>空串 = 组合模式（所有场景同页），只用于诊断（「--dump」）。正式采集时每个目标单独开一页，
  * 页面里只挂它自己那个场景容器 —— 于是新增/删除一个目标再也不会改动别人的截图。</p>
@@ -290,9 +251,6 @@ const showScene = (key) => !sceneFilter || sceneFilter === key;
     </section>
     <section v-if="showScene('choice')" data-scene="choice" style="padding:6px 0">
       <RequireChoiceCard :prompt-card="choiceCard" :is-dark="isDark" />
-    </section>
-    <section v-if="showScene('team')" data-scene="team" style="position:relative;transform:translateZ(0);width:760px;height:620px;overflow:hidden;border:1px solid #8884">
-      <TeamModal :is-open="teamOpen" :is-dark="isDark" :models="[]" :teleport="false" />
     </section>
   </main>
 </template>`;

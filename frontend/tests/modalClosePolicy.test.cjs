@@ -18,7 +18,6 @@ const stripComments = source => source
 const lxModal = stripComments(read('src/components/common/LxModal.vue'));
 const settings = stripComments(read('src/views/settings/SettingsModal.vue'));
 const workspace = stripComments(read('src/components/chat/WorkspaceModal.vue'));
-const team = stripComments(read('src/components/chat/TeamModal.vue'));
 const confirm = stripComments(read('src/components/common/ConfirmModal.vue'));
 const directoryPicker = stripComments(read('src/components/common/DirectoryPickerModal.vue'));
 const chatView = stripComments(read('src/views/chat/ChatView.vue'));
@@ -30,7 +29,7 @@ const remotePairing = stripComments(read('src/components/common/RemotePairingMod
 const sshHost = stripComments(read('src/components/chat/SshHostModal.vue'));
 const imageReviewWorkbench = stripComments(read('src/components/chat/ImageReviewWorkbenchModal.vue'));
 
-const modals = { settings, workspace, team, confirm, directoryPicker, scheduledTasks, chatResend, showWithAgent, remotePairing, sshHost };
+const modals = { settings, workspace, confirm, directoryPicker, scheduledTasks, chatResend, showWithAgent, remotePairing, sshHost };
 
 test('LxModal 是遮罩与关闭策略的唯一实现点', () => {
   assert.match(lxModal, /@click\.self="close\('backdrop'\)"/, '遮罩点击关闭必须由 LxModal 统一实现（且只能是 .self）');
@@ -61,15 +60,15 @@ test('设置面板：关闭按钮是唯一入口（两条策略都必须显式�
 });
 
 test('含输入表单的弹窗：不得因点击空白遮罩而自动关闭', () => {
-  for (const [name, source] of Object.entries({ chatResend, workspace, team, showWithAgent, remotePairing, sshHost })) {
+  for (const [name, source] of Object.entries({ chatResend, workspace, showWithAgent, remotePairing, sshHost })) {
     assert.match(source, /:close-on-backdrop="false"/, `${name} 含用户输入表单，必须禁用点击遮罩关闭`);
   }
   assert.match(scheduledTasks, /:close-on-backdrop="!formOpen"/, '定时任务弹窗在表单打开时必须禁用点击遮罩关闭');
   assert.doesNotMatch(imageReviewWorkbench, /@click\.self/, '图片批注工作台含未保存批注，不得点击遮罩自动关闭');
 });
 
-test('工作台 / 团队弹窗不启用 Esc 关闭', () => {
-  for (const [name, source] of Object.entries({ workspace, team })) {
+test('工作台弹窗不启用 Esc 关闭', () => {
+  for (const [name, source] of Object.entries({ workspace })) {
     assert.match(source, /:close-on-esc="false"/, `${name} 不应新增 Esc 关闭`);
   }
 });

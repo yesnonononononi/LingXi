@@ -103,7 +103,6 @@ const teamOptionTitle = (team: TeamVO): string | undefined => {
 const emit = defineEmits<{
   (e: 'uploadFile'): void;
   (e: 'selectTeam', teamId: string | number | null): void;
-  (e: 'createTeam'): void;
   (e: 'selectSkill', skill: SkillVO): void;
   (e: 'openMcpSettings'): void;
   /** 行内启停 / 重连同样只报告意图：请求与状态写入都在宿主，菜单不自己发请求。 */
@@ -376,11 +375,6 @@ const runPluginToggle = (plugin: RegisteredPluginInfo): void => {
               >{{ team.avatar }}</span>
               <span class="flex-1 min-w-0 truncate text-lx-primary">{{ team.name }}</span>
               <HugeiconsIcon v-if="String(team.id) === String(selectedTeamId ?? '')" :icon="Tick02Icon as IconArray" :size="14" :stroke-width="2.5" class="shrink-0 text-lx-primary" />
-            </button>
-          </div>
-          <div class="mt-1 pt-1 border-t border-lx-border-subtle">
-            <button type="button" :class="ROW" @click="emit('createTeam')">
-              <span class="truncate text-lx-primary">{{ t('chat.input.plusCreateTeam') }}</span>
             </button>
           </div>
         </div>

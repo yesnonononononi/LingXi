@@ -4,7 +4,7 @@ import {onBeforeUnmount, ref, watch} from 'vue';
 /**
  * 通用弹窗外壳（遮罩 + 面板 + 关闭策略 + 无障碍语义）。
  *
- * 存在的理由：此前 WorkspaceModal / TeamModal / SettingsModal / ConfirmModal 各写一套遮罩 div，
+ * 存在的理由：此前 WorkspaceModal / SettingsModal / ConfirmModal 各写一套遮罩 div，
  * 关闭策略（点遮罩、Esc）散落在各个模板里靠人肉记忆，结果是「这个能点遮罩、那个不能」全靠运气，
  * 并且嵌套浮层的 Esc 会冒泡到 window，连坐关掉外层弹窗（设置面板就踩过这个坑）。
  *

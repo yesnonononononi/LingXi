@@ -174,20 +174,15 @@ function prepare(context: test.TestContext) {
   return context.mock.method(AgentAPI, 'update', async () => ({ code: 1 }));
 }
 
-for (const mode of ['settings', 'team'] as const) {
-  test(`${mode} 实际组件：工具名映射显示，选中和保存仍使用原始标识`, async context => {
+test('设置页智能体卡片实际组件：工具名映射显示，选中和保存仍使用原始标识', async context => {
     const update = prepare(context);
-    const root = await mount(context, mode === 'settings' ? 'views/settings/tabs/AgentsTab.vue' : 'components/chat/TeamModal.vue',
+    const root = await mount(context, 'views/settings/tabs/AgentsTab.vue',
       { isDark: true, isOpen: true, models: [{ id: '7', modelName: '测试模型' }] });
-    // 卡片不再展示已分配工具，工具名映射的断言统一由下方编辑面板的分配网格承担
-    if (mode === 'team') assert.ok(find(root, item => item.props.title === '执行命令、读取文件'), '工具数量悬浮提示也必须映射完整名');
-    const edit = find(root, item => item.tag === 'button' && item.props.title === translate(mode === 'settings' ? 'settings.agents.editAction' : 'chat.team.editAgentTip'));
+    const edit = find(root, item => item.tag === 'button' && item.props.title === translate('settings.agents.editAction'));
     assert.ok(edit); await edit.props.onClick({ stopPropagation() {} }); await settle();
-    if (mode === 'settings') {
-      const prompt = find(root, item => item.tag === 'textarea');
-      assert.ok(prompt, '编辑智能体时应显示提示词输入框');
-      assert.match(String(prompt.props.class), /(?:^|\s)resize-y(?:\s|$)/, '提示词输入框应允许用户纵向拖拽调节高度');
-    }
+    const prompt = find(root, item => item.tag === 'textarea');
+    assert.ok(prompt, '编辑智能体时应显示提示词输入框');
+    assert.match(String(prompt.props.class), /(?:^|\s)resize-y(?:\s|$)/, '提示词输入框应允许用户纵向拖拽调节高度');
     // 工具分配面板的分组默认全部收起（见 ToolAssignGrid 的 openCodes 初值），
     // 先逐个展开组标题，工具行才在 DOM 里 —— 收起态只显示组名与已选计数。
     // 判据：组标题是 ToolAssignGrid 里 `<section>` 的第一行下拉条 —— 别把弹窗里其它 role=button 的块算进来。
@@ -214,8 +209,7 @@ for (const mode of ['settings', 'team'] as const) {
     assert.ok(save); await save.props.onClick(); await settle();
     assert.equal(update.mock.callCount(), 1);
     assert.deepEqual(update.mock.calls[0]?.arguments[0].toolList, [AgentToolName.ExecuteCommand, AgentToolName.ReadFile, AgentToolName.ReadSkill]);
-  });
-}
+});
 
 test('工具分组：未知判别码并入「其它」组，组级勾选只影响本组', () => {
   setPreference('zh-CN');

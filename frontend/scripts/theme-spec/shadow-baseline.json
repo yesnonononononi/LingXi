@@ -78,14 +78,6 @@
       "sapTitle": {
         "boxShadow": "none",
         "textShadow": "none"
-      },
-      "tmRow": {
-        "boxShadow": "none",
-        "textShadow": "none"
-      },
-      "tmName": {
-        "boxShadow": "none",
-        "textShadow": "none"
       }
     },
     "dark": {
@@ -162,14 +154,6 @@
         "textShadow": "none"
       },
       "sapTitle": {
-        "boxShadow": "none",
-        "textShadow": "none"
-      },
-      "tmRow": {
-        "boxShadow": "none",
-        "textShadow": "none"
-      },
-      "tmName": {
         "boxShadow": "none",
         "textShadow": "none"
       }

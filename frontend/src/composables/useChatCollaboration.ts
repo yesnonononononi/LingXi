@@ -1,4 +1,4 @@
-import {computed, ref} from 'vue';
+import {computed} from 'vue';
 import {useSessionExecutionBinding} from './useSessionExecutionBinding';
 import {useConfirm} from './useConfirm';
 import {resolveUserFacingMessage} from '../services/interceptor';
@@ -33,8 +33,8 @@ export interface ChatCollaborationOptions {
 }
 
 /**
- * 输入区的协作身份：协作团队（会话级 {@code session.team_id}）、单 Agent（同一个 PK
- * 的 {@code executor_agent_id}）与新建团队弹窗的开合。
+ * 输入区的协作身份：协作团队（会话级 {@code session.team_id}）与单 Agent（同一个 PK
+ * 的 {@code executor_agent_id}）。
  *
  * <p><b>展示值全部派生，没有本地副本</b>：团队与单 Agent 都是当前会话行上的字段，改值是写接口
  * （{@code PUT /session/{id}/execution-binding}）—— 「选中的态」只在请求成功后由会话值体现，
@@ -54,7 +54,6 @@ export function useChatCollaboration(options: ChatCollaborationOptions) {
   const selectedAgentId = computed<string | number | null>(() => binding.display('executorAgentId'));
   /** 单一锁定判据：团队与单 Agent 的控件全部读它（权限档位是全局设置，不上锁）。 */
   const bindingLocked = computed<boolean>(() => options.bindingLocked());
-  const isTeamModalOpen = ref(false);
 
   /** 尚无落库会话时按需拉起草稿会话；失败直接提示，不静默吞掉。 */
   const ensureSessionReady = async (): Promise<boolean> => {
@@ -100,25 +99,6 @@ export function useChatCollaboration(options: ChatCollaborationOptions) {
     return binding.saveBinding({executorAgentId: id, teamId: null});
   };
 
-  const openTeamModal = () => {
-    isTeamModalOpen.value = true;
-  };
-
-  const closeTeamModal = () => {
-    isTeamModalOpen.value = false;
-  };
-
-  /**
-   * 新建团队即「选中的协作团队」：与选已有团队走同一条落库路径。
-   *
-   * <p>不走同一条路径就是徽标亮了、库里没绑（本轮实际仍按原团队跑）。</p>
-   */
-  const handleTeamCreated = async (newTeamId?: number | string): Promise<void> => {
-    isTeamModalOpen.value = false;
-    if (newTeamId === undefined) return;
-    await handleUpdateTeam(newTeamId);
-  };
-
   return {
     binding,
     selectedTeamId,
@@ -126,9 +106,5 @@ export function useChatCollaboration(options: ChatCollaborationOptions) {
     bindingLocked,
     handleUpdateTeam,
     handleUpdateAgent,
-    isTeamModalOpen,
-    openTeamModal,
-    closeTeamModal,
-    handleTeamCreated,
   };
 }

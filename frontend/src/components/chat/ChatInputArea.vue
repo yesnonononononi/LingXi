@@ -236,7 +236,6 @@ let disposeCommandContext: (() => void) | null = null;
 
 const emit = defineEmits<{
   (e: 'openModelEditor'): void;
-  (e: 'openTeamModal'): void;
   (e: 'sendMessage', text: string, plan: boolean, teamId?: string | number | null, agentId?: string | number | null, images?: DraftImageRef[], attachments?: SessionAttachmentRef[], inputSchemas?: ChatInputSchema[]): void;
   (e: 'stopGeneration'): void;
   (e: 'updateModel', modelId: string | number): void;
@@ -1619,11 +1618,6 @@ const handlePlusSelectTeam = (teamId: string | number | null) => {
   selectedTeam.value = teamId ?? '';
   closePlusMenu();
   focusInput();
-};
-
-const handlePlusCreateTeam = () => {
-  closePlusMenu();
-  emit('openTeamModal');
 };
 
 const handlePlusSelectSkill = (skill: { name: string; description: string }) => {
@@ -3160,7 +3154,6 @@ defineExpose({
                 :external-agent="isExternalAgentSelected"
                 @upload-file="triggerUpload"
                 @select-team="handlePlusSelectTeam"
-                @create-team="handlePlusCreateTeam"
                 @select-skill="handlePlusSelectSkill"
                 @open-mcp-settings="handleOpenMcpSettings"
                 @toggle-mcp="handlePlusToggleMcp"

@@ -13,7 +13,6 @@ import {useReasoningEffort} from '../../composables/useReasoningEffort';
 import {useContextWindow} from '../../composables/useContextWindow';
 import {provideChatInputFocus} from '../../composables/useChatInputFocus';
 import {useUserConfigStore} from '../../stores/userConfigStore';
-import TeamModal from './TeamModal.vue';
 import {useChatCollaboration} from '../../composables/useChatCollaboration';
 import {useExecutionBindingLock} from '../../composables/useExecutionBindingLock';
 import {isPersistedSessionId} from '../../utils/ids';
@@ -208,10 +207,6 @@ const {
   bindingLocked,
   handleUpdateTeam,
   handleUpdateAgent,
-  isTeamModalOpen,
-  openTeamModal,
-  closeTeamModal,
-  handleTeamCreated,
 } = useChatCollaboration({
   sessionId: () => {
     const session = current.value;
@@ -519,7 +514,6 @@ const handleInputSend = (
           @updateAccessMode="handleUpdateAccessMode"
           @updateTeam="handleUpdateTeam"
           @updateAgent="handleUpdateAgent"
-          @openTeamModal="openTeamModal"
           @openModelEditor="emit('openModelEditor')"
           @openSettings="emit('openSettings')"
           @openSettingsTab="emit('openSettingsTab', $event)"
@@ -528,14 +522,6 @@ const handleInputSend = (
         />
       </div>
 
-      <!-- 新建团队弹窗：与主视图共用同一个弹窗与同一条绑定落库路径 -->
-      <TeamModal
-        :isOpen="isTeamModalOpen"
-        :isDark="isDark"
-        :models="models"
-        @close="closeTeamModal"
-        @created="handleTeamCreated"
-      />
     </aside>
   </div>
 </template>

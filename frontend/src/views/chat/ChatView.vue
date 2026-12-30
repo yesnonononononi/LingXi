@@ -616,7 +616,6 @@
               @updateExternalForkSupported="externalForkSupported = $event"
               @inputBlur="saveDraftNow"
               @openModelEditor="handleOpenModelEditor"
-              @openTeamModal="handleOpenTeamModal"
               @clearCurrentSession="handleClearCurrentSession"
               @exportSession="handleExportSession"
               @openSettings="handleOpenSettings"
@@ -778,15 +777,6 @@
         />
       </SlotOutlet>
 
-      <!-- 新建/编辑团队弹窗 -->
-      <TeamModal
-        :isOpen="isTeamModalOpen"
-        :isDark="displayIsDark"
-        :models="localModels"
-        @close="isTeamModalOpen = false"
-        @created="handleTeamCreated"
-      />
-
       <!-- 子代理会话独立轨迹详情抽屉 -->
       <SubSessionDetailDrawer
         :isOpen="isSubSessionDetailOpen"
@@ -905,7 +895,6 @@ import {collectDockedPendingInteractions} from '../../utils/promptCardGroups';
 import ChatResendDialog from '../../components/chat/ChatResendDialog.vue';
 import SettingsModal from '../settings/SettingsModal.vue';
 import WorkspaceModal from '../../components/chat/WorkspaceModal.vue';
-import TeamModal from '../../components/chat/TeamModal.vue';
 import SubSessionDetailDrawer from '../../components/chat/SubSessionDetailDrawer.vue';
 import SessionConnectionNotice from '../../components/chat/SessionConnectionNotice.vue';
 import SubAgentSidePanel from '../../components/chat/SubAgentSidePanel.vue';
@@ -1445,7 +1434,6 @@ const {
   submitPendingEdit,
   selectedTeamId,
   isWorkspaceModalOpen,
-  isTeamModalOpen,
   selectedSubSessionForDetail,
   activeViewingSubSessionId,
   isSubPanelOpen,
@@ -1518,8 +1506,6 @@ const {
   handleOpenNewWorkspace,
   handleSaveWorkspace,
   handleDeleteWorkspace,
-  handleOpenTeamModal,
-  handleTeamCreated,
   handleUpdateTeam,
   bindingLocked,
   handleOpenModels,

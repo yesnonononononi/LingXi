@@ -823,9 +823,6 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
   // ---------- 输入区与团队 ----------
   const inputAreaRef = templateRefs?.inputAreaRef ?? ref<ChatInputCommands | null>(null);
   const {
-    isTeamModalOpen,
-    openTeamModal: handleOpenTeamModal,
-    handleTeamCreated,
     handleUpdateTeam,
     bindingLocked,
   } = collaboration;
@@ -1009,7 +1006,6 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     bindingLocked,
     // 弹窗与面板
     isWorkspaceModalOpen: workspace.isWorkspaceModalOpen,
-    isTeamModalOpen,
     selectedSubSessionForDetail: subSession.selectedSubSessionForDetail,
     activeViewingSubSessionId: subSession.activeViewingSubSessionId,
     isSubPanelOpen: subSession.isSubPanelOpen,
@@ -1094,8 +1090,6 @@ export function useChatView(templateRefs?: ChatViewTemplateRefs) {
     handleSaveWorkspace: workspace.handleSaveWorkspace,
     handleDeleteWorkspace: workspace.handleDeleteWorkspace,
     // 团队与配置
-    handleOpenTeamModal,
-    handleTeamCreated,
     handleUpdateTeam,
     handleOpenModels: workspace.handleOpenModels,
     handleOpenModelEditor: workspace.handleOpenModels,

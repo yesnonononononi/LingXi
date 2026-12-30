@@ -15,7 +15,6 @@ import ChatInputArea from './ChatInputArea.vue';
 import ChatResendDialog from './ChatResendDialog.vue';
 import SessionConnectionNotice from './SessionConnectionNotice.vue';
 import TaskProgressDock from './TaskProgressDock.vue';
-import TeamModal from './TeamModal.vue';
 import TokenAuditPanel from './TokenAuditPanel.vue';
 import TurnFileChangePanel from './TurnFileChangePanel.vue';
 import LxMarqueeText from '../common/LxMarqueeText.vue';
@@ -199,10 +198,6 @@ const {
   bindingLocked,
   handleUpdateTeam,
   handleUpdateAgent,
-  isTeamModalOpen,
-  openTeamModal,
-  closeTeamModal,
-  handleTeamCreated,
 } = useChatCollaboration({
   sessionId: () => {
     const session = current.value;
@@ -490,7 +485,6 @@ const handleInputSend = (
         @updateAccessMode="handleUpdateAccessMode"
         @updateTeam="handleUpdateTeam"
         @updateAgent="handleUpdateAgent"
-        @openTeamModal="openTeamModal"
         @openModelEditor="emit('openModelEditor')"
         @openSettings="emit('openSettings')"
         @openSettingsTab="emit('openSettingsTab', $event)"
@@ -513,13 +507,5 @@ const handleInputSend = (
       @submit="executionControls.resend"
     />
 
-    <!-- 新建团队弹窗：与主视图共用同一个弹窗与同一条绑定落库路径 -->
-    <TeamModal
-      :isOpen="isTeamModalOpen"
-      :isDark="isDark"
-      :models="models"
-      @close="closeTeamModal"
-      @created="handleTeamCreated"
-    />
   </section>
 </template>

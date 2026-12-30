@@ -84,8 +84,8 @@ node scripts/visual/compare.mjs --baseline <dir> --current <dir> --pixel-delta 6
 
 | 脚本 | 覆盖 | 关键断言 |
 | --- | --- | --- |
-| `component-scenes.cjs`（`visual:components:{baseline,check,selfcheck}`） | 15 个静态场景（CardHeader / RequireChoiceCard / DropUpSelect / ChatInputArea ×2 / Sidebar ×4 / ChatMessageItem / SettingsModal / AgentsTab / SubAgentSidePanel / TeamModal） | 目标存在且可见 + 明暗 computed style 逐属性相等 + 像素比对 |
-| `hover-states.cjs`（`visual:hover:{baseline,check,selfcheck}`） | 6 处已折叠 hover（ChatMessageItem 复制、PlanCard 收起、Sidebar 工作区入口、RequireChoiceCard 折叠/关闭、TeamModal 表单取消） | 目标可见 + hover 色 ≠ 基色 + hover 色 == 令牌计算色 |
+| `component-scenes.cjs`（`visual:components:{baseline,check,selfcheck}`） | 16 个静态场景（CardHeader / RequireChoiceCard / DropUpSelect / ChatInputArea ×2 / Sidebar ×4 / ChatMessageItem / SettingsModal / AgentsTab / SubAgentSidePanel / ActivityHeatmap / ActivityHeatmapPanel / TokenUsageBar） | 目标存在且可见 + 明暗 computed style 逐属性相等 + 像素比对 |
+| `hover-states.cjs`（`visual:hover:{baseline,check,selfcheck}`） | 3 处已折叠 hover（ChatMessageItem 复制、RequireChoiceCard 折叠/关闭） | 目标可见 + hover 色 ≠ 基色 + hover 色 == 令牌计算色 |
 
 ### G-5：每场景独立 page（场景解耦）
 

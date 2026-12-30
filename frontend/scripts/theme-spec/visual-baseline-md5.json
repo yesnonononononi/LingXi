@@ -150,10 +150,6 @@
         "md5": "613540b7db62e1d3b5cd2fdbf7f0aeb2"
       },
       {
-        "path": "dark/scene-team-modal-row.png",
-        "md5": "6a6e7a2a5bd1ea5e2b433f56671a8826"
-      },
-      {
         "path": "dark/scene-token-usage-bar.png",
         "md5": "19364604c283d4003c421047d9acab26"
       },
@@ -184,14 +180,6 @@
       {
         "path": "dark/smTitle-roi.png",
         "md5": "3a4c2f0ed12436fe81bc81fcc7285d3f"
-      },
-      {
-        "path": "dark/tmName-roi.png",
-        "md5": "a0a104272c6cb74e1b8a3e31a77b175f"
-      },
-      {
-        "path": "dark/tmRow-roi.png",
-        "md5": "9e8ca63b72d8e7487d957a2bb1dc5529"
       },
       {
         "path": "light/atDesc-roi.png",
@@ -302,10 +290,6 @@
         "md5": "6ad668103a3bc5b239e2fb924336b357"
       },
       {
-        "path": "light/scene-team-modal-row.png",
-        "md5": "0884abf03f0ca94dfe340c52ef3dc697"
-      },
-      {
         "path": "light/scene-token-usage-bar.png",
         "md5": "9dbd74355eccbea9e964990575f6c519"
       },
@@ -336,14 +320,6 @@
       {
         "path": "light/smTitle-roi.png",
         "md5": "74b1c85b82ec1adc64256e49c399c911"
-      },
-      {
-        "path": "light/tmName-roi.png",
-        "md5": "dd9b8f637de905770c2823c0567cd8c4"
-      },
-      {
-        "path": "light/tmRow-roi.png",
-        "md5": "86fd906ff0386603077094cb9f5a6e04"
       }
     ],
     "hover": [
@@ -360,10 +336,6 @@
         "md5": "8554896b2119ed2df7f06b80be2c0e07"
       },
       {
-        "path": "dark/team-modal-row-action.png",
-        "md5": "d5d9901a947d49c34d528d174e6bfc74"
-      },
-      {
         "path": "light/chat-copy.png",
         "md5": "a135aca5473514e9c58a069d8a9814c1"
       },
@@ -374,17 +346,13 @@
       {
         "path": "light/choice-collapse.png",
         "md5": "406e0d9edd8a5b92e147194b99298d0b"
-      },
-      {
-        "path": "light/team-modal-row-action.png",
-        "md5": "eecc5d0fb8d4646d5a557097882e908b"
       }
     ]
   },
   "counts": {
     "settings": 8,
-    "components": 76,
-    "hover": 8,
-    "total": 92
+    "components": 70,
+    "hover": 6,
+    "total": 84
   }
 }

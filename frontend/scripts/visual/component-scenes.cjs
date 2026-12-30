@@ -230,10 +230,6 @@ const TARGETS = [
     sel: `document.querySelector('[data-scene="subagent-panel"] aside')` },
   { key: 'sapTitle', desc: 'SubAgentSidePanel 标题（子代理名）',
     sel: `document.querySelector('[data-scene="subagent-panel"] aside h3')` },
-  { key: 'tmRow', desc: 'TeamModal 成员列表第 2 行（divide-y 产生的行上边框）',
-    sel: `document.querySelector('[data-scene="team-modal-row"] div.divide-y > div:nth-child(2)')` },
-  { key: 'tmName', desc: 'TeamModal 成员行名字（行文字色）',
-    sel: `document.querySelector('[data-scene="team-modal-row"] div.divide-y > div span.text-xs')` },
 ];
 
 /**
@@ -263,7 +259,6 @@ const SCENES = [
   { key: 'settings-modal-card', label: 'SettingsModal 卡片', targets: ['smCard', 'smTitle'], prep: [], settleMs: 120 },
   { key: 'agents-tab-row', label: 'AgentsTab 行', targets: ['atRow', 'atName', 'atDesc'], prep: [], settleMs: 120 },
   { key: 'subagent-panel', label: 'SubAgentSidePanel', targets: ['sapShell', 'sapTitle'], prep: [], settleMs: 120 },
-  { key: 'team-modal-row', label: 'TeamModal 成员行', targets: ['tmRow', 'tmName'], prep: [], settleMs: 120 },
   // 活动热力图：只采容器图。五档色阶是 fill-lx-heat-*，像素差异一旦出现就是令牌坏了。
   // 两个场景都直接用 ActivityHeatmapPanel：摘要/副标题/网格/图例全在组件里，
   // 场景再手写一遍文案就等于同时维护两份拷贝（文案改一处，基线里还是旧的）。
@@ -286,7 +281,7 @@ const SCENES = [
 const STYLE_PROPS = ['color', 'backgroundColor', 'borderTopColor', 'outlineColor', 'textShadow', 'opacity', 'fontSize', 'fontWeight'];
 
 const APP_VUE = `<script setup>
-import {ref,onMounted,nextTick} from 'vue';
+import {ref} from 'vue';
 import CardHeader from '${kit.relFrom(WORK, path.join(FRONTEND_ROOT, 'src/components/chat/CardHeader.vue'))}';
 import RequireChoiceCard from '${kit.relFrom(WORK, path.join(FRONTEND_ROOT, 'src/components/chat/RequireChoiceCard.vue'))}';
 import DropUpSelect from '${kit.relFrom(WORK, path.join(FRONTEND_ROOT, 'src/components/common/DropUpSelect.vue'))}';
@@ -296,7 +291,6 @@ import ChatMessageItem from '${kit.relFrom(WORK, path.join(FRONTEND_ROOT, 'src/c
 import SettingsModal from '${kit.relFrom(WORK, path.join(FRONTEND_ROOT, 'src/views/settings/SettingsModal.vue'))}';
 import AgentsTab from '${kit.relFrom(WORK, path.join(FRONTEND_ROOT, 'src/views/settings/tabs/AgentsTab.vue'))}';
 import SubAgentSidePanel from '${kit.relFrom(WORK, path.join(FRONTEND_ROOT, 'src/components/chat/SubAgentSidePanel.vue'))}';
-import TeamModal from '${kit.relFrom(WORK, path.join(FRONTEND_ROOT, 'src/components/chat/TeamModal.vue'))}';
 import ActivityHeatmapPanel from '${kit.relFrom(WORK, path.join(FRONTEND_ROOT, 'src/components/stats/ActivityHeatmapPanel.vue'))}';
 import TokenUsageBar from '${kit.relFrom(WORK, path.join(FRONTEND_ROOT, 'src/components/stats/TokenUsageBar.vue'))}';
 import http from '${kit.relFrom(WORK, path.join(FRONTEND_ROOT, 'src/services/interceptor.ts'))}';
@@ -336,7 +330,7 @@ const sbHistorySessions=Array.from({length:7},(_,i)=>mkSession('h'+(i+1),'历史
 /**
  * 场景内 API 桩（只作用于这个隔离场景，不碰任何生产代码）。
  *
- * <p><b>为什么必须有：</b>AgentsTab / SettingsModal 的部分页签 / TeamModal 都在 onMounted 里拉
+ * <p><b>为什么必须有：</b>AgentsTab / SettingsModal 的部分页签都在 onMounted 里拉
  * 列表数据。没有后端时它们永远停在「加载中 → 加载失败」态，**列表行根本不会渲染**，
  * 那样「行文字色 / 边框色」的断言就是对着空气断言（或直接因目标不存在而失败）。
  * 用 axios adapter 返回确定性的 Result 形状（code:1 = 成功，见 utils/api.ts 的 SUCCESS_CODES），
@@ -377,15 +371,6 @@ http.defaults.adapter=async(config)=>{
 window.__apiProbe=async()=>{ try { const r=await http.get('/agent/list?page=1&pageSize=100'); return JSON.stringify(r).slice(0,300); } catch(e){ return 'ERR:'+String(e&&e.message||e); } };
 /** 灰阶混用场景的数据：固定 id / 固定文案，保证基线可重复。 */
 const cmiMessage={id:'u1',role:'user',content:'灰阶混用：气泡正文与元信息行',timestamp:1704067200000,messages:[]};
-/**
- * TeamModal 必须先挂载（isOpen=false）再打开。
- *
- * 它的 watch(() => props.isOpen, ..., { immediate: true }) 在「挂载时 isOpen 已为 true」这一支里
- * 会调用 closeAgentForm()，而该函数是后面才声明的 const ⇒ 命中 TDZ 抛错，成员列表永远不加载。
- * 生产里弹窗总是先挂载（关闭态）再被打开，所以场景照真实顺序走；这不是改组件，只是不踩它的初始化缺陷。
- */
-const teamOpen=ref(false);
-onMounted(async()=>{await nextTick();teamOpen.value=true;});
 const sapItems=[
   {id:'sub-1',agentName:'子代理甲',task:'整理灰阶清单',status:'completed'},
   {id:'sub-2',agentName:'子代理乙',task:'复核令牌映射',status:'running'},
@@ -469,11 +454,11 @@ window.focusCustomInput=()=>{const input=document.querySelector('[data-scene="ch
     <section v-if="show('sidebar-history')" data-scene="sidebar-history" style="width:264px;height:640px;overflow:hidden;border:1px solid #8884">
       <Sidebar :sessions="sbHistorySessions" :active-session-id="null" :workspaces="[]" :is-collapsed="false" :is-dark="dark" />
     </section>
-    <!-- 以下 5 个「灰阶混用组件」场景（V1）。
+    <!-- 以下 4 个「灰阶混用组件」场景（V1）。
          它们以前靠 position:absolute;top:3400px 避开文档流，因为共用一页时新增场景会把上方
          既有场景挤下去（滚动条一出现，上部 8.2 万像素就变）。G-5 改成一场景一页后这个 hack
          已删除：每个场景页里只有自己，谁也不会挤谁。
-         SettingsModal / TeamModal 根节点是 fixed inset-0 全屏遮罩，因此仍套一层 transform 容器
+         SettingsModal 根节点是 fixed inset-0 全屏遮罩，因此仍套一层 transform 容器
          让它们以该容器为包含块（这是组件本身的使用方式，不是布局规避）。 -->
     <section v-if="show('chat-message-item')" data-scene="chat-message-item" style="padding:10px 8px">
       <ChatMessageItem :message="cmiMessage" :is-dark="dark" session-id="42" />
@@ -486,9 +471,6 @@ window.focusCustomInput=()=>{const input=document.querySelector('[data-scene="ch
     </section>
     <section v-if="show('subagent-panel')" data-scene="subagent-panel" style="width:380px;height:460px;overflow:hidden;border:1px solid #8884">
       <SubAgentSidePanel :items="sapItems" active-sub-id="sub-1" :is-open="true" :is-dark="dark" />
-    </section>
-    <section v-if="show('team-modal-row')" data-scene="team-modal-row" style="position:relative;transform:translateZ(0);width:768px;height:620px;overflow:hidden;border:1px solid #8884">
-      <TeamModal :is-open="teamOpen" :is-dark="dark" :models="[]" :teleport="false" />
     </section>
     <section v-if="show('heatmap')" data-scene="heatmap" style="width:760px;padding:10px 8px">
       <div style="padding:12px;border:1px solid #8884;border-radius:12px" class="bg-lx-surface">
@@ -1155,24 +1137,6 @@ const DARK_EXPECT_TOKENS = {
   },
   sapTitle: {
     color: '--lx-text-secondary',
-    backgroundColor: STRUCTURAL.transparent,
-    borderTopColor: STRUCTURAL.currentColor,
-    borderBottomColor: STRUCTURAL.currentColor,
-    boxShadow: STRUCTURAL.none,
-    textShadow: STRUCTURAL.none,
-  },
-  tmRow: {
-    color: skip('行容器文字色继承自弹窗外壳，不代表组件自身取色'),
-    backgroundColor: STRUCTURAL.transparent,
-    // 实测行上边框取的是 currentColor（divide-white/10 在当前 Tailwind 版本下未生效），
-    // 因此按「与自身 color 一致」断言，比写死一个色值更能反映真实渲染。
-    borderTopColor: STRUCTURAL.currentColor,
-    borderBottomColor: STRUCTURAL.currentColor,
-    boxShadow: STRUCTURAL.none,
-    textShadow: STRUCTURAL.none,
-  },
-  tmName: {
-    color: literal('#e4e4e7', '行名字是 text-gray-800 dark:text-zinc-200 混用对，暗值 zinc-200(#e4e4e7) 与 secondary 暗值 #e4e4e7 相同，是否令牌化留待后续批次裁决'),
     backgroundColor: STRUCTURAL.transparent,
     borderTopColor: STRUCTURAL.currentColor,
     borderBottomColor: STRUCTURAL.currentColor,

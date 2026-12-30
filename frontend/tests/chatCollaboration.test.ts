@@ -41,10 +41,6 @@ interface CollaborationApi {
   bindingLocked: ComputedRef<boolean>;
   handleUpdateTeam: (teamId: string | number | null) => Promise<boolean>;
   handleUpdateAgent: (agentId: string | number | null) => Promise<boolean>;
-  isTeamModalOpen: Ref<boolean>;
-  openTeamModal: () => void;
-  closeTeamModal: () => void;
-  handleTeamCreated: (newTeamId?: number | string) => Promise<void>;
 }
 
 interface WriteCall {
@@ -202,21 +198,6 @@ test('还没落库的会话：不发写请求', async () => {
 
   assert.equal(writes.length, 0);
   assert.equal(notices.length, 0);
-});
-
-test('新建团队：收起弹窗并走同一条写路径', async () => {
-  const {api, writes} = fixture();
-  api.openTeamModal();
-  assert.equal(api.isTeamModalOpen.value, true);
-
-  await api.handleTeamCreated(9);
-
-  assert.equal(api.isTeamModalOpen.value, false);
-  assert.deepEqual(writes, [{
-    sessionId: '1001',
-    binding: {teamId: '9', executorAgentId: null},
-  }]);
-  assert.equal(api.selectedTeamId.value, '9');
 });
 
 test('锁定判据由宿主注入：同一份值原样透出给三个控件组', () => {
