@@ -238,15 +238,14 @@ export function apply(ctx) {
 | `ctx.resolveAsset(rel)` | 取包内资源 data URL（内置插件没有目录，调用即报错） | |
 | `ctx.terminal.listShells/connect` | 经统一 WebSocket 鉴权链路访问后端 `pty4j` 交互式终端，见 §12 | 受信 + 权限 `terminal` |
 | `ctx.workspace.watchFile` | 工作区文件监听（停用自动退订） | 受信 |
-| `ctx.api.request({method, path, body})` | 调用本后端 REST：宿主拼基址、注入 Bearer 并在 401 时换代重放，插件只给相对路径 | 受信 |
 | `ctx.mcp.publish(tool)` | 向 Agent 发布工具（见 §5.4），宿主负责起服务、写后端记录、停用清理 | 权限 `mcp` |
 | `ctx.onDispose(fn)` | 登记额外清理函数（等价于把 fn 收进 activate 返回值） | |
 
 
-> **受信插件（内置）才有 `ctx.workspace` 与 `ctx.api`。** 判定来自宿主登记方（随包内置根），
-> 不读 manifest——插件自称受信就等于自我授权。第三方插件里这两个字段是 `undefined`，
+> **受信插件（内置）才有 `ctx.workspace`。** 判定来自宿主登记方（随包内置根），
+> 不读 manifest——插件自称受信就等于自我授权。第三方插件里该字段是 `undefined`，
 > 用了要显式判空。停用插件时宿主会摘掉 IPC 订阅，插件不用（也不能）管。
-> `ctx.api` 只回解析后的响应体：凭证不出宿主，插件拿不到 token，也就无法自己直连后端。
+> 宿主不向插件开放通用后端接口代理：插件能力一律走上面表里的受控入口，凭证不出宿主。
 
 ### 5.4 给 Agent 加工具（`ctx.mcp`）
 
