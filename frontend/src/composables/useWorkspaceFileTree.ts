@@ -29,13 +29,23 @@ export interface FileTreeRow extends WorkspaceDirEntry {
 
 const SEARCH_DEBOUNCE_MS = 260;
 
+export interface UseWorkspaceFileTreeOptions {
+  /** 当前已选定的项目工作目录：新会话尚未落库 sessionId 时，凭它判断是否应按需绑定草稿会话。 */
+  workspaceDir?: () => string | null | undefined;
+  /** 按需为当前工作区绑定/获取持久化草稿会话，返回新 sessionId。 */
+  ensureSession?: () => Promise<string | null | undefined>;
+}
+
 /**
  * 工作区目录树状态：懒加载子目录 + 展开态 + 筛选搜索。
  *
  * <p>目录按需列，不在挂载时整棵遍历 —— 大仓库整棵遍历要几秒，还会把 IPC 堵住。
  * 筛选走主进程递归搜索而不是过滤已加载节点，否则「筛选文件」只能命中已经展开过的目录。</p>
  */
-export function useWorkspaceFileTree(sessionId: () => string) {
+export function useWorkspaceFileTree(
+  sessionId: () => string,
+  options?: UseWorkspaceFileTreeOptions,
+) {
   const nodes = ref<Record<string, DirNode>>({});
   const expanded = ref<Record<string, boolean>>({});
   const rootLoading = ref(false);
@@ -71,12 +81,8 @@ export function useWorkspaceFileTree(sessionId: () => string) {
     const node = nodes.value[dirPath];
     if (node?.loading || node?.loadingMore) return;
     if (offset === 0 && node?.loaded) return;
-    const session = String(sessionId() ?? '');
+    let session = String(sessionId() ?? '').trim();
     const client = window.desktopAPI;
-    if (!session) {
-      rootError.value = t('fileBrowser.noWorkspace');
-      return;
-    }
     if (!client?.listPreviewDir) {
       rootError.value = t('fileBrowser.desktopRequired');
       return;
@@ -84,6 +90,20 @@ export function useWorkspaceFileTree(sessionId: () => string) {
     const current = generation;
     patchNode(dirPath, offset === 0 ? {loading: true} : {loadingMore: true});
     try {
+      if (!session) {
+        const workspaceDir = String(options?.workspaceDir?.() ?? '').trim();
+        if (!workspaceDir || !options?.ensureSession) {
+          rootError.value = t('fileBrowser.noWorkspace');
+          return;
+        }
+        const ensured = await options.ensureSession();
+        if (current !== generation) return;
+        session = String(ensured ?? sessionId() ?? '').trim();
+        if (!session) {
+          rootError.value = t('fileBrowser.noWorkspace');
+          return;
+        }
+      }
       const result = await client.listPreviewDir({sessionId: session, baseUrl: baseUrl(), path: dirPath, offset});
       if (current !== generation) return;
       if (!result.ok) throw new Error(result.error);
@@ -223,6 +243,7 @@ export function useWorkspaceFileTree(sessionId: () => string) {
 
   const reset = (): void => {
     generation += 1;
+    const current = generation;
     nodes.value = {};
     expanded.value = {};
     keyword.value = '';
@@ -232,14 +253,20 @@ export function useWorkspaceFileTree(sessionId: () => string) {
     rootError.value = '';
     rootCapped.value = false;
     rootLoading.value = true;
-    void listDir('').finally(() => { rootLoading.value = false; });
+    void listDir('').finally(() => {
+      if (current === generation) rootLoading.value = false;
+    });
   };
 
   const reload = (): void => {
     reset();
   };
 
-  watch(sessionId, reset, {immediate: true});
+  watch(
+    [sessionId, () => String(options?.workspaceDir?.() ?? '').trim()],
+    reset,
+    {immediate: true},
+  );
 
   onBeforeUnmount(() => {
     window.clearTimeout(searchTimer);

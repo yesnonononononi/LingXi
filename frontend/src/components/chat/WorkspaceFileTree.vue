@@ -17,6 +17,10 @@ import LxInput from '../common/LxInput.vue';
  */
 const props = defineProps<{
   sessionId?: string | number | null;
+  /** 当前已选定的项目工作目录：新会话尚未落库 sessionId 时用于按需绑定草稿会话。 */
+  workspaceDir?: string | null;
+  /** 为当前工作区按需绑定持久化草稿会话。 */
+  ensureSession?: () => Promise<string | null | undefined>;
   /** 当前激活文件在工作区内的相对路径，用来在树里高亮。 */
   activePath?: string;
 }>();
@@ -31,7 +35,10 @@ const { openCommandMenu } = useContextMenu();
 
 const sessionId = (): string => String(props.sessionId ?? '');
 const {rows, keyword, isSearching, searching, searchTruncated, searchPartial, rootLoading, rootError, rootCapped, isEmpty, toggleDir, loadMore}
-  = useWorkspaceFileTree(sessionId);
+  = useWorkspaceFileTree(sessionId, {
+    workspaceDir: () => props.workspaceDir ?? null,
+    ensureSession: props.ensureSession,
+  });
 
 const indentOf = (depth: number): string => `${8 + depth * 14}px`;
 

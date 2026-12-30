@@ -1521,6 +1521,8 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
       >
         <WorkspaceFileTree
           :sessionId="props.sessionId"
+          :workspaceDir="props.workspaceDir"
+          :ensureSession="props.ensureSession"
           :activePath="treeActivePath"
           class="panel-tree"
           @toggleTree="emit('toggleTree')"
