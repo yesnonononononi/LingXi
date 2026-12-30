@@ -186,18 +186,20 @@
                 <LxMarqueeText :text="headerSessionName" class="w-fit max-w-full" />
               </h1>
             </div>
-            <!-- 当前执行累计计时器：仅在执行中展示，结束后隐藏；无呼吸点，等宽数字防抖动 -->
+            <!-- 当前执行累计计时器：仅在执行中展示，结束后隐藏；无呼吸点，等宽数字防抖动。
+                 标题字形视觉中心略低于行盒几何中心约 1px（同 ProjectDropdown 下拉箭头），下移 1px 与会话名对齐；
+                 数字侧用 text-box 裁掉字体上下留白，使其与左侧时钟图标在容器内垂直居中。 -->
             <span
               v-if="!isHeaderTitleEditing && executionElapsedText"
               data-testid="chat-execution-timer"
               data-slot="chat-execution-timer"
-              class="inline-flex h-[22px] shrink-0 items-center gap-1 rounded-md bg-lx-surface px-[7px] text-xs leading-none text-lx-secondary tabular-nums select-none dark:bg-lx-surface-elevated"
+              class="inline-flex h-[22px] shrink-0 translate-y-px items-center gap-1 rounded-md bg-lx-surface px-[7px] text-xs leading-none text-lx-secondary tabular-nums select-none dark:bg-lx-surface-elevated"
               :aria-label="executionElapsedText"
             >
               <svg class="h-3 w-3 shrink-0 opacity-75" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
               </svg>
-              <span>{{ executionElapsedText }}</span>
+              <span class="[text-box:trim-both_cap_alphabetic]">{{ executionElapsedText }}</span>
             </span>
           </div>
           <div class="flex shrink-0 items-center gap-0.5">
