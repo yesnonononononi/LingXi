@@ -1013,6 +1013,8 @@ export interface UserConfigVO {
   dataDir?: string;
   /** 技能根目录（同上，已是生效值）；空表示未启用 Skill */
   skillDir?: string;
+  /** Git 工作树根目录（同上，已是生效值）；新建工作树落在该目录下 */
+  gitWorktreePath?: string;
   /** 团队最大成员数（同上，已是生效值） */
   teamSize?: number;
   /**

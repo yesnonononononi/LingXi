@@ -87,6 +87,11 @@ declare module '../slots/contract' {
       readonly kind: 'single';
       readonly owner: {readonly isDark: boolean};
     };
+    /** 「版本控制」设置页。 */
+    'settings.tab.git': {
+      readonly kind: 'single';
+      readonly owner: {readonly isDark: boolean};
+    };
     /** 独立模型列表视图。 */
     'model.list.view': {
       readonly kind: 'single';
@@ -117,6 +122,7 @@ export const SETTINGS_AND_MODEL_SLOT_NAMES = [
   'settings.tab.security',
   'settings.tab.remote',
   'settings.tab.about',
+  'settings.tab.git',
   'model.list.view',
   'model.form.view',
 ] as const;

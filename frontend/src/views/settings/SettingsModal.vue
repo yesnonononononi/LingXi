@@ -21,6 +21,7 @@ import DataTab from './tabs/DataTab.vue';
 import SecurityTab from './tabs/SecurityTab.vue';
 import {useSecurityCopy} from './tabs/securityCopy';
 import RemoteAccessTab from './tabs/RemoteAccessTab.vue';
+import VersionControlTab from './tabs/VersionControlTab.vue';
 import {useTheme} from '../../composables/useTheme';
 import {useI18n} from '../../i18n';
 import {
@@ -373,6 +374,9 @@ const panelClass = computed(() =>
                     </SlotOutlet>
                     <SlotOutlet v-else-if="activeTab === 'browser'" name="settings.tab.browser" kind="single" :owner="{ isDark }">
                       <BrowserTab :is-dark="isDark" />
+                    </SlotOutlet>
+                    <SlotOutlet v-else-if="activeTab === 'git'" name="settings.tab.git" kind="single" :owner="{ isDark }">
+                      <VersionControlTab :is-dark="isDark" />
                     </SlotOutlet>
                     <SlotOutlet v-else-if="activeTab === 'data'" name="settings.tab.data" kind="single" :owner="{ isDark }">
                       <DataTab :is-dark="isDark" :section="(activeSection as any) || undefined" :hide-section-tabs="true" @clear-sessions="emit('clearSessions')" />

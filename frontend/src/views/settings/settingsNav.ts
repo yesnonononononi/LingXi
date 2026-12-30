@@ -65,7 +65,7 @@ export interface BuildSettingsNavOptions {
  * - 智能体分组：模型配置 / 其它模型配置 / 智能体库 / 团队列表 / 外部连接 / MCP 服务 / 技能
  * - 安全与连接分组：安全中心 / 后端 / 接入码 / 设备
  * - 数据管理分组：存储目录 / 数据清理 / 资料迁移
- * - 系统分组：关于更新
+ * - 系统分组：版本控制
  * - 插件扩展分组（存在插件设置页时展示）
  */
 export function buildSettingsNavGroups(options: BuildSettingsNavOptions): SettingsNavGroup[] {
@@ -75,6 +75,7 @@ export function buildSettingsNavGroups(options: BuildSettingsNavOptions): Settin
   const agentsGroupLabel = t('settings.navGroups.agents');
   const connectionsGroupLabel = t('settings.navGroups.connections');
   const dataGroupLabel = t('settings.nav.data');
+  const systemGroupLabel = t('settings.navGroups.system');
 
   const groups: SettingsNavGroup[] = [
     {
@@ -320,6 +321,21 @@ export function buildSettingsNavGroups(options: BuildSettingsNavOptions): Settin
           groupLabel: dataGroupLabel,
           iconPaths: ['M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4'],
           keywords: ['transfer', 'import', 'export', 'migration', '迁移', '导入', '导出'],
+        },
+      ],
+    },
+    {
+      id: 'system',
+      label: systemGroupLabel,
+      items: [
+        {
+          id: 'git',
+          tab: 'git',
+          isPrimaryTabEntry: true,
+          label: t('settings.nav.git'),
+          groupLabel: systemGroupLabel,
+          iconPaths: ['M6 3v12M21 6a3 3 0 1 1-6 0a3 3 0 0 1 6 0ZM9 18a3 3 0 1 1-6 0a3 3 0 0 1 6 0ZM18 9a9 9 0 0 1-9 9'],
+          keywords: ['git', 'version control', 'worktree', 'runtime', '版本控制', '工作树', '运行时'],
         },
       ],
     },
