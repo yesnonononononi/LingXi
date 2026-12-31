@@ -6,6 +6,7 @@ import {useContextMenu} from '../../composables/useContextMenu';
 import {resolveLocalFileMenuItems} from '../../utils/contextMenu';
 import {resolveBackendOrigin} from '../../utils/apiConfig';
 import LxSkeleton from '../common/LxSkeleton.vue';
+import FileExtensionIcon from '../common/FileExtensionIcon.vue';
 
 /**
  * 「文件预览」标签左侧的工作区目录树。
@@ -111,12 +112,13 @@ const handleRowContextMenu = (event: MouseEvent, row: FileTreeRow): void => {
           </svg>
           <span v-else-if="row.more" class="tree-chevron" aria-hidden="true"></span>
           <span v-else class="tree-chevron-spacer" aria-hidden="true"></span>
-          <svg v-if="row.dir" class="tree-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l1.5 2h8A1.5 1.5 0 0 1 20 9.5v8A1.5 1.5 0 0 1 18.5 19H5a1.5 1.5 0 0 1-1.5-1.5z" />
-          </svg>
-          <svg v-else-if="!row.placeholder && !row.more" class="tree-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M14 3H7a1.5 1.5 0 0 0-1.5 1.5v15A1.5 1.5 0 0 0 7 21h10a1.5 1.5 0 0 0 1.5-1.5V7.5zM14 3v4.5h4.5" />
-          </svg>
+          <FileExtensionIcon
+            v-if="!row.placeholder && !row.more"
+            class="tree-icon"
+            :name="row.name"
+            :dir="row.dir"
+            :open="row.dir && row.expanded"
+          />
           <span class="tree-name">{{ row.name }}</span>
           <span v-if="row.more && row.remain" class="tree-count" :title="t('fileBrowser.loadMoreHint', { count: row.remain })">{{ row.remain }}</span>
           <span v-if="row.loading" class="tree-loading" aria-hidden="true"></span>
@@ -212,7 +214,6 @@ const handleRowContextMenu = (event: MouseEvent, row: FileTreeRow): void => {
   width: 15px;
   height: 15px;
   flex-shrink: 0;
-  color: var(--file-muted, var(--lx-text-muted));
 }
 .tree-row.is-dir .tree-name {
   font-weight: 600;
