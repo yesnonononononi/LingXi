@@ -517,3 +517,6 @@ export function useBranchGitChanges(workspaceDir: Ref<string | null | undefined>
     toGitReviewFiles,
   };
 }
+
+/** 分支改动状态与操作的实例类型：提交表单组件按此接收宿主共享实例。 */
+export type BranchGitChanges = ReturnType<typeof useBranchGitChanges>;

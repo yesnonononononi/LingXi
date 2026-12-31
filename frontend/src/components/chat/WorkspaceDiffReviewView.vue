@@ -14,9 +14,9 @@ import {GitAPI} from '../../services/git';
 import type {FilePreviewOpenRequest} from '../../types/filePreview';
 import {
   useBranchGitChanges,
-  type BranchCommitMode,
   type BranchGitFileRow,
 } from '../../composables/useBranchGitChanges';
+import BranchCommitForm from './BranchCommitForm.vue';
 import DiffReviewWorkbench, {type DiffViewLayoutMode} from './DiffReviewWorkbench.vue';
 import LxMarqueeText from '../common/LxMarqueeText.vue';
 import LxSkeleton from '../common/LxSkeleton.vue';
@@ -42,10 +42,9 @@ const searchQuery = ref('');
 const selectedKey = ref('');
 const diffMode = ref<DiffViewLayoutMode>('unified');
 const confirmingDiscardPath = ref<string | null>(null);
+/** 分支提交表单草稿：由宿主持有，关面板或切换作用域后输入不丢。 */
 const commitMessage = ref('');
 const amendCommit = ref(false);
-const commitMenuOpen = ref(false);
-const commitMenuRef = ref<HTMLElement | null>(null);
 const compareMenuOpen = ref(false);
 const compareMenuRef = ref<HTMLElement | null>(null);
 
@@ -80,35 +79,6 @@ const selectedRow = computed<BranchGitFileRow | null>(() => {
   if (!pool.length) return null;
   const hit = pool.find(row => rowKey(row) === selectedKey.value);
   return hit ?? pool[0] ?? null;
-});
-
-const canCommit = computed<boolean>(() => {
-  if (git.busy.value) return false;
-  if (amendCommit.value) return Boolean(git.latestCommit.value);
-  return git.totalEntryCount.value > 0;
-});
-
-const canStageOnly = computed<boolean>(() => !git.busy.value && git.unstagedRows.value.length > 0);
-const canCommitStagedOnly = computed<boolean>(() => {
-  if (git.busy.value) return false;
-  if (amendCommit.value) return Boolean(git.latestCommit.value);
-  return git.stagedRows.value.length > 0;
-});
-
-const defaultCommitMode = computed<BranchCommitMode>(() =>
-  git.stagedRows.value.length > 0 ? 'staged' : 'all'
-);
-
-const commitButtonLabel = computed<string>(() => {
-  const stagedCount = git.stagedRows.value.length;
-  const totalCount = git.totalEntryCount.value;
-  if (amendCommit.value) {
-    return t('chat.changeList.amendCommitBtn', {count: String(stagedCount || totalCount)});
-  }
-  if (stagedCount > 0) {
-    return t('chat.changeList.commitStagedBtn', {count: String(stagedCount)});
-  }
-  return t('chat.changeList.stageAndCommitBtn', {count: String(totalCount)});
 });
 
 const aheadTooltip = computed<string>(() => {
@@ -191,35 +161,9 @@ const loadSelectedDiff = async (): Promise<void> => {
   }
 };
 
-const handleAmendChange = (checked: boolean): void => {
-  amendCommit.value = checked;
-  if (checked && !commitMessage.value.trim() && git.latestCommit.value?.subject) {
-    commitMessage.value = git.latestCommit.value.subject;
-  }
-};
-
-const handleCommit = async (mode: BranchCommitMode = defaultCommitMode.value): Promise<void> => {
-  commitMenuOpen.value = false;
-  if (mode === 'staged' ? !canCommitStagedOnly.value : !canCommit.value) return;
-  const ok = await git.commit(commitMessage.value, amendCommit.value, mode);
-  if (ok) {
-    commitMessage.value = '';
-    amendCommit.value = false;
-    confirmingDiscardPath.value = null;
-  }
-};
-
-const handleStageOnly = async (): Promise<void> => {
-  commitMenuOpen.value = false;
-  if (!canStageOnly.value) return;
-  await git.stageAll();
-};
-
-const handleCommitKeydown = (event: KeyboardEvent): void => {
-  if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
-    event.preventDefault();
-    void handleCommit();
-  }
+/** 提交表单提交成功：清掉行内丢弃确认。 */
+const handleCommitted = (): void => {
+  confirmingDiscardPath.value = null;
 };
 
 const handleConfirmDiscard = async (row: BranchGitFileRow): Promise<void> => {
@@ -232,7 +176,6 @@ const handleConfirmDiscard = async (row: BranchGitFileRow): Promise<void> => {
 const handleSelectCompareRef = async (refName: string): Promise<void> => {
   compareMenuOpen.value = false;
   confirmingDiscardPath.value = null;
-  commitMenuOpen.value = false;
   await git.setCompareRef(refName);
 };
 
@@ -247,23 +190,18 @@ const openSelectedSource = (): void => {
 
 const handleDocumentPointerDown = (event: PointerEvent): void => {
   const target = event.target as Node | null;
-  if (commitMenuOpen.value && !(target && commitMenuRef.value?.contains(target))) {
-    commitMenuOpen.value = false;
-  }
   if (compareMenuOpen.value && !(target && compareMenuRef.value?.contains(target))) {
     compareMenuOpen.value = false;
   }
 };
 
 const handleDocumentKeydown = (event: KeyboardEvent): void => {
-  if (event.key !== 'Escape') return;
-  if (commitMenuOpen.value) commitMenuOpen.value = false;
-  if (compareMenuOpen.value) compareMenuOpen.value = false;
+  if (event.key === 'Escape' && compareMenuOpen.value) {
+    compareMenuOpen.value = false;
+  }
 };
 
-const anyDropdownOpen = computed<boolean>(() => commitMenuOpen.value || compareMenuOpen.value);
-
-watch(anyDropdownOpen, (open) => {
+watch(compareMenuOpen, (open) => {
   if (open) {
     document.addEventListener('pointerdown', handleDocumentPointerDown);
     document.addEventListener('keydown', handleDocumentKeydown);
@@ -283,8 +221,9 @@ watch(workspaceDirRef, (cwd, prev) => {
     selectedKey.value = '';
     searchQuery.value = '';
     confirmingDiscardPath.value = null;
-    commitMenuOpen.value = false;
     compareMenuOpen.value = false;
+    commitMessage.value = '';
+    amendCommit.value = false;
     git.reset();
   }
   if (cwd) {
@@ -452,7 +391,7 @@ watch(
                   ? 'font-semibold text-lx-primary after:absolute after:inset-x-0 after:-bottom-px after:h-[2px] after:rounded-t after:bg-lx-accent'
                   : 'font-medium text-lx-muted hover:text-lx-primary',
               ]"
-              @click="git.activeTab.value = 'unstaged'; confirmingDiscardPath = null; commitMenuOpen = false"
+              @click="git.activeTab.value = 'unstaged'; confirmingDiscardPath = null"
             >
               <span>{{ t('chat.changeList.tabUnstaged') }}</span>
               <span class="rounded-full bg-lx-surface-sunken px-1.5 font-mono text-lx-fs-xs leading-[15px] tabular-nums">{{ git.unstagedRows.value.length }}</span>
@@ -467,7 +406,7 @@ watch(
                   ? 'font-semibold text-lx-primary after:absolute after:inset-x-0 after:-bottom-px after:h-[2px] after:rounded-t after:bg-lx-accent'
                   : 'font-medium text-lx-muted hover:text-lx-primary',
               ]"
-              @click="git.activeTab.value = 'staged'; confirmingDiscardPath = null; commitMenuOpen = false"
+              @click="git.activeTab.value = 'staged'; confirmingDiscardPath = null"
             >
               <span>{{ t('chat.changeList.tabStaged') }}</span>
               <span class="rounded-full bg-lx-surface-sunken px-1.5 font-mono text-lx-fs-xs leading-[15px] tabular-nums">{{ git.stagedRows.value.length }}</span>
@@ -493,101 +432,21 @@ watch(
           </div>
         </div>
 
-        <!-- 左侧内容：提交表单 Tab -->
-        <div
-          v-if="!git.isCompareBaseMode.value && git.activeTab.value === 'commit'"
-          class="flex min-h-0 flex-1 flex-col gap-2.5 bg-lx-canvas p-2.5"
-        >
-          <div class="flex min-h-0 flex-1 rounded-lg border border-lx-border bg-lx-field-bg transition-colors focus-within:border-lx-border-strong">
-            <textarea
-              v-model="commitMessage"
-              :placeholder="t('chat.changeList.commitPlaceholder')"
-              class="block h-full w-full resize-none border-0 bg-transparent px-2.5 py-2 text-lx-fs-sm leading-relaxed text-lx-primary placeholder:text-lx-field-placeholder outline-none focus:outline-none focus-visible:outline-none"
-              @keydown="handleCommitKeydown"
-            />
-          </div>
-          <div class="flex shrink-0 items-center justify-between gap-2">
-            <label
-              :class="[
-                'inline-flex items-center gap-1.5 text-lx-fs-xs select-none',
-                git.latestCommit.value ? 'cursor-pointer text-lx-muted' : 'cursor-not-allowed text-lx-faint opacity-50',
-              ]"
-            >
-              <input
-                type="checkbox"
-                :checked="amendCommit"
-                :disabled="!git.latestCommit.value || git.busy.value"
-                class="h-3 w-3 accent-lx-accent"
-                @change="handleAmendChange(($event.target as HTMLInputElement).checked)"
-              />
-              <span>{{ t('chat.changeList.amendLast') }}</span>
-            </label>
-            <div ref="commitMenuRef" class="relative inline-flex">
-              <div
-                :class="[
-                  'inline-flex items-stretch overflow-hidden rounded-lg bg-lx-accent text-lx-on-accent',
-                  !canCommit && !canStageOnly ? 'opacity-40' : '',
-                ]"
-              >
-                <button
-                  type="button"
-                  :disabled="!canCommit"
-                  class="inline-flex min-h-[26px] cursor-pointer items-center justify-center gap-1 pl-2.5 pr-2 text-lx-fs-xs font-semibold transition hover:bg-lx-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
-                  @click="handleCommit()"
-                >
-                  <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
-                  </svg>
-                  <span>{{ commitButtonLabel }}</span>
-                </button>
-                <span class="my-1 w-px bg-lx-on-accent/25" aria-hidden="true" />
-                <button
-                  type="button"
-                  :disabled="git.busy.value || (!canCommit && !canStageOnly)"
-                  :aria-expanded="commitMenuOpen"
-                  aria-haspopup="menu"
-                  :title="t('chat.changeList.commitMenuAria')"
-                  :aria-label="t('chat.changeList.commitMenuAria')"
-                  class="inline-flex min-h-[26px] w-[24px] cursor-pointer items-center justify-center transition hover:bg-lx-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
-                  @click="commitMenuOpen = !commitMenuOpen"
-                >
-                  <svg :class="['h-3 w-3 transition-transform', commitMenuOpen ? 'rotate-180' : '']" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 9l6 6 6-6" />
-                  </svg>
-                </button>
-              </div>
-              <div
-                v-if="commitMenuOpen"
-                role="menu"
-                class="absolute right-0 bottom-full z-40 mb-1.5 min-w-[164px] rounded-lx-md border border-lx-border lx-material-popover p-1"
-              >
-                <button
-                  type="button"
-                  role="menuitem"
-                  :disabled="!canStageOnly"
-                  class="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-lx-fs-sm text-lx-primary transition hover:bg-lx-surface-hover disabled:cursor-not-allowed disabled:opacity-40"
-                  @click="handleStageOnly"
-                >
-                  <span>{{ t('chat.changeList.menuStageOnly') }}</span>
-                  <span class="font-mono text-lx-fs-xs text-lx-muted tabular-nums">{{ git.unstagedRows.value.length }}</span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  :disabled="!canCommitStagedOnly"
-                  class="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-lx-fs-sm text-lx-primary transition hover:bg-lx-surface-hover disabled:cursor-not-allowed disabled:opacity-40"
-                  @click="handleCommit('staged')"
-                >
-                  <span>{{ t('chat.changeList.menuCommitStaged') }}</span>
-                  <span class="font-mono text-lx-fs-xs text-lx-muted tabular-nums">{{ git.stagedRows.value.length }}</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+        <!-- 左侧内容：提交表单（切页签只隐藏不卸载，保留提交草稿） -->
+        <BranchCommitForm
+          v-show="!git.isCompareBaseMode.value && git.activeTab.value === 'commit'"
+          v-model:commit-message="commitMessage"
+          v-model:amend-commit="amendCommit"
+          :git="git"
+          class="gap-2.5 bg-lx-canvas"
+          @committed="handleCommitted"
+        />
 
         <!-- 左侧内容：文件列表 -->
-        <div v-else class="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1.5 [scrollbar-gutter:stable]">
+        <div
+          v-if="git.isCompareBaseMode.value || git.activeTab.value !== 'commit'"
+          class="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1.5 [scrollbar-gutter:stable]"
+        >
           <div
             v-if="git.errorMessage.value"
             class="mb-2 space-y-1.5 rounded-lx-md border border-lx-danger-border bg-lx-danger-soft px-2.5 py-2 text-lx-fs-sm text-lx-danger"
