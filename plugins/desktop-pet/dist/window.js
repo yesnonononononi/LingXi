@@ -1,4 +1,4 @@
-/* #bundle-source-hash: 2d63c8123c346f5dfa596f196babe04ca2a0ee69 */
+/* #bundle-source-hash: 90cbcf6ffc8d13aa9b0763b3cdaff6c94c93c066 */
 const Fi = { left: 0.01758, top: 0.05208, right: 0.99609, bottom: 0.94727 }, Ri = 208, Ci = 234, Li = 156, qi = { top: 24, right: 56, bottom: 18, left: 56 }, Di = 16, ji = 72, Vi = {
   version: 5,
   canvasWidth: 2048,
@@ -191,7 +191,7 @@ function Ji(s) {
       return;
     }
     const b = n ?? await w(), v = d.x - b.x, M = d.y - b.y, I = e.test(v, M);
-    I !== a && (a = I, await s.window.setClickThrough(!I, { forward: !0 }), y({ type: "hit-state", hit: I }));
+    I !== a && (a = I, await s.window.setClickThrough(!I), y({ type: "hit-state", hit: I }));
   }, x = () => {
     c !== null && (clearInterval(c), c = null);
   }, h = () => {
@@ -4528,7 +4528,7 @@ let it = null, ve = null, rt = !1, xi = "body", vi = 0, Re = null, qt = null, Me
 const _i = "拖动移动 · 点击互动 · 右键菜单";
 let Gt = null;
 function re() {
-  return Gt ?? window.petAPI ?? null;
+  return Gt;
 }
 function jt(s) {
   tr({ root: J, art: N, badge: $i }, s);
@@ -4854,14 +4854,14 @@ function Ko() {
 }
 function Jo(s) {
   const e = re();
-  if (!rt) {
-    rt = !0, z?.update({ dragging: !0 }), N?.classList.add("is-dragging"), E && ct(E.handle("drag-start"), "gesture:drag-start"), L.setDragging(!0), ie("gesture:drag-start");
-    try {
-      N?.setPointerCapture(s);
-    } catch {
-    }
-    e?.startDrag(ve ?? void 0);
+  if (rt) return;
+  rt = !0, z?.update({ dragging: !0 }), N?.classList.add("is-dragging"), E && ct(E.handle("drag-start"), "gesture:drag-start"), L.setDragging(!0), ie("gesture:drag-start");
+  try {
+    N?.setPointerCapture(s);
+  } catch {
   }
+  const t = ve;
+  t && e?.startDrag(t);
 }
 function Qo(s) {
   if (!rt) return;
@@ -5079,31 +5079,32 @@ function ol() {
 function ll() {
   const s = re();
   s && s.onCommand((e) => {
-    if (e.type === "hit-state") {
-      qt?.reconcileFromMain(e.hit === !0), jt(e.hit === !0);
+    const t = e;
+    if (t.type === "hit-state") {
+      qt?.reconcileFromMain(t.hit === !0), jt(t.hit === !0);
       return;
     }
-    if (e.type === "ready") {
-      qt?.reconcileFromMain(e.clickThrough !== !0), jt(e.clickThrough !== !0), z?.update({ visible: e.visible !== !1 }), L.setHidden(e.visible === !1);
+    if (t.type === "ready") {
+      qt?.reconcileFromMain(t.clickThrough !== !0), jt(t.clickThrough !== !0), z?.update({ visible: t.visible !== !1 }), L.setHidden(t.visible === !1);
       return;
     }
-    if (e.type === "visible") {
-      z?.update({ visible: e.visible === !0 }), L.setHidden(e.visible === !1), V && console.debug(`[pet] 可见性变化: visible=${e.visible === !0}`);
+    if (t.type === "visible") {
+      z?.update({ visible: t.visible === !0 }), L.setHidden(t.visible === !1), V && console.debug(`[pet] 可见性变化: visible=${t.visible === !0}`);
       return;
     }
-    if (e.type === "motion") {
-      const i = zo(e);
-      i !== null && L.onMotion(i);
+    if (t.type === "motion") {
+      const r = zo(t);
+      r !== null && L.onMotion(r);
       return;
     }
-    if (e.type === "prefs") {
-      const i = e.prefs ?? {}, r = typeof e.follow == "boolean" ? e.follow : i.follow, n = typeof e.roam == "boolean" ? e.roam : i.roam;
-      V && console.debug(`[pet] 偏好广播：follow=${String(r)} roam=${String(n)}`), L.onPrefs(r, n);
+    if (t.type === "prefs") {
+      const r = t.prefs ?? {}, n = typeof t.follow == "boolean" ? t.follow : r.follow, a = typeof t.roam == "boolean" ? t.roam : r.roam;
+      V && console.debug(`[pet] 偏好广播：follow=${String(n)} roam=${String(a)}`), L.onPrefs(n, a);
       return;
     }
-    const t = Yt?.route(e) ?? [];
-    for (const i of t)
-      Me?.prepare(i), Ie(i);
+    const i = Yt?.route(t) ?? [];
+    for (const r of i)
+      Me?.prepare(r), Ie(r);
   });
 }
 function cl() {

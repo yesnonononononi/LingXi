@@ -12,8 +12,5 @@
       "*": ["./node_modules/*"]
     }
   },
-  "include": ["../plugins/*/src/**/*.ts", "../plugins/*/src/**/*.vue"],
-  /* desktop-pet 存在两处既有契约漂移（`setClickThrough` 传了宿主没接的 `{forward: true}`、
-     两份手写 `PetBridge` 的 `startDrag` 签名不一致），待其单独修复后再移出排除名单 */
-  "exclude": ["../plugins/desktop-pet/src/**"]
+  "include": ["../plugins/*/src/**/*.ts", "../plugins/*/src/**/*.vue"]
 }

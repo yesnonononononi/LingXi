@@ -12,7 +12,7 @@
  */
 import './window.css';
 import type { PluginWindowContext } from '../../../frontend/src/plugins/types';
-import { createPluginPetBridge } from './bridge';
+import { createPluginPetBridge, type PetCommand as BridgeCommand } from './bridge';
 import { PET_GEOMETRY, geometryCssVariables, toNormalized } from './layout';
 import { HitPipeline } from './hit/hit-pipeline';
 import { RectHitTester } from './hit/rect-hit-tester';
@@ -240,9 +240,9 @@ interface PetIpcResult {
   error?: string;
 }
 
-/** preload 暴露的桥（见 `electron/pet-preload.cjs`）。 */
+/** 窗口入口看到的桥：真实现在 `bridge.ts` 的 `createPluginPetBridge`。 */
 interface PetBridge {
-  startDrag: (payload?: PetPoint) => Promise<PetIpcResult>;
+  startDrag: (payload: PetPoint) => Promise<PetIpcResult>;
   moveDrag: (payload: PetPoint) => void;
   endDrag: () => Promise<PetIpcResult>;
   /**
@@ -283,7 +283,7 @@ interface PetBridge {
    * 门禁要求这个调用点被 `DEBUG` 判断包裹。</p>
    */
   prefsSet?: (patch: MotionPrefsPatch) => Promise<PetIpcResult>;
-  onCommand: (callback: (command: PetCommand) => void) => () => void;
+  onCommand: (callback: (command: BridgeCommand) => void) => () => void;
 }
 
 /*
@@ -294,7 +294,6 @@ interface PetBridge {
 
 declare global {
   interface Window {
-    petAPI?: PetBridge;
     petDebug?: PetDebugHandle;
   }
 }
@@ -434,9 +433,9 @@ const HINT_TEXT = '拖动移动 · 点击互动 · 右键菜单';
 
 let activeBridge: PetBridge | null = null;
 
-/** 取桥；优先使用插件窗口上下文适配桥。 */
+/** 取桥：插件窗口上下文适配桥（`activateWindow` 里装配）。 */
 function petBridge(): PetBridge | null {
-  return activeBridge ?? window.petAPI ?? null;
+  return activeBridge;
 }
 
 /**
@@ -1222,8 +1221,9 @@ function beginDrag(pointerId: number): void {
     // 忽略：拿不到捕获时仍能靠 window 上的 pointermove 拖动
   }
   // 锚点一律用**按下那一刻**的屏幕坐标（不是首次越阈的移动点，否则全程恒定偏移）；
-  // 坐标缺失时传 undefined，主进程会退回系统光标位置
-  void bridge?.startDrag(pressScreenPoint ?? undefined);
+  // 桥要求坐标必填，按下点已作废时不下发（拿错坐标比不拖更糟）。
+  const anchor = pressScreenPoint;
+  if (anchor) void bridge?.startDrag(anchor);
 }
 
 /**
@@ -1813,7 +1813,11 @@ function wireEvents(): void {
 function subscribeCommands(): void {
   const bridge = petBridge();
   if (!bridge) return;
-  bridge.onCommand((command) => {
+  bridge.onCommand((raw) => {
+    // 桥送来的指令只有 `type` 在类型上是松的（`{type: string}` + 任意字段），入口处收窄成
+    // {@link PetCommand}：下面读字段全是显式比较/`typeof`，`motion` 那条还走 {@link asMotionFact}
+    // 的逐字段硬校验，未识别的 `type` 由路由器丢弃。
+    const command = raw as unknown as PetCommand;
     if (command.type === 'hit-state') {
       // 主进程回执是权威值：先对齐管线内部状态（不再回声），再统一走 applyHitState 收口
       hitPipeline?.reconcileFromMain(command.hit === true);

@@ -76,7 +76,7 @@ export function createPluginPetBridge(ctx: PluginWindowContext): PetBridge {
     const hit = hitTester.test(localX, localY);
     if (hit !== lastHit) {
       lastHit = hit;
-      await ctx.window.setClickThrough(!hit, { forward: true });
+      await ctx.window.setClickThrough(!hit);
       emitCommand({ type: 'hit-state', hit });
     }
   };
