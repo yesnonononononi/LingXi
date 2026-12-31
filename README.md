@@ -20,7 +20,7 @@
 
 <p align="center">
   <a href="https://github.com/yesnonononononi/LingXi/releases/latest">
-    <img src="https://img.shields.io/badge/Release-v0.0.42-0078D4?style=flat-square" alt="Release v0.0.42" />
+    <img src="https://img.shields.io/badge/Release-v0.0.43-0078D4?style=flat-square" alt="Release v0.0.43" />
   </a>
   <img src="https://img.shields.io/badge/Platform-Windows%20x64-1D1D1F?style=flat-square" alt="Platform: Windows x64" />
   <img src="https://img.shields.io/badge/Data-Local--first-2F6F4F?style=flat-square" alt="Local-first" />
@@ -57,7 +57,7 @@
 
 ## 快速开始
 
-1. 从 [GitHub Releases](https://github.com/yesnonononononi/LingXi/releases/latest) 下载 `LX.Setup.0.0.42.exe` 并安装（当前用户级安装，无需管理员权限）。
+1. 从 [GitHub Releases](https://github.com/yesnonononononi/LingXi/releases/latest) 下载 `LX.Setup.0.0.43.exe` 并安装（当前用户级安装，无需管理员权限）。
 2. 启动 `LX`，按引导选择模型提供商并填写 API Key。
 3. 将会话绑定到项目工作区，选择权限档位（初次使用建议 **审批模式**），在输入栏描述目标即可开始。
 4. 思考、工具调用与文件变更实时流式呈现；需要决策的操作会自动停下等待，批准后从断点续跑，结果逐轮可查。
