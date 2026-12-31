@@ -1136,7 +1136,7 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
               <path stroke-linecap="round" stroke-linejoin="round" d="M6 8.5v9M13 6h3.5A1.5 1.5 0 0 1 18 7.5v8" />
               <path stroke-linecap="round" stroke-linejoin="round" d="m15 4-2 2 2 2" />
             </svg>
-            <svg v-else-if="tab.kind === 'file' || tab.kind === 'new'" class="unified-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+            <svg v-else-if="tab.kind === 'file'" class="unified-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
               <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h5" />
             </svg>
             <svg v-else-if="tab.kind === 'plan'" class="unified-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
@@ -1191,6 +1191,20 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
             <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h10M4 18h7" />
           </svg>
         </button>
+        <!-- 树的展开入口放在面板顶栏：页面/设计/计划模式没有文件工具栏，只有这里在任何标签下都能找到 -->
+        <button
+          v-if="!treeVisible"
+          type="button"
+          class="topbar-icon-btn"
+          data-testid="file-preview-tree-toggle"
+          :title="t('fileBrowser.showTree')"
+          :aria-label="t('fileBrowser.showTree')"
+          @click="emit('toggleTree')"
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l1.5 2h8A1.5 1.5 0 0 1 20 9.5v8A1.5 1.5 0 0 1 18.5 19H5a1.5 1.5 0 0 1-1.5-1.5z" />
+          </svg>
+        </button>
         <button
           type="button"
           class="topbar-icon-btn"
@@ -1219,39 +1233,8 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
         </button>
       </div>
     </header>
-    <!-- 左侧工作区目录树 + 内容列：树是面板级一列，不占用任何标签，开合只影响自己的列宽 -->
+    <!-- 内容列 + 右侧工作区目录树：树是面板级一列，不占用任何标签，开合只影响自己的列宽 -->
     <div class="panel-body">
-      <SlotOutlet
-        v-if="showTree"
-        name="conversation.workspace.fileTree"
-        kind="single"
-        :owner="fileTreeSlotOwner"
-      >
-        <WorkspaceFileTree
-          :sessionId="props.sessionId"
-          :workspaceDir="props.workspaceDir"
-          :ensureSession="props.ensureSession"
-          :activePath="treeActivePath"
-          class="panel-tree"
-          @toggleTree="emit('toggleTree')"
-        />
-      </SlotOutlet>
-      <!-- 目录树收起后开关留在原地：一条窄轨顶替树列，点它就地再展开 -->
-      <div v-if="!showTree" class="panel-tree-rail">
-        <button
-          type="button"
-          class="panel-tree-rail-btn"
-          data-testid="file-preview-tree-toggle"
-          :title="t('fileBrowser.showTree')"
-          :aria-label="t('fileBrowser.showTree')"
-          @click="emit('toggleTree')"
-        >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-            <rect x="3" y="3" width="18" height="18" rx="2.5" stroke-width="1.8" />
-            <line x1="9" y1="3" x2="9" y2="21" stroke-width="1.8" />
-          </svg>
-        </button>
-      </div>
       <div class="panel-main">
       <!-- 内容区是 chain 槽位：插件按 owner 抢占当前标签的渲染，未命中才落到下面的宿主内置视图 -->
       <SlotOutlet name="preview.panel.content" kind="chain" :owner="contentSlotProps">
@@ -1551,6 +1534,21 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
         <SlotOutlet name="preview.panel.overlay" kind="list" :owner="overlaySlotProps" />
       </div>
       </div>
+      <SlotOutlet
+        v-if="showTree"
+        name="conversation.workspace.fileTree"
+        kind="single"
+        :owner="fileTreeSlotOwner"
+      >
+        <WorkspaceFileTree
+          :sessionId="props.sessionId"
+          :workspaceDir="props.workspaceDir"
+          :ensureSession="props.ensureSession"
+          :activePath="treeActivePath"
+          class="panel-tree"
+          @toggleTree="emit('toggleTree')"
+        />
+      </SlotOutlet>
     </div>
   </div>
   <!-- 菜单放在 aside 内部（Teleport 到 body）：面板根节点必须只有一个，否则父级传 class/listener 会告警 -->
@@ -1632,16 +1630,12 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
 .line-review-summary { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--file-ink); }
 .line-review-send { flex: none; padding: 5px 12px; border-radius: 8px; background: var(--file-ink); color: var(--file-ink-contrast); font-size: var(--lx-font-size-sm, 12.5px); }
 .line-review-send:disabled { opacity: .5; cursor: default; }
-/* 左侧目录树 + 内容列：树只改自己的列宽，不动面板宽度，也不参与收起动画 */
+/* 内容列 + 右侧目录树：树只改自己的列宽，不动面板宽度，也不参与收起动画 */
 .panel-body { display: flex; flex: 1 1 0%; min-height: 0; min-width: 0; }
 .panel-main { display: flex; flex-direction: column; flex: 1 1 0%; min-height: 0; min-width: 0; position: relative; }
 /* 常驻层：绝对定位盖住内容列，本身不吃指针事件；插件根元素自己开回 pointer-events: auto */
 .panel-overlay { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
 .panel-tree { flex: none; }
-/* 树收起后的窄轨：开关留在原列位，面板内容列自己吃剩余宽度 */
-.panel-tree-rail { display: flex; flex: none; justify-content: center; width: 34px; padding-top: 10px; border-right: 1px solid var(--file-line); background: var(--file-bg); }
-.panel-tree-rail-btn { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border-radius: 6px; color: var(--file-muted); background: transparent; }
-.panel-tree-rail-btn:hover { background: var(--file-tab); color: var(--file-ink); }
 .mode-switch { display: flex; gap: 2px; padding: 2px; margin-right: 4px; border: 1px solid var(--file-line); border-radius: 8px; }
 .mode-switch button[aria-pressed='true'] { background: var(--file-tab); font-weight: 600; }
 .unified-tabs-scroll { display: flex; align-items: center; gap: 6px; flex: 1 1 0%; min-width: 0; overflow-x: auto; scrollbar-width: none; }

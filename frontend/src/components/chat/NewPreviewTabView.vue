@@ -177,14 +177,6 @@ const submitUrl = () => {
         </div>
         <p v-else class="empty-hint">{{ t('filePreview.noRecentFiles') }}</p>
       </section>
-
-      <div class="empty-state" data-testid="file-preview-empty">
-        <svg class="empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 2.75H7A2.25 2.25 0 0 0 4.75 5v14A2.25 2.25 0 0 0 7 21.25h10A2.25 2.25 0 0 0 19.25 19V8.5z" />
-          <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 2.75V8.5h5.75M8.5 13h7M8.5 16.5h4.5" />
-        </svg>
-        <p class="empty-text">{{ t('filePreview.emptyContent') }}</p>
-      </div>
     </div>
   </div>
 </template>
@@ -342,23 +334,5 @@ const submitUrl = () => {
   margin: 0;
   font-size: var(--lx-font-size-sm, 12.5px);
   color: var(--file-muted, #71717a);
-}
-.empty-state {
-  flex: 1 1 auto;
-  min-height: 160px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  color: var(--file-muted, #71717a);
-}
-.empty-icon {
-  width: 44px;
-  height: 44px;
-}
-.empty-text {
-  margin: 0;
-  font-size: var(--lx-font-size-md, 13px);
 }
 </style>

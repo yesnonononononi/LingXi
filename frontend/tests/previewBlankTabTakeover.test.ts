@@ -176,16 +176,16 @@ test('插件标签与空白页共存时，关闭空白页能彻底删除，且�
   host.createNewTab();
   await nextTick();
 
-  assert.deepEqual(host.unifiedTabs.value.map(tab => tab.key), ['plugin:lingxi-terminal:shell', 'new:new-1']);
-  assert.equal(host.activeTabKey.value, 'new:new-1');
+  assert.deepEqual(host.unifiedTabs.value.map(tab => tab.key), ['plugin:lingxi-terminal:shell', 'page:page-1']);
+  assert.equal(host.activeTabKey.value, 'page:page-1');
 
-  const blankTab = host.unifiedTabs.value.find(tab => tab.key === 'new:new-1');
+  const blankTab = host.unifiedTabs.value.find(tab => tab.key === 'page:page-1');
   assert.ok(blankTab);
   host.closeUnifiedTab(blankTab);
   await nextTick();
 
-  assert.deepEqual(closeCalls, [], '新标签页不是主进程页面，关闭它不动页面标签');
-  assert.equal(tabs.value.length, 0, '桌面端新建标签页不再向主进程要空白网页');
+  assert.deepEqual(closeCalls, ['page-1']);
+  assert.equal(tabs.value.length, 0, '关闭空白页后不应再补建空白页');
   assert.deepEqual(host.unifiedTabs.value.map(tab => tab.key), ['plugin:lingxi-terminal:shell']);
   assert.equal(host.activeTabKey.value, 'plugin:lingxi-terminal:shell');
   assert.equal(host.previewPanelOpen.value, true);
@@ -193,8 +193,9 @@ test('插件标签与空白页共存时，关闭空白页能彻底删除，且�
   host.createNewTab();
   await nextTick();
 
-  assert.deepEqual(host.unifiedTabs.value.map(tab => tab.key), ['plugin:lingxi-terminal:shell', 'new:new-2']);
-  assert.equal(host.activeTabKey.value, 'new:new-2');
+  assert.equal(tabs.value.length, 1, '删光网页标签后点新建应能重新创建空白页');
+  assert.deepEqual(host.unifiedTabs.value.map(tab => tab.key), ['plugin:lingxi-terminal:shell', 'page:page-2']);
+  assert.equal(host.activeTabKey.value, 'page:page-2');
 });
 
 test('仅剩唯一空白页时关闭该标签，销毁页面并收起面板', async () => {

@@ -84,6 +84,21 @@ const handleRowContextMenu = (event: MouseEvent, row: FileTreeRow): void => {
 <template>
   <aside class="workspace-file-tree" :aria-label="t('fileBrowser.treeAria')">
     <div class="tree-head">
+      <!-- 收展按钮在筛选框外侧：不占输入框的点击区域，也不会被 pill 圆角视觉上吞掉 -->
+      <button
+        type="button"
+        class="tree-collapse"
+        data-testid="file-tree-collapse"
+        :title="t('fileBrowser.hideTree')"
+        :aria-label="t('fileBrowser.hideTree')"
+        @click="emit('toggleTree')"
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <path stroke-linecap="round" d="M4 6v12" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="m9.5 8.5 3.5 3.5-3.5 3.5" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="m14.5 8.5 3.5 3.5-3.5 3.5" />
+        </svg>
+      </button>
       <div class="tree-filter">
         <svg class="tree-filter-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
           <circle cx="11" cy="11" r="7" />
@@ -100,20 +115,6 @@ const handleRowContextMenu = (event: MouseEvent, row: FileTreeRow): void => {
           :label="t('fileBrowser.filterPlaceholder')"
         />
       </div>
-      <!-- 收展按钮在筛选框外侧：不占输入框的点击区域，也不会被 pill 圆角视觉上吞掉；图标与顶栏侧栏折叠按钮同形 -->
-      <button
-        type="button"
-        class="tree-collapse"
-        data-testid="file-tree-collapse"
-        :title="t('fileBrowser.hideTree')"
-        :aria-label="t('fileBrowser.hideTree')"
-        @click="emit('toggleTree')"
-      >
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-          <rect x="3" y="3" width="18" height="18" rx="2.5" stroke-width="1.8" />
-          <line x1="9" y1="3" x2="9" y2="21" stroke-width="1.8" />
-        </svg>
-      </button>
     </div>
 
     <div class="tree-scroll">
@@ -169,7 +170,7 @@ const handleRowContextMenu = (event: MouseEvent, row: FileTreeRow): void => {
   width: min(320px, 45%);
   min-width: 150px;
   min-height: 0;
-  border-right: 1px solid var(--file-line, var(--lx-border-subtle));
+  border-left: 1px solid var(--file-line, var(--lx-border-subtle));
   background: var(--file-bg, var(--lx-surface));
 }
 .tree-head {
@@ -208,8 +209,8 @@ const handleRowContextMenu = (event: MouseEvent, row: FileTreeRow): void => {
   color: var(--file-ink, var(--lx-text-primary));
 }
 .tree-collapse svg {
-  width: 16px;
-  height: 16px;
+  width: 15px;
+  height: 15px;
 }
 .tree-filter:focus-within {
   border-color: var(--file-focus, var(--lx-text-faint));
