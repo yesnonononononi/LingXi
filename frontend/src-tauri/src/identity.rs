@@ -28,9 +28,8 @@ const CLAIM_TIMEOUT: Duration = Duration::from_secs(3);
 /// 缓存凭证交出去前的身份核对超时：本地转发端口会被别的隧道复用，后端也会被重建。
 const TOKEN_PROBE_TIMEOUT: Duration = Duration::from_secs(3);
 /// 身份核对结论的复用窗口：文件预览这类宿主路径每次取凭证都会走到这里，不能每次打一轮网络。
+/// 只记「核对通过」的结论 —— 不可达是瞬态的，记下来会把刚就绪的后端抦在门外。
 const IDENTITY_PROBE_TTL: Duration = Duration::from_secs(30);
-/// 失败结论只压一小会儿：突发请求能被合并掉，但紧接着的重试不该被上一次失败钉死。
-const IDENTITY_PROBE_FAILURE_TTL: Duration = Duration::from_secs(5);
 const IDENTITY_CHANGED_MSG: &str = "后端身份已变化（实例标识或签署密钥指纹不符），可能是后端被重建，也可能是有人在冒充。确认无误后请删除该后端的记录并重新接入。";
 /// 设备展示名上限：与后端 `RemoteDeviceService.normalizeName` 同口径（32 个字符，按 Unicode 码点计）。
 const MAX_DEVICE_NAME_CHARS: usize = 32;
@@ -127,13 +126,6 @@ impl From<IdentityError> for RemoteAuthRenewal {
     }
 }
 
-/// 一次身份核对结论；{@code failure} 为空表示核对通过。
-#[derive(Clone)]
-struct ProbeMemo {
-    checked_at: Instant,
-    failure: Option<(&'static str, String)>,
-}
-
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct ApiEnvelope<T> {
@@ -201,8 +193,8 @@ pub struct RemoteIdentity {
     client: reqwest::Client,
     identity_cache: Mutex<Option<StoredIdentity>>,
     backends_lock: Mutex<()>,
-    /// 身份核对结论，按「地址 + 记录身份」记忆；台账一变就整张作废。
-    probe_cache: Mutex<HashMap<String, ProbeMemo>>,
+    /// 核对通过过的「地址 + 记录身份」→ 核对时刻。
+    probe_cache: Mutex<HashMap<String, Instant>>,
 }
 
 impl RemoteIdentity {
@@ -482,40 +474,33 @@ impl RemoteIdentity {
 
     /// 缓存凭证交出前核对「这个地址后面还是不是记录里那台」。
     ///
-    /// <p>结论按「地址 + 记录身份」记忆一小段时间：同一会话里宿主有多条路径会重复取凭证
-    /// （文件预览、媒体地址、控制请求），逐个请求都打一轮 `/remote/identity` 划不来。</p>
+    /// <p>只记核对通过的结论（同一会话里文件预览、媒体地址这类路径会反复取凭证）；
+    /// 失败的结论不记 —— 后端刚就绪、隧道刚重建都可能只是没赶上，记住失败会把之后的请求白白拦住。</p>
     async fn verify_cached(&self, base: &str, entry: &RemoteBackendEntry) -> Result<(), IdentityError> {
         let key = format!("{base}\n{}\n{}", entry.instance_id, entry.fingerprint);
-        let memo = self.probe_cache.lock().unwrap().get(&key).cloned();
-        if let Some(memo) = memo {
-            let ttl = if memo.failure.is_some() {
-                IDENTITY_PROBE_FAILURE_TTL
-            } else {
-                IDENTITY_PROBE_TTL
-            };
-            if memo.checked_at.elapsed() < ttl {
-                return match memo.failure {
-                    None => Ok(()),
-                    Some((code, message)) => Err(IdentityError::new(code, message)),
-                };
+        let fresh = self
+            .probe_cache
+            .lock()
+            .unwrap()
+            .get(&key)
+            .is_some_and(|at| at.elapsed() < IDENTITY_PROBE_TTL);
+        if fresh {
+            return Ok(());
+        }
+        match self.verify_backend(base, Some(entry), TOKEN_PROBE_TIMEOUT).await {
+            Ok(_) => {
+                self.probe_cache
+                    .lock()
+                    .unwrap()
+                    .insert(key, Instant::now());
+                Ok(())
+            }
+            Err(err) => {
+                // 结论存疑就不再留旧的「通过」记录，下一次必须重新问过后端
+                self.probe_cache.lock().unwrap().remove(&key);
+                Err(err)
             }
         }
-        let result = self
-            .verify_backend(base, Some(entry), TOKEN_PROBE_TIMEOUT)
-            .await
-            .map(|_| ());
-        let failure = match &result {
-            Ok(()) => None,
-            Err(err) => Some((err.code, err.message.clone())),
-        };
-        self.probe_cache.lock().unwrap().insert(
-            key,
-            ProbeMemo {
-                checked_at: Instant::now(),
-                failure,
-            },
-        );
-        result
     }
 
     /// 获取可用凭证：本地缓存的凭证先核对后端身份再交出去。
@@ -637,6 +622,8 @@ impl RemoteIdentity {
 
     /// 用设备私钥对挑战串签名换一张令牌（设备必须已登记）。
     async fn handshake(&self, base: &str, entry: &RemoteBackendEntry) -> Result<String, IdentityError> {
+        // 握手是对「这台后端还是不是台账那台」的重新确认：之前记下的核对结论一律作废
+        self.probe_cache.lock().unwrap().clear();
         self.verify_backend(base, Some(entry), BACKEND_TIMEOUT).await?;
         let challenge: ChallengeResp = self
             .call_json(
@@ -1291,6 +1278,37 @@ mod tests {
             requests.lock().unwrap().len(),
             1,
             "核对结论要在 TTL 内复用：文件预览这类路径每次取凭证都会走到这里"
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn renew_handshake_drops_the_cached_identity_verdict() {
+        let (identity, dir) = identity_in_temp_dir("token-renew-memo");
+        let (base, requests) = spawn_identity_server("inst-renew", "SHA256:renew");
+        identity
+            .write_token("inst-renew", "cached-token", 3600)
+            .expect("写入缓存凭证");
+        identity
+            .write_backends(&[test_entry(&base, "inst-renew", "SHA256:renew")])
+            .expect("写入后端清单");
+
+        let first = tauri::async_runtime::block_on(identity.auth_token(&base));
+        assert_eq!(first.token.as_deref(), Some("cached-token"), "首次核对应通过并记住");
+        let after_first = requests.lock().unwrap().len();
+
+        // 假后端没有 /remote/auth/challenge，续期必然失败；要点是它顺带把旧的核对结论作废了
+        let renewed = tauri::async_runtime::block_on(identity.renew_token(&base));
+        assert!(renewed.token.is_none());
+        let after_renew = requests.lock().unwrap().len();
+        assert!(after_renew > after_first, "续期路径必须自己重新问过后端");
+
+        let again = tauri::async_runtime::block_on(identity.auth_token(&base));
+        assert_eq!(again.token.as_deref(), Some("cached-token"));
+        assert_eq!(
+            requests.lock().unwrap().len(),
+            after_renew + 1,
+            "续期之后旧的核对结论不能再复用"
         );
         let _ = fs::remove_dir_all(&dir);
     }
