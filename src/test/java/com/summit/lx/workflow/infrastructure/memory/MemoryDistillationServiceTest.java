@@ -64,7 +64,7 @@ class MemoryDistillationServiceTest {
 
     @Test
     void skipsWhenBypassInactiveOrThresholdNotMet() {
-        assertEquals(20, new MemorySettings().getDistill().getMinToolCalls());
+        assertEquals(30, new MemorySettings().getDistill().getMinToolCalls());
         MemoryDistillationService service = service();
 
         // 旁路开关关闭与旁路模型未配置由同一个判据覆盖：不发起任何沉淀。
