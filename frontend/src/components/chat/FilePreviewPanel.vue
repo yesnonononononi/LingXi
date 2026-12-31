@@ -1233,8 +1233,23 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
         </button>
       </div>
     </header>
-    <!-- 内容列 + 右侧工作区目录树：树是面板级一列，不占用任何标签，开合只影响自己的列宽 -->
+    <!-- 左侧工作区目录树 + 内容列：树是面板级一列，不占用任何标签，开合只影响自己的列宽 -->
     <div class="panel-body">
+      <SlotOutlet
+        v-if="showTree"
+        name="conversation.workspace.fileTree"
+        kind="single"
+        :owner="fileTreeSlotOwner"
+      >
+        <WorkspaceFileTree
+          :sessionId="props.sessionId"
+          :workspaceDir="props.workspaceDir"
+          :ensureSession="props.ensureSession"
+          :activePath="treeActivePath"
+          class="panel-tree"
+          @toggleTree="emit('toggleTree')"
+        />
+      </SlotOutlet>
       <div class="panel-main">
       <!-- 内容区是 chain 槽位：插件按 owner 抢占当前标签的渲染，未命中才落到下面的宿主内置视图 -->
       <SlotOutlet name="preview.panel.content" kind="chain" :owner="contentSlotProps">
@@ -1534,21 +1549,6 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
         <SlotOutlet name="preview.panel.overlay" kind="list" :owner="overlaySlotProps" />
       </div>
       </div>
-      <SlotOutlet
-        v-if="showTree"
-        name="conversation.workspace.fileTree"
-        kind="single"
-        :owner="fileTreeSlotOwner"
-      >
-        <WorkspaceFileTree
-          :sessionId="props.sessionId"
-          :workspaceDir="props.workspaceDir"
-          :ensureSession="props.ensureSession"
-          :activePath="treeActivePath"
-          class="panel-tree"
-          @toggleTree="emit('toggleTree')"
-        />
-      </SlotOutlet>
     </div>
   </div>
   <!-- 菜单放在 aside 内部（Teleport 到 body）：面板根节点必须只有一个，否则父级传 class/listener 会告警 -->
@@ -1630,7 +1630,7 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
 .line-review-summary { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--file-ink); }
 .line-review-send { flex: none; padding: 5px 12px; border-radius: 8px; background: var(--file-ink); color: var(--file-ink-contrast); font-size: var(--lx-font-size-sm, 12.5px); }
 .line-review-send:disabled { opacity: .5; cursor: default; }
-/* 内容列 + 右侧目录树：树只改自己的列宽，不动面板宽度，也不参与收起动画 */
+/* 左侧目录树 + 内容列：树只改自己的列宽，不动面板宽度，也不参与收起动画 */
 .panel-body { display: flex; flex: 1 1 0%; min-height: 0; min-width: 0; }
 .panel-main { display: flex; flex-direction: column; flex: 1 1 0%; min-height: 0; min-width: 0; position: relative; }
 /* 常驻层：绝对定位盖住内容列，本身不吃指针事件；插件根元素自己开回 pointer-events: auto */
