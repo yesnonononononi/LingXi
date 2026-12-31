@@ -224,7 +224,17 @@ test('控制栏关闭防漂移与侧边栏防挤压布局契约', () => {
   assert.match(panelSrcForTiming, /const SLIDE_MS = 240;/, 'JS 侧滑动时长常量必须存在');
   assert.match(panelSrcForTiming, /transition: width 240ms/, 'CSS 侧滑动时长必须与 SLIDE_MS 一致');
 
-  // 2. 聊天主视窗 flex 容器必须具有 min-w-0 约束，防止挤压侧边栏
+  // 2. 聊天壳按「顶栏独立盒子 + 下方工作区行（左侧会话栏 / 右侧消息展示区）」划分，主视窗 flex 容器必须具有 min-w-0 约束
+  assert.match(
+    chatViewSrc,
+    /lx-chat-shell relative flex flex-col h-dvh w-full overflow-hidden/,
+    'ChatView 根壳必须是纵向 flex-col，使顶栏与下方工作区在流内分离'
+  );
+  assert.match(
+    chatViewSrc,
+    /<div data-slot="chat-workspace-body" class="relative z-10 flex flex-1 min-h-0 w-full overflow-hidden">/,
+    'ChatView 顶栏下方工作区必须是 flex-1 min-h-0 横向容器，承载左侧会话栏与右侧消息展示区'
+  );
   assert.match(
     chatViewSrc,
     /<div class="relative z-10 flex-1 min-w-0 flex h-full overflow-hidden">/,
@@ -244,7 +254,7 @@ test('控制栏关闭防漂移与侧边栏防挤压布局契约', () => {
   );
   assert.match(
     sidebarSrc,
-    /<div class="h-full lx-titlebar-inset w-64">/,
+    /<div class="h-full w-64">/,
     'Sidebar 内部画布必须固定 256px，避免宽度过渡期间内容被逐帧压缩折行'
   );
 

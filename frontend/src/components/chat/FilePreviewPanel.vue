@@ -1595,8 +1595,6 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
  * 子视图挂在面板外时（独立挂载 / 冒烟）用 var() 的第二参数兜底亮色值。
  */
 .file-preview-panel {
-  /* 顶部让位：面板表面（背景 + border-left）铺到窗口顶，画布从条带下方开始（见 .panel-canvas） */
-  padding-top: var(--lx-titlebar-height, 0px);
   /* 面板中性墨色的唯一映射层：取值全在 tokens.source.ts 的 preview-* 令牌里，主题包可覆盖 */
   --file-bg: var(--lx-preview-surface);
   --file-muted: var(--lx-preview-muted);
@@ -1614,7 +1612,7 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
 /* 收起时总宽度为 0：边框宽度也得归零，否则左侧会留一条 1px 的布局占位。 */
 .file-preview-panel.is-closed { border-left-width: 0; }
 /* 画布固定宽度：内容的排版宽度与"外壳当前宽度"解耦，宽度动画只推进裁切窗口。 */
-.panel-canvas { position: absolute; top: var(--lx-titlebar-height, 0px); right: 0; bottom: 0; width: var(--lx-preview-canvas-w, 540px); display: flex; flex-direction: column; height: auto; overflow: hidden; contain: layout style; }
+.panel-canvas { position: absolute; top: 0; right: 0; bottom: 0; width: var(--lx-preview-canvas-w, 540px); display: flex; flex-direction: column; height: auto; overflow: hidden; contain: layout style; }
 /* 侧栏开合带动最大化面板改宽时改由左侧锚定，保证左栏清单与代码稳在左缘、右侧平滑露出或裁切。 */
 .file-preview-panel.is-host-sliding > .panel-canvas { left: 0; right: auto; }
 /* 明暗不再在这里切一套字面色：preview-* 令牌随文档主题翻转，is-dark 只留给插件/冒烟当锚点。 */

@@ -34,7 +34,7 @@ import type {AgentPermissionMode, ModelConfig} from '../../types/chat';
 import type {ChatInputSchema} from '../../types/chatInputSchema';
 import {t} from '../../i18n';
 
-const props = withDefaults(defineProps<{
+const props = defineProps<{
   /** 本条分屏渲染的会话 id（宿主决定，切换由宿主换 key 或改此值）。 */
   sessionId: string;
   /**
@@ -50,16 +50,7 @@ const props = withDefaults(defineProps<{
   isDark?: boolean;
   /** 模型清单由宿主下发，避免每个分屏各拉一次同一份全局配置。 */
   models?: ModelConfig[];
-  /**
-   * 是否留出顶栏条带的高度。
-   *
-   * <p>只有与主分屏同一行的分屏上方才有那条 36px 的窗口条带；下方各行本就排在第一行之下，
-   * 再留就是白白多一跳空白。</p>
-   */
-  titlebarInset?: boolean;
-}>(), {
-  titlebarInset: true,
-});
+}>();
 
 const emit = defineEmits<{
   (e: 'close'): void;
@@ -253,7 +244,6 @@ const handleInputSend = (
     data-testid="chat-split-pane"
     :class="[
       'relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden',
-      titlebarInset ? 'lx-titlebar-inset' : '',
       isDark ? 'text-lx-primary-soft' : 'text-lx-primary'
     ]"
   >
@@ -334,7 +324,6 @@ const handleInputSend = (
       v-model:open="isTokenAuditOpen"
       :sessionId="current?.id ?? null"
       :executing="executing"
-      :titlebarInset="titlebarInset"
     />
 
     <TurnFileChangePanel
@@ -344,7 +333,6 @@ const handleInputSend = (
       :workspaceDir="workspaceDir"
       :editRevision="lastTurnFileEditCount"
       :executing="executing"
-      :titlebarInset="titlebarInset"
     />
 
     <SessionConnectionNotice :state="streamHealthState" @reconnect="reconnectStream" />

@@ -1,29 +1,11 @@
 
 <template>
-  <div :class="['lx-chat-shell relative flex h-dvh w-full overflow-hidden font-sans', displayIsDark ? 'text-lx-primary-soft dark' : 'text-lx-primary light']">
+  <div :class="['lx-chat-shell relative flex flex-col h-dvh w-full overflow-hidden font-sans', displayIsDark ? 'text-lx-primary-soft dark' : 'text-lx-primary light']">
 
     <!-- 全局纯净背景层：已抽成可被插件替换的独立组件，明暗由 tokens.css 的变量自行切换 -->
     <ChatBackground />
 
-    <!-- 条带表面：标题栏那 36px 全宽只有这**一层**玻璃（同一 --lx-surface-sidebar 令牌 + 同一条虚化）。
-         位置放在各列**之下**（z-0）：有整列表面的列（侧栏、右侧面板）自己铺到窗口顶，
-         没表面的列（主对话列）就让它露出来。
-         侧面含义：各列的整列表面一律从条带下沿起铺（.lx-titlebar-offset-top），禁止盖进条带——
-         一旦叠出第二层玻璃，侧栏的右缘就会变成一条横穿顶栏的线。
-         pointer-events-none，拖动与点击照旧交给 DesktopTitleBar 和下面各列。 -->
-    <div
-      data-slot="titlebar-band"
-      class="pointer-events-none absolute inset-x-0 top-0 z-0 lx-titlebar-band bg-lx-surface-sidebar"
-      :style="{
-        backdropFilter: 'var(--lx-material-chrome-backdrop, blur(4px))',
-        WebkitBackdropFilter: 'var(--lx-material-chrome-backdrop, blur(4px))',
-      }"
-      aria-hidden="true"
-    />
-
-    <!-- 顶栏：横跨整个窗口的窗口 chrome 条（折叠按钮 + 新建会话 + 应用菜单）。它只放控件，**不自铺表面**——
-         条带的底色已由条带那层改为完全透明（顶栏只是一行浮在画布上的控件），顶栏再刷一道就多一层。
-         折叠按钮钉在最左；侧栏收起时它右侧多出一颗新建会话，菜单随之后移，始终不会被挤掉。 -->
+    <!-- 顶栏盒子：横跨整个窗口的独立流内条栏（自带唯一一层条带表面 + 折叠按钮 + 应用菜单 + 主机切换） -->
     <ChatTopBar
       :isCollapsed="isSidebarCollapsed"
       @toggleCollapse="toggleSidebar"
@@ -33,6 +15,8 @@
       @toggleTheme="handleToggleTheme"
     />
 
+    <!-- 顶栏下方工作区：左列会话栏 + 右列消息展示区，均严格从顶栏下沿开始 -->
+    <div data-slot="chat-workspace-body" class="relative z-10 flex flex-1 min-h-0 w-full overflow-hidden">
 
     <Sidebar
       :sessions="localSessions"
@@ -68,17 +52,16 @@
     <div class="relative z-10 flex-1 min-w-0 flex h-full overflow-hidden">
 
       <!-- 左侧：根会话工作区 (包含消息列表与底部输入框，被右侧子代理面板向左挤压)
-           本列没有表面，条带里露出的是聊天页那层全宽条带表面；内容退到条带下方（lx-titlebar-inset）。
            外层负责弹性占位与溢出裁切，内层画布在预览最大化遮盖期间锁定当前宽度，避免列宽缩向 0px 时文本重排弄丢滚动高度。 -->
       <div class="relative flex-1 min-w-0 h-full overflow-hidden">
-      <!-- 内凹圆角：条带与侧栏同色后，两者在聊天列左上角拼成硬直角。这里补一块同色小方块，
+      <!-- 内凹圆角：顶栏与侧栏同色后，两者在消息展示区左上角拼成硬直角。这里补一块同色小方块，
            用径向遮罩只留贴角那道月牙，侧栏色的边界就从直角变成圆弧，也就是内容区的圆角。
            方向不能反：给四分之一圆色块（rounded-br）是把侧栏色凸进内容区，看着就是个尖角。
-           位置跟聊天列走（left:0 = 侧栏右缘），侧栏收起时不画。 -->
+           位置跟聊天列走（left:0 = 侧栏右缘，top:0 = 顶栏下沿），侧栏收起时不画。 -->
       <div
         v-if="!isSidebarCollapsed"
         data-slot="chat-column-corner-cove"
-        class="pointer-events-none absolute left-0 top-[var(--lx-titlebar-height,0px)] z-30 h-3 w-3 bg-lx-surface-sidebar"
+        class="pointer-events-none absolute left-0 top-0 z-30 h-3 w-3 bg-lx-surface-sidebar"
         :style="{
           backdropFilter: 'var(--lx-material-chrome-backdrop, blur(4px))',
           WebkitBackdropFilter: 'var(--lx-material-chrome-backdrop, blur(4px))',
@@ -93,7 +76,7 @@
       <div class="flex min-h-0 min-w-0 flex-1">
       <div
         ref="mainPaneRef"
-        class="relative h-full flex flex-col overflow-hidden lx-titlebar-inset"
+        class="relative h-full flex flex-col overflow-hidden"
         :class="lockedChatWidth > 0 ? 'shrink-0' : 'min-w-0 flex-1'"
         :style="lockedChatWidth > 0 ? { width: `${lockedChatWidth}px` } : undefined"
       >
@@ -102,7 +85,7 @@
              容器自身不吃点击（pointer-events-none），只有卡片吃，避免挡住底下的标题与入口。 -->
         <div
           v-if="contextFacts.cards.value.length || scheduledNotifications.cards.value.length"
-          class="pointer-events-none absolute left-3 top-[calc(var(--lx-titlebar-height,0px)+0.5rem)] z-30 flex max-h-[calc(100%-var(--lx-titlebar-height,0px)-1rem)] max-w-[calc(100%-1.5rem)] flex-col gap-2 overflow-y-auto overflow-x-hidden overscroll-contain"
+          class="pointer-events-none absolute left-3 top-2 z-30 flex max-h-[calc(100%-1rem)] max-w-[calc(100%-1.5rem)] flex-col gap-2 overflow-y-auto overflow-x-hidden overscroll-contain"
           data-testid="context-fact-stack"
         >
           <ContextEventCard
@@ -338,14 +321,14 @@
         </SlotOutlet>
 
         <!-- 用量审计浮动面板：贴在消息区容器内做绝对定位（与顶部横条同一坐标系），
-              偏移 = 标题栏条带 + 3rem，正好落在横条下方不盖住入口；高度由容器剩余空间约束，内部自行滚动。 -->
+              偏移 3rem 正好落在横条下方不盖住入口；高度由容器剩余空间约束，内部自行滚动。 -->
         <TokenAuditPanel
           v-model:open="isTokenAuditOpen"
           :sessionId="currentActiveSession?.id ?? null"
           :executing="currentActiveSession?.runStatus === 'RUNNING'"
         />
 
-        <!-- 改动清单浮动面板：与用量审计同一坐标系（标题栏条带下沿），执行中也能读。
+        <!-- 改动清单浮动面板：与用量审计同一坐标系（横条下方），执行中也能读。
              轮次取末轮（末轮正在跑时就是当前执行）；数据在展开、轮次切换、每次文件编辑落盘与
              执行收尾时按需回查，不看就没有这笔开销。 -->
         <TurnFileChangePanel
@@ -648,7 +631,6 @@
             v-for="pane in mainRowPanes"
             :key="pane.id"
             v-bind="splitPaneBindings(pane)"
-            :titlebarInset="true"
             class="border-l border-lx-border-subtle"
           />
         </div>
@@ -664,7 +646,6 @@
             v-for="(pane, paneIndex) in row.panes"
             :key="pane.id"
             v-bind="splitPaneBindings(pane)"
-            :titlebarInset="false"
             :class="paneIndex > 0 ? 'border-l border-lx-border-subtle' : ''"
           />
         </div>
@@ -744,6 +725,7 @@
         @openSideChat="handleToggleSideChatFromSubSession"
       />
 
+    </div>
     </div>
 
     <!-- 设置悬浮框（Teleport 到 body，避免被 overflow/层叠上下文裁剪） -->

@@ -151,30 +151,14 @@ html:has(.lx-chat-shell) {
   overflow-y: hidden;
 }
 
-/* 聊天页自己让位，容器别再替它让一次：聊天页各列各自决定条带怎么处理（侧栏让开整列，
-   右侧面板表面铺到窗口顶），只有内容退开 36px。其它页面（/models 等）没有这种整列表面，
-   继续由 .desktop-content 统一让位。 */
+/* 聊天页自带全宽顶栏（ChatTopBar），由它自己作为第一行流内盒子占位，容器别再额外补一条 padding-top；
+   其它页面（/models 等）没有聊天顶栏，继续由 .desktop-content 统一让位。 */
 .desktop-content:has(> .lx-chat-shell) {
   padding-top: 0;
 }
 
-/* 顶部标题栏条带让位：在「有表面」的列上用它，表面（背景/边框/虚化）照旧铺满整列，
-   内容整体退到条带下方。没有表面的列同样用它让内容退开，条带里露出聊天页那层条带表面。
-   列内绝对定位元素不会跟着退，必须自己用 calc(var(--lx-titlebar-height, 0px) + 原偏移) 抬高。 */
-.lx-titlebar-inset {
-  padding-top: var(--lx-titlebar-height, 0px);
-}
-
-/* 整列表面的上沿：从条带底部开始铺。absolute 定位的表面层用它 + inset-x-0/bottom-0 定尺寸。
-   条带那 36px 全宽只能有一层玻璃（聊天页的 `.lx-titlebar-band` 层），所以列的表面不许盖进条带：
-   一盖就是两层叠加，侧栏的右缘会在条带里变成一条横穿顶栏的线，且与顶栏控件行对不上。 */
-.lx-titlebar-offset-top {
-  top: var(--lx-titlebar-height, 0px);
-}
-
-/* 标题栏条带本身的高度：条带表面与顶栏控件条都用它，别在组件里再写一遍 36px。
-   浮层与流内行都靠它对齐 --lx-titlebar-height，条带高度一改，两边同时跟着走。
-   Web 端没有桌面壳、变量不存在，回落 auto —— 那儿根本没有条带，行高交给内容自然撑开。 */
+/* 标题栏条带本身的高度：ChatTopBar 与 DesktopTitleBar 都对齐 --lx-titlebar-height，
+   条带高度一改，两边同时跟着走。Web 端没有桌面壳但有 .lx-chat-shell，同样取 36px。 */
 .lx-titlebar-band {
   height: var(--lx-titlebar-height, auto);
 }

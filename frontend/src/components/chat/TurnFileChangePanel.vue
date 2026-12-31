@@ -43,11 +43,8 @@ const props = withDefaults(defineProps<{
   editRevision?: number;
   /** 该轮是否仍在执行：只作回查信号（收尾时再查一次），不渲染。 */
   executing?: boolean;
-  /** 宿主列是否留出了顶部标题栏条带高度（下方分屏行没有顶栏，置 false 避免浮层多下移 36px）。 */
-  titlebarInset?: boolean;
 }>(), {
   workspaceDir: null,
-  titlebarInset: true,
 });
 
 const emit = defineEmits<{
@@ -448,12 +445,7 @@ watch(
       data-slot="file-change-panel"
       role="region"
       :aria-label="t('chat.changeList.title')"
-      :class="[
-        'absolute right-4 z-30 flex w-[400px] max-w-[calc(100%-2rem)] flex-col overflow-hidden rounded-lx-lg border border-lx-border bg-lx-surface-elevated shadow-lx-3 backdrop-blur-lx-panel',
-        titlebarInset
-          ? 'top-[calc(var(--lx-titlebar-height,0px)+3rem)] max-h-[min(82vh,calc(100%-4rem-var(--lx-titlebar-height,0px)))]'
-          : 'top-12 max-h-[min(82vh,calc(100%-4rem))]',
-      ]"
+      class="absolute right-4 top-12 z-30 flex max-h-[min(82vh,calc(100%-4rem))] w-[400px] max-w-[calc(100%-2rem)] flex-col overflow-hidden rounded-lx-lg border border-lx-border bg-lx-surface-elevated shadow-lx-3 backdrop-blur-lx-panel"
     >
       <!-- 头部：标题 + 当前作用域总量 + 收起 -->
       <header class="flex shrink-0 items-center justify-between gap-2 border-b border-lx-border-subtle px-3 py-2">

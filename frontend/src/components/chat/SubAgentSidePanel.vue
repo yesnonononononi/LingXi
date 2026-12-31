@@ -215,8 +215,7 @@ defineExpose({
   <aside
     :style="{ width: `${panelWidth}px` }"
     :class="[
-      // 顶部让位：面板表面（含 border-l）铺到窗口顶，内容退到标题栏条带下方
-      'relative shrink-0 border-l flex flex-col h-full z-20 select-none lx-titlebar-inset bg-lx-canvas',
+      'relative shrink-0 border-l flex flex-col h-full z-20 select-none bg-lx-canvas',
       isDark ? 'border-lx-border-subtle text-lx-secondary' : 'border-lx-border text-lx-primary-soft'
     ]"
   >

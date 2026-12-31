@@ -1,18 +1,14 @@
 <script setup lang="ts">
 /**
- * 聊天页顶栏：横跨整个窗口的窗口 chrome 条（高度 = 标题栏条带）。
+ * 聊天页顶栏：横跨整个窗口的独立顶栏盒子（高度 = 标题栏条带，作为聊天壳第一行流内占位）。
  *
- * <p>折叠按钮与应用菜单原本挤在侧栏顶部的条带行里：侧栏一收起（整列隐藏）菜单就没地方放，
- * 位置也跟着侧栏宽度走。归位到横跨全屏的顶栏后，两者的位置不再受侧栏开合影响。
- * 收起态的新建会话入口也在这里：侧栏整列隐藏后，那颗整宽按钮跟着消失，
- * 这个一级动作只临时搬到顶栏（展开态不在同一屏放两个同名入口）。</p>
+ * <p>折叠按钮、应用菜单与主机切换器都在这个盒子内；左侧会话栏与右侧消息展示区严格从它的下沿开始，
+ * 不再各自侵入顶栏区域并靠 padding-top / top-offset 补位。收起态的新建会话入口也在这里：
+ * 侧栏整列隐藏后，那颗整宽按钮跟着消失，由顶栏临时接住。</p>
  *
- * <p><b>本组件不自铺表面：</b>条带那 36px 的玻璃由占用该区域的列自己铺（侧栏铺满整列、主对话列铺自己的
- * 带上沿），顶栏只把控件浮在上面。顶栏一旦自己刷一整条底色，就会盖掉侧栏在那儿的面板边界，
- * 侧栏看起来像被顶栏截断了一段。</p>
- *
- * <p>整条是窗口拖动区（与桌面端标题栏同一层语义，走 Tauri 的 data-tauri-drag-region：
- * 只有点在条带本身才算拖动，控件天然而不参与）；右侧留出窗口按钮条的宽度。</p>
+ * <p><b>唯一一层条带表面：</b>顶栏背景与虚化挂在内部 `pointer-events-none` 层上，铺满全宽
+ * （含右侧窗口三键下方），不把 `backdrop-filter` 挂在根节点上以免影响后代 fixed 定位；
+ * 整条空白处都是 Tauri 拖动区（`data-tauri-drag-region`），桌面端右侧留出窗口按钮内边距。</p>
  */
 import {computed, onMounted, ref} from 'vue';
 import {t} from '../../i18n';
@@ -89,11 +85,22 @@ const menuBarGroups = computed(() => buildMenuBarGroups({
 </script>
 
 <template>
-  <div
+  <header
     data-slot="chat-top-bar"
-    class="lx-chat-top-bar lx-titlebar-band absolute inset-x-0 top-0 z-40 flex items-center gap-1 pl-3"
+    class="lx-chat-top-bar lx-titlebar-band relative isolate z-40 flex w-full shrink-0 items-center gap-1 px-3"
     data-tauri-drag-region
   >
+    <!-- 条带表面：顶栏那 36px 全宽只有这一层玻璃，挂在内部独立层不阻断点击/拖动，也不截断后代 fixed 定位 -->
+    <div
+      data-slot="titlebar-band"
+      class="pointer-events-none absolute inset-0 -z-10 bg-lx-surface-sidebar"
+      :style="{
+        backdropFilter: 'var(--lx-material-chrome-backdrop, blur(4px))',
+        WebkitBackdropFilter: 'var(--lx-material-chrome-backdrop, blur(4px))',
+      }"
+      aria-hidden="true"
+    />
+
     <!-- 折叠 / 展开侧栏：固定在顶栏最左，侧栏宽度变化时不会跟着挪 -->
     <button
       type="button"
@@ -150,15 +157,14 @@ const menuBarGroups = computed(() => buildMenuBarGroups({
       @open-remote-access="emit('openSettingsTab', 'remote')"
       @recent-updated="hostSwitcherRef?.refreshRecent()"
     />
-  </div>
+  </header>
 </template>
 
 <style scoped>
 /* 拖动靠 data-tauri-drag-region，不要改回 -webkit-app-region: drag：
    后者会把整条变成原生标题栏，右键在顶部会弹出 Win32 系统菜单。
-   顶栏右边界让到窗口按钮之外，两者不重叠。 */
+   盒子本身保持全宽铺满（表面延伸至窗口三键下方），右侧内边距让开固定在顶层的窗口按钮。 */
 .desktop-shell .lx-chat-top-bar {
-  right: 140px;
-  padding-right: 0;
+  padding-right: 140px;
 }
 </style>

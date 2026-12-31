@@ -285,7 +285,7 @@ const handleInputSend = (
       data-testid="side-chat-panel"
       :style="{width: `${panelWidth}px`}"
       :class="[
-        'relative shrink-0 border-l flex flex-col h-full z-20 backdrop-blur-md lx-titlebar-inset',
+        'relative shrink-0 border-l flex flex-col h-full z-20 backdrop-blur-md',
         isDark ? 'bg-lx-panel-surface-strong/95 border-lx-border-subtle text-lx-secondary' : 'bg-lx-canvas-subtle/90 border-lx-border text-lx-primary-soft'
       ]"
     >

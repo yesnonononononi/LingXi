@@ -460,9 +460,7 @@ onBeforeUnmount(() => {
     ref="asideRef"
     data-slot="sidebar"
     :class="[
-      // 侧栏是整列独立面板，但**表面**让开条带：底色与虚化都在下面的表面层上，从条带下沿起铺。
-      // 条带那 36px 由聊天页那层全宽条带表面统一铺，两边同款不叠加 —— 叠了就是两层玻璃，
-      // 侧栏右缘会变成一条横穿顶栏的线。
+      // 侧栏位于顶栏盒子正下方，是独立的左侧会话栏区域；底色与虚化铺满本列即可，天然不侵入顶栏。
       // 收起 = **整列隐藏**（宽 0，内容靠 overflow 裁掉），不再留一条 64px 图标条：
       // 会话栏一收起就彻底让位给对话区。因此整棵侧栏树里都没有「收起态排版」这种东西，
       // 宽度动画只管推进裁切窗口。
@@ -472,14 +470,14 @@ onBeforeUnmount(() => {
     ]"
     @transitionend="handleSlideEnd"
   >
-    <!-- 表面层：铺在整列背后，顶端从条带下沿开始（.lx-titlebar-offset-top）。
+    <!-- 表面层：铺在整列背后（本列本身已在顶栏下方，直接 inset-0 铺满即可）。
          虚化必须挂在这一层，不能挂 aside —— backdrop-filter 会给 fixed 后代造包含块，
          挂在外层时任何 fixed 子元素都会以侧栏而非视口为原点错位。
-         宽度靠 inset-x-0 跟随 aside 的宽度动画，不用自己再写一条过渡。
+         宽度靠 inset-0 跟随 aside 的宽度动画，不用自己再写一条过渡。
          右上角不收圆：圆角在聊天列那一侧做（ChatView 的 chat-column-corner-cove）。 -->
     <div
       :class="[
-        'pointer-events-none absolute inset-x-0 bottom-0 transition-[background-color] duration-300 lx-titlebar-offset-top bg-lx-surface-sidebar'
+        'pointer-events-none absolute inset-0 transition-[background-color] duration-300 bg-lx-surface-sidebar'
       ]"
       :style="{
         backdropFilter: 'var(--lx-material-chrome-backdrop, blur(4px))',
@@ -487,18 +485,13 @@ onBeforeUnmount(() => {
       }"
       aria-hidden="true"
     />
-    <!-- 表面槽位的宿主边界：整列（含插件接管的表面）从条带下沿起铺，条带上那 36px 只归聊天页那层
-         全宽条带表面。边界必须落在 <SlotOutlet> 外面 —— `single` 槽位是把默认内容整个替换掉，
-         约束写进默认内容等于没有约束：插件根节点只要 height:100%，表面就从窗口最顶端起铺，
-         半透明表面与右缘竖线会横穿顶栏。
-         宽度也在这层定：展开/收起只切裁切窗口（256 ↔ 0），不重排插件表面与内容。 -->
-    <div class="h-full lx-titlebar-inset w-64">
+    <!-- 表面槽位的宿主边界：宽度固定 256px，展开/收起只切裁切窗口（256 ↔ 0），不重排插件表面与内容。 -->
+    <div class="h-full w-64">
     <SlotOutlet name="conversation.sidebar.surface" kind="single" :owner="{ isCollapsed, isDark }">
     <!-- 固定宽度画布：内容永远按展开宽度（256px）排版，外层 0 ↔ 256 的宽度动画只推进裁切窗口：
          收起时整列滑出窗口，展开瞬间也不会文字重新折行挤压。 -->
     <div class="relative h-full flex flex-col">
-    <!-- 本列内容从条带下沿起排（外层 lx-titlebar-inset 提供）：条带里那一行归顶栏所有，折叠按钮与
-         应用菜单都在 `ChatTopBar` 里，不随侧栏宽度移动。 -->
+    <!-- 顶栏的折叠按钮、应用菜单与主机切换都在 `ChatTopBar` 盒子内，本列直接从 Logo 行起排。 -->
 
     <!-- Logo 行：内容区第一行（条带下方），左对齐，**纯展示**。
          它曾经整行都是新会话入口，现在入口下移到下方的两个整宽按钮，Logo 不再可点：
