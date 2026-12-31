@@ -24,6 +24,7 @@ import type {
 } from '../../types/previewPanel';
 import {useCopyFeedback} from '../../composables/useCopyFeedback';
 import {askAi} from '../../composables/useAskAi';
+import {useFilePreview} from '../../composables/useFilePreview';
 import {useSidePanelWidthGuard} from '../../composables/useSidePanelWidthGuard';
 import {resolveBackendOrigin} from '../../utils/apiConfig';
 import {isViewportVisible} from '../../utils/viewport';
@@ -36,7 +37,7 @@ import {
   resolveDiffEndpoint
 } from '../../utils/filePreviewDiffView';
 import {isHtmlFile, isMarkdownFile} from '../../utils/filePreviewDocument';
-import {relativePreviewPath} from '../../utils/filePreviewPath';
+import {relativePreviewPath, resolvePreviewPath} from '../../utils/filePreviewPath';
 import {t} from '../../i18n';
 import ProjectPagePreview from './ProjectPagePreview.vue';
 import PreviewTabContextMenu from './PreviewTabContextMenu.vue';
@@ -94,8 +95,6 @@ const props = withDefaults(defineProps<{
   layoutCollapsed?: boolean;
   /** 首次打开时是否默认完全展开（最大化）。 */
   defaultMaximized?: boolean;
-  /** 右侧工作区目录树是否展开（状态由宿主持有，面板只渲染）。 */
-  treeVisible?: boolean;
 }>(), {
   unifiedTabs: undefined,
   activeTabKey: undefined,
@@ -109,7 +108,6 @@ const props = withDefaults(defineProps<{
   layoutSliding: false,
   layoutCollapsed: false,
   defaultMaximized: false,
-  treeVisible: false,
 });
 const emit = defineEmits<{
   (e: 'activate', id: string): void;
@@ -118,7 +116,6 @@ const emit = defineEmits<{
   (e: 'closeUnifiedTab', tab: UnifiedPreviewTab): void;
   (e: 'createNewTab'): void;
   (e: 'newTabAction', payload: { type: 'url' | 'page' | 'files' | 'review'; tabId: string; url?: string }): void;
-  (e: 'toggleTree'): void;
   (e: 'close'): void;
   (e: 'refresh', tab: FilePreviewTab): void;
   /** 点同轮 review 列表的某一行：换到那个文件的本次改动，由宿主重新走一遍打开入口。 */
@@ -160,6 +157,9 @@ const activeUnifiedTab = computed<UnifiedPreviewTab | undefined>(() =>
 const activeKind = computed<PreviewTabKind>(() => activeUnifiedTab.value?.kind ?? 'new');
 const activeTargetId = computed<string>(() => activeUnifiedTab.value?.targetId ?? '');
 const isFileMode = computed<boolean>(() => activeKind.value === 'file');
+const isFilesMode = computed<boolean>(() => activeKind.value === 'files');
+/** 普通文件标签与「文件预览」工作台共用同一套右侧文件渲染器。 */
+const isFileViewerMode = computed<boolean>(() => isFileMode.value || isFilesMode.value);
 const isPageMode = computed<boolean>(() => activeKind.value === 'page');
 const isPlanMode = computed<boolean>(() => activeKind.value === 'plan');
 const isTaskMode = computed<boolean>(() => activeKind.value === 'task');
@@ -167,18 +167,48 @@ const isReviewMode = computed<boolean>(() => activeKind.value === 'review');
 const isNewMode = computed<boolean>(() => activeKind.value === 'new' || effectiveTabs.value.length === 0);
 const isPluginMode = computed<boolean>(() => activeKind.value === 'plugin');
 
-/**
- * 目录树对每个模式都可用。
- *
- * <p>页面预览的原生视图按自身元素矩形定位（`ProjectPagePreview` 对 `frameArea` 挂了
- * ResizeObserver），内容列变窄它会跟着缩，不会压在树上；计划书与插件页本来就是 DOM。</p>
- */
-const showTree = computed<boolean>(() => props.treeVisible);
+/** 「文件预览」工作台的左侧目录树收展态与单槽位文件预览状态。 */
+const hasFilesTab = computed<boolean>(() => effectiveTabs.value.some(tab => tab.kind === 'files'));
+const filesTreeCollapsed = ref(false);
+const showTree = computed<boolean>(() => isFilesMode.value && !filesTreeCollapsed.value);
+const browserPreview = useFilePreview();
 
-const activeFileIdResolved = computed<string>(() =>
-  isFileMode.value ? activeTargetId.value : props.activeId
-);
-const active = computed(() => props.tabs.find(tab => tab.id === activeFileIdResolved.value));
+const clearBrowserPreview = (): void => {
+  for (const existing of [...browserPreview.fileTabs.value]) {
+    browserPreview.closeFileTab(existing.id);
+  }
+};
+
+/** 在「文件预览」标签右侧直接预览左侧目录树选中的文件（不新增顶部文件标签）。 */
+const openBrowserFile = (path: string): void => {
+  const anchored = resolvePreviewPath(path, props.workspaceDir ?? null);
+  const current = browserPreview.activeFile.value;
+  if (current && current.request.path === anchored && current.request.sessionId === String(props.sessionId ?? '')) {
+    return;
+  }
+  clearBrowserPreview();
+  browserPreview.openFilePreview({
+    sessionId: props.sessionId ?? undefined,
+    path: anchored,
+  });
+};
+
+watch(hasFilesTab, (present) => {
+  if (!present) {
+    filesTreeCollapsed.value = false;
+    clearBrowserPreview();
+  }
+});
+
+const activeFileIdResolved = computed<string>(() => (
+  isFilesMode.value
+    ? browserPreview.activeFileId.value
+    : (isFileMode.value ? activeTargetId.value : props.activeId)
+));
+const viewerTabs = computed<FilePreviewTab[]>(() => (
+  isFilesMode.value ? browserPreview.fileTabs.value : props.tabs
+));
+const active = computed(() => viewerTabs.value.find(tab => tab.id === activeFileIdResolved.value));
 /** 文本结果：源码 / 差异 / Markdown 三档都要求它，图片标签下为 undefined。 */
 const activeText = computed(() => {
   const data = active.value?.data;
@@ -208,6 +238,7 @@ const activeTaskTab = computed<TaskPreviewTab | undefined>(() =>
 );
 
 const panelTitle = computed(() => {
+  if (isFilesMode.value) return t('filePreview.filesTabTitle');
   if (isPlanMode.value) return t('chat.plan.implementPlanTab');
   if (isTaskMode.value) return activeTaskTab.value?.title ?? t('chat.backgroundTasks.output');
   if (isReviewMode.value || activeUnifiedTab.value?.isReview) return t('filePreview.reviewTabTitle');
@@ -246,6 +277,15 @@ const copyWithFeedback = async (text: string): Promise<void> => {
   if (await copy(text)) {
     toast(t('common.copied'), 'success');
   }
+};
+
+const runActiveFileAction = (action: 'open' | 'reveal'): void => {
+  if (isFilesMode.value) {
+    void browserPreview.runFileAction(action);
+    return;
+  }
+  if (action === 'open') emit('open');
+  else emit('reveal');
 };
 
 const fileActionMenuItems = computed<ActionMenuItem[]>(() => {
@@ -297,13 +337,13 @@ const fileActionMenuItems = computed<ActionMenuItem[]>(() => {
       key: 'open',
       label: t('common.open'),
       hint: t('filePreview.openWithSystem'),
-      onSelect: () => emit('open'),
+      onSelect: () => runActiveFileAction('open'),
     },
     {
       key: 'reveal',
       label: t('filePreview.reveal'),
       hint: t('filePreview.revealInFolder'),
-      onSelect: () => emit('reveal'),
+      onSelect: () => runActiveFileAction('reveal'),
     },
   );
   return items;
@@ -782,6 +822,10 @@ watch([activeFileIdResolved, () => active.value?.request.path ?? '', editIdentit
 const refreshActive = (): void => {
   const tab = active.value;
   if (!tab) return;
+  if (isFilesMode.value) {
+    void browserPreview.refreshFile(tab);
+    return;
+  }
   emit('refresh', tab);
   if (!hasDiffMode.value || !isDiffMode.value) return;
   if (diffView.value === 'latest') {
@@ -1136,6 +1180,9 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
               <path stroke-linecap="round" stroke-linejoin="round" d="M6 8.5v9M13 6h3.5A1.5 1.5 0 0 1 18 7.5v8" />
               <path stroke-linecap="round" stroke-linejoin="round" d="m15 4-2 2 2 2" />
             </svg>
+            <svg v-else-if="tab.kind === 'files'" class="unified-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l1.5 2h8A1.5 1.5 0 0 1 20 9.5v8A1.5 1.5 0 0 1 18.5 19H5a1.5 1.5 0 0 1-1.5-1.5z" />
+            </svg>
             <svg v-else-if="tab.kind === 'file'" class="unified-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
               <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h5" />
             </svg>
@@ -1191,20 +1238,6 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
             <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h10M4 18h7" />
           </svg>
         </button>
-        <!-- 树的展开入口放在面板顶栏：页面/设计/计划模式没有文件工具栏，只有这里在任何标签下都能找到 -->
-        <button
-          v-if="!treeVisible"
-          type="button"
-          class="topbar-icon-btn"
-          data-testid="file-preview-tree-toggle"
-          :title="t('fileBrowser.showTree')"
-          :aria-label="t('fileBrowser.showTree')"
-          @click="emit('toggleTree')"
-        >
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l1.5 2h8A1.5 1.5 0 0 1 20 9.5v8A1.5 1.5 0 0 1 18.5 19H5a1.5 1.5 0 0 1-1.5-1.5z" />
-          </svg>
-        </button>
         <button
           type="button"
           class="topbar-icon-btn"
@@ -1233,14 +1266,50 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
         </button>
       </div>
     </header>
-    <!-- 内容列 + 右侧工作区目录树：树是面板级一列，不占用任何标签，开合只影响自己的列宽 -->
+    <!-- 左侧工作区目录树（仅「文件预览」工作台标签可见）+ 右侧内容列 -->
     <div class="panel-body">
+      <div
+        v-if="hasFilesTab"
+        v-show="showTree"
+        class="panel-tree-slot"
+      >
+        <SlotOutlet
+          name="conversation.workspace.fileTree"
+          kind="single"
+          :owner="fileTreeSlotOwner"
+        >
+          <WorkspaceFileTree
+            :sessionId="props.sessionId"
+            :workspaceDir="props.workspaceDir"
+            :ensureSession="props.ensureSession"
+            :activePath="treeActivePath"
+            class="panel-tree"
+            @selectFile="openBrowserFile"
+            @toggleTree="filesTreeCollapsed = true"
+          />
+        </SlotOutlet>
+      </div>
+      <div v-if="isFilesMode && filesTreeCollapsed" class="panel-tree-rail">
+        <button
+          type="button"
+          class="topbar-icon-btn tree-expand-btn"
+          data-testid="file-tree-expand"
+          :title="t('fileBrowser.showTree')"
+          :aria-label="t('fileBrowser.showTree')"
+          @click="filesTreeCollapsed = false"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+            <rect x="3" y="3" width="18" height="18" rx="2.5" stroke-width="1.8" />
+            <line x1="9" y1="3" x2="9" y2="21" stroke-width="1.8" />
+          </svg>
+        </button>
+      </div>
       <div class="panel-main">
       <!-- 内容区是 chain 槽位：插件按 owner 抢占当前标签的渲染，未命中才落到下面的宿主内置视图 -->
       <SlotOutlet name="preview.panel.content" kind="chain" :owner="contentSlotProps">
     <!-- 插件标签没人认领（插件没往 preview.panel.content 抢，或被停用）时给个说法，不留纯空白 -->
     <div v-if="isPluginMode" class="preview-placeholder">{{ t('filePreview.pluginTabUnavailable') }}</div>
-    <template v-if="isFileMode">
+    <template v-if="isFileViewerMode">
       <!-- 文件正文自身判空（不再用 v-if="active" 包住整块）：页面模式没有 active 也必须能渲染别的内容 -->
       <div v-if="active" class="preview-toolbar">
         <div class="file-heading" :title="activeResolvedPath">
@@ -1441,7 +1510,7 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
           </ImageViewport>
           <CodePreview
             v-show="!!activeText && !(hasDiffMode && isDiffMode) && !showDocumentPreview"
-            :tabs="tabs" :activeId="activeFileIdResolved" :isDark="isDark"
+            :tabs="viewerTabs" :activeId="activeFileIdResolved" :isDark="isDark"
             :commentedRanges="commentedRanges"
             :editingComment="editingComment"
             @line-menu="openLineMenu"
@@ -1455,7 +1524,7 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
             <div v-else-if="!active.data" class="preview-placeholder">{{ t('filePreview.noContent') }}</div>
           </template>
         </template>
-        <div v-else class="preview-placeholder">{{ t('filePreview.noOpenFile') }}</div>
+        <div v-else class="preview-placeholder">{{ isFilesMode ? t('fileBrowser.selectFileHint') : t('filePreview.noOpenFile') }}</div>
       </div>
       <!-- 行评论送审栏：只有真的要发的时候才占位，平时不挤压代码区 -->
       <div v-if="activeLineComments.length" class="line-review-bar" data-testid="line-review-bar">
@@ -1534,21 +1603,6 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
         <SlotOutlet name="preview.panel.overlay" kind="list" :owner="overlaySlotProps" />
       </div>
       </div>
-      <SlotOutlet
-        v-if="showTree"
-        name="conversation.workspace.fileTree"
-        kind="single"
-        :owner="fileTreeSlotOwner"
-      >
-        <WorkspaceFileTree
-          :sessionId="props.sessionId"
-          :workspaceDir="props.workspaceDir"
-          :ensureSession="props.ensureSession"
-          :activePath="treeActivePath"
-          class="panel-tree"
-          @toggleTree="emit('toggleTree')"
-        />
-      </SlotOutlet>
     </div>
   </div>
   <!-- 菜单放在 aside 内部（Teleport 到 body）：面板根节点必须只有一个，否则父级传 class/listener 会告警 -->
@@ -1630,12 +1684,15 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
 .line-review-summary { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--file-ink); }
 .line-review-send { flex: none; padding: 5px 12px; border-radius: 8px; background: var(--file-ink); color: var(--file-ink-contrast); font-size: var(--lx-font-size-sm, 12.5px); }
 .line-review-send:disabled { opacity: .5; cursor: default; }
-/* 内容列 + 右侧目录树：树只改自己的列宽，不动面板宽度，也不参与收起动画 */
+/* 左侧目录树列 + 右侧内容列：树只改自己的列宽，不动面板宽度，也不参与收起动画 */
 .panel-body { display: flex; flex: 1 1 0%; min-height: 0; min-width: 0; }
 .panel-main { display: flex; flex-direction: column; flex: 1 1 0%; min-height: 0; min-width: 0; position: relative; }
 /* 常驻层：绝对定位盖住内容列，本身不吃指针事件；插件根元素自己开回 pointer-events: auto */
 .panel-overlay { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
-.panel-tree { flex: none; }
+.panel-tree-slot { display: flex; flex: none; width: min(320px, 45%); min-width: 150px; min-height: 0; }
+.panel-tree-slot > .panel-tree { flex: 1 1 auto; width: 100%; min-width: 0; }
+.panel-tree-rail { display: flex; flex-direction: column; align-items: flex-start; flex: none; padding: 10px 6px 10px 10px; border-right: 1px solid var(--file-line); background: var(--file-bg); }
+.tree-expand-btn svg { width: 16px; height: 16px; }
 .mode-switch { display: flex; gap: 2px; padding: 2px; margin-right: 4px; border: 1px solid var(--file-line); border-radius: 8px; }
 .mode-switch button[aria-pressed='true'] { background: var(--file-tab); font-weight: 600; }
 .unified-tabs-scroll { display: flex; align-items: center; gap: 6px; flex: 1 1 0%; min-width: 0; overflow-x: auto; scrollbar-width: none; }

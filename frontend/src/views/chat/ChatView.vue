@@ -669,14 +669,12 @@
         :workspaceDir="activeWorkspaceDir"
         :ensureSession="ensurePreviewSession"
         :isDark="displayIsDark"
-        :treeVisible="fileTreeOpen"
         @activate="activeFileId = $event"
         @closeTab="closeFileTab"
         @activateTab="activateTab"
         @closeUnifiedTab="closeUnifiedTab"
         @createNewTab="createNewTab"
         @newTabAction="handleNewTabAction"
-        @toggleTree="toggleFileTree"
         @close="closePreviewPanel"
         @refresh="refreshFile"
         @openEdit="openFilePreviewInPanel"
@@ -1064,8 +1062,6 @@ const {
   openFilePreviewInPanel,
   openPlanPreview,
   handleNewTabAction,
-  fileTreeOpen,
-  toggleFileTree,
 } = useUnifiedPreviewTabs({
   fileTabs,
   activeFileId,

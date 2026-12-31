@@ -3,6 +3,7 @@ import type {ChatSession} from '../types/chat';
 import {FILE_PREVIEW_REVIEW_TAB_ID, type FilePreviewOpenRequest, type FilePreviewTab} from '../types/filePreview';
 import type {ProjectPagePreviewApi} from '../types/projectPagePreview';
 import type {
+  FilesPreviewTab,
   NewPreviewTab,
   PlanPreviewTab,
   ReviewPreviewTab,
@@ -42,9 +43,8 @@ export function useUnifiedPreviewTabs(options: UseUnifiedPreviewTabsOptions) {
   const planTabs = ref<PlanPreviewTab[]>([]);
   const taskTabs = ref<TaskPreviewTab[]>([]);
   const reviewTabs = ref<ReviewPreviewTab[]>([]);
+  const filesTabs = ref<FilesPreviewTab[]>([]);
   const newTabs = ref<NewPreviewTab[]>([]);
-  /** 右侧工作区目录树的展开态：面板级状态，不占标签位。 */
-  const fileTreeOpen = ref(false);
 
   const livePlanTabs = computed<PlanPreviewTab[]>(() =>
     sessions ? planTabs.value.map(tab => resolveLivePlanTab(tab, sessions())) : planTabs.value
@@ -216,6 +216,7 @@ export function useUnifiedPreviewTabs(options: UseUnifiedPreviewTabsOptions) {
     const planMap = new Map(livePlanTabs.value.map(tab => [`plan:${tab.id}`, tab]));
     const taskMap = new Map(taskTabs.value.map(tab => [`task:${tab.id}`, tab]));
     const reviewMap = new Map(reviewTabs.value.map(tab => [`review:${tab.id}`, tab]));
+    const filesMap = new Map(filesTabs.value.map(tab => [`files:${tab.id}`, tab]));
     const newMap = new Map(newTabs.value.map(tab => [`new:${tab.id}`, tab]));
     const pluginMap = new Map(pluginPanelTabs.map(tab => [tab.key, tab]));
 
@@ -257,6 +258,9 @@ export function useUnifiedPreviewTabs(options: UseUnifiedPreviewTabsOptions) {
       } else if (key.startsWith('review:')) {
         const tab = reviewMap.get(key);
         if (tab) result.push({ key, kind: 'review', targetId: tab.id, title: tab.title });
+      } else if (key.startsWith('files:')) {
+        const tab = filesMap.get(key);
+        if (tab) result.push({ key, kind: 'files', targetId: tab.id, title: tab.title });
       } else if (key.startsWith('new:')) {
         const tab = newMap.get(key);
         if (tab) result.push({ key, kind: 'new', targetId: tab.id, title: tab.title });
@@ -399,19 +403,25 @@ export function useUnifiedPreviewTabs(options: UseUnifiedPreviewTabsOptions) {
     activateTab(key);
   };
 
-  /** 展开右侧目录树并确保面板可见（新标签页的「文件」卡片走的也是这里）。 */
-  const openFileTree = (): void => {
-    fileTreeOpen.value = true;
-    showPreviewPanel();
-    if (tabOrder.value.length === 0) createNewTab();
-  };
+  /** 打开（或复用）工作区文件预览标签；从空白页进入时原地替换该空白页。 */
+  const openFilesPreview = (replaceTabId?: string): void => {
+    const id = 'workspace';
+    const title = t('filePreview.filesTabTitle');
+    const existing = filesTabs.value.find(item => item.id === id);
+    if (existing) existing.title = title;
+    else filesTabs.value.push({ id, title });
 
-  const toggleFileTree = (): void => {
-    if (fileTreeOpen.value) {
-      fileTreeOpen.value = false;
-      return;
+    const key = `files:${id}`;
+    const explicitReplace = replaceTabId ? `new:${replaceTabId}` : '';
+    const target = explicitReplace || (isBlankTabKey(activeTabKey.value) ? activeTabKey.value : '');
+    if (target.startsWith('new:')) {
+      const replacedId = target.slice(4);
+      newTabs.value = newTabs.value.filter(tab => tab.id !== replacedId);
+    } else if (target.startsWith('page:')) {
+      pagePreview.closeTab(target.slice(5));
     }
-    openFileTree();
+    ensureInOrder(key, target || undefined);
+    activateTab(key);
   };
 
   const openPageFromNewTab = (replaceNewTabId: string, url?: string): void => {
@@ -438,7 +448,7 @@ export function useUnifiedPreviewTabs(options: UseUnifiedPreviewTabsOptions) {
     // 宿主先把卡片点击转成事件，允许插件接管打开逻辑（含 replaceKey 顶掉空白页）。
     if (globalEventBus.bail('preview/new-tab', payload)) return;
     if (payload.type === 'files') {
-      openFileTree();
+      openFilesPreview(payload.tabId);
       return;
     }
     if (payload.type === 'review') {
@@ -460,6 +470,8 @@ export function useUnifiedPreviewTabs(options: UseUnifiedPreviewTabsOptions) {
       taskTabs.value = taskTabs.value.filter(item => item.id !== tab.targetId);
     } else if (tab.kind === 'review') {
       reviewTabs.value = reviewTabs.value.filter(item => item.id !== tab.targetId);
+    } else if (tab.kind === 'files') {
+      filesTabs.value = filesTabs.value.filter(item => item.id !== tab.targetId);
     } else if (tab.kind === 'new') {
       newTabs.value = newTabs.value.filter(item => item.id !== tab.targetId);
     } else if (tab.kind === 'plugin') {
@@ -519,6 +531,7 @@ export function useUnifiedPreviewTabs(options: UseUnifiedPreviewTabsOptions) {
     taskTabs,
     openTaskPreview,
     openReviewPreview,
+    openFilesPreview,
     showPreviewPanel,
     togglePreviewPanel,
     closePreviewPanel,
@@ -527,9 +540,6 @@ export function useUnifiedPreviewTabs(options: UseUnifiedPreviewTabsOptions) {
     closeUnifiedTab,
     openFilePreviewInPanel,
     openPlanPreview,
-    fileTreeOpen,
-    openFileTree,
-    toggleFileTree,
     handleNewTabAction,
     resetSessionPages,
   };

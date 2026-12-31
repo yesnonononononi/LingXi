@@ -213,3 +213,37 @@ test('仅剩唯一空白页时关闭该标签，销毁页面并收起面板', as
   assert.equal(host.activeTabKey.value, '');
   assert.equal(host.previewPanelOpen.value, false);
 });
+
+test('空白浏览页点击「文件」卡片时原地替换为「文件预览」标签并单实例复用', async t => {
+  installDesktopProjectPageBridge(t);
+  const {host, tabs, closeCalls} = buildHost([{url: ''}]);
+  await nextTick();
+  assert.equal(host.activeTabKey.value, 'page:page-1');
+
+  host.handleNewTabAction({type: 'files', tabId: ''});
+  await nextTick();
+
+  assert.deepEqual(closeCalls, ['page-1'], '被替换的空白浏览页应同步关闭');
+  assert.equal(tabs.value.length, 0);
+  assert.deepEqual(host.unifiedTabs.value.map(tab => ({key: tab.key, kind: tab.kind, title: tab.title})), [
+    {key: 'files:workspace', kind: 'files', title: 'filePreview.filesTabTitle'},
+  ]);
+  assert.equal(host.activeTabKey.value, 'files:workspace');
+
+  // 再开一张空白页后再次点击「文件」卡片：顶掉空白页并复用已有「文件预览」标签
+  host.createNewTab();
+  await nextTick();
+  assert.deepEqual(host.unifiedTabs.value.map(tab => tab.key), ['files:workspace', 'page:page-2']);
+
+  host.handleNewTabAction({type: 'files', tabId: ''});
+  await nextTick();
+  assert.deepEqual(closeCalls, ['page-1', 'page-2']);
+  assert.deepEqual(host.unifiedTabs.value.map(tab => tab.key), ['files:workspace']);
+  assert.equal(host.activeTabKey.value, 'files:workspace');
+
+  const filesTab = host.unifiedTabs.value[0]!;
+  host.closeUnifiedTab(filesTab);
+  await nextTick();
+  assert.deepEqual(host.unifiedTabs.value, []);
+  assert.equal(host.previewPanelOpen.value, false);
+});

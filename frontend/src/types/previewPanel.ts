@@ -1,7 +1,7 @@
 import type {InjectionKey} from 'vue';
 import type {PromptCardData} from './chat';
 
-export type PreviewTabKind = 'file' | 'page' | 'plan' | 'task' | 'review' | 'new' | 'plugin';
+export type PreviewTabKind = 'file' | 'files' | 'page' | 'plan' | 'task' | 'review' | 'new' | 'plugin';
 
 export interface UnifiedPreviewTab {
   /** 全局唯一 Tab 键：`<kind>:<targetId>`（plugin 为 `plugin:<pluginId>:<id>`） */
@@ -56,6 +56,12 @@ export interface TaskPreviewTab {
 
 /** 工作区 Diff 审查标签：面板内固定工作台（工具栏「审查」卡片入口）。 */
 export interface ReviewPreviewTab {
+  id: string;
+  title: string;
+}
+
+/** 工作区文件预览标签：左树右内容固定工作台（工具栏「文件」卡片入口）。 */
+export interface FilesPreviewTab {
   id: string;
   title: string;
 }

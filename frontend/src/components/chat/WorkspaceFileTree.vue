@@ -1,7 +1,6 @@
 <script setup lang="ts">
-import {computed, inject} from 'vue';
+import {computed} from 'vue';
 import {useWorkspaceFileTree, type FileTreeRow} from '../../composables/useWorkspaceFileTree';
-import {FILE_PREVIEW_KEY} from '../../types/filePreview';
 import {useI18n} from '../../i18n';
 import {useContextMenu} from '../../composables/useContextMenu';
 import {resolveLocalFileMenuItems} from '../../utils/contextMenu';
@@ -10,10 +9,10 @@ import LxSkeleton from '../common/LxSkeleton.vue';
 import LxInput from '../common/LxInput.vue';
 
 /**
- * 预览面板右侧的工作区目录树。
+ * 「文件预览」标签左侧的工作区目录树。
  *
- * <p>打开动作走宿主注入的 `FILE_PREVIEW_KEY`（ChatView 的包装入口）—— 树只负责「选」，
- * 文件内容、行定位、差异档位全部复用普通文件标签，不在这里复制一套渲染。</p>
+ * <p>树只负责「选」与本地文件定位，选中路径通过 `selectFile` 上报给宿主在右侧预览区渲染，
+ * 不在这里复制一套文件渲染逻辑。</p>
  */
 const props = defineProps<{
   sessionId?: string | number | null;
@@ -27,10 +26,10 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'toggleTree'): void;
+  (e: 'selectFile', path: string): void;
 }>();
 
 const { t } = useI18n();
-const openFilePreview = inject(FILE_PREVIEW_KEY, null);
 const { openCommandMenu } = useContextMenu();
 
 const sessionId = (): string => String(props.sessionId ?? '');
@@ -52,8 +51,7 @@ const treeHint = computed<string>(() => {
 });
 
 const openFile = (path: string): void => {
-  if (!openFilePreview) return;
-  openFilePreview({sessionId: props.sessionId ?? undefined, path});
+  emit('selectFile', path);
 };
 
 const revealTreeRow = async (path: string): Promise<void> => {
@@ -93,10 +91,9 @@ const handleRowContextMenu = (event: MouseEvent, row: FileTreeRow): void => {
         :aria-label="t('fileBrowser.hideTree')"
         @click="emit('toggleTree')"
       >
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-          <path stroke-linecap="round" d="M4 6v12" />
-          <path stroke-linecap="round" stroke-linejoin="round" d="m9.5 8.5 3.5 3.5-3.5 3.5" />
-          <path stroke-linecap="round" stroke-linejoin="round" d="m14.5 8.5 3.5 3.5-3.5 3.5" />
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+          <rect x="3" y="3" width="18" height="18" rx="2.5" stroke-width="1.8" />
+          <line x1="9" y1="3" x2="9" y2="21" stroke-width="1.8" />
         </svg>
       </button>
       <div class="tree-filter">
@@ -170,14 +167,14 @@ const handleRowContextMenu = (event: MouseEvent, row: FileTreeRow): void => {
   width: min(320px, 45%);
   min-width: 150px;
   min-height: 0;
-  border-left: 1px solid var(--file-line, var(--lx-border-subtle));
+  border-right: 1px solid var(--file-line, var(--lx-border-subtle));
   background: var(--file-bg, var(--lx-surface));
 }
 .tree-head {
   display: flex;
   align-items: center;
   gap: 6px;
-  margin: 10px 10px 6px;
+  padding: 10px 10px 6px;
 }
 .tree-filter {
   display: flex;
@@ -190,16 +187,16 @@ const handleRowContextMenu = (event: MouseEvent, row: FileTreeRow): void => {
   border: 1px solid var(--file-line, var(--lx-border-subtle));
   background: var(--file-tab, var(--lx-surface-sunken));
 }
-/* 收展按钮在筛选框外侧：任何标签页下都能一键收起，不必先点开某个文件 */
+/* 收展按钮固定在左侧顶角：与收起后的展开按钮同坐标，点按收展光标零位移 */
 .tree-collapse {
   display: grid;
   place-items: center;
-  width: 22px;
-  height: 22px;
+  width: 28px;
+  height: 28px;
   flex-shrink: 0;
   padding: 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: 8px;
   background: transparent;
   color: var(--file-muted, var(--lx-text-muted));
   cursor: pointer;
@@ -209,8 +206,8 @@ const handleRowContextMenu = (event: MouseEvent, row: FileTreeRow): void => {
   color: var(--file-ink, var(--lx-text-primary));
 }
 .tree-collapse svg {
-  width: 15px;
-  height: 15px;
+  width: 16px;
+  height: 16px;
 }
 .tree-filter:focus-within {
   border-color: var(--file-focus, var(--lx-text-faint));
