@@ -49,6 +49,11 @@ public class SshTunnelRegistry {
                 log.debug("关闭 SSH 端口转发失败: {}", e.getMessage());
             }
             session.close(true);
+            stopClient();
+        }
+
+        /** 停掉持有会话的客户端，把它的 IO 线程一起收尾。 */
+        void stopClient() {
             if (client.isStarted()) {
                 client.stop();
             }
@@ -79,7 +84,10 @@ public class SshTunnelRegistry {
                     new SshdSocketAddress("127.0.0.1", 0),
                     new SshdSocketAddress("127.0.0.1", remotePort));
             int localPort = tracker.getBoundAddress().getPort();
-            tunnels.put(key, new Tunnel(client, session, tracker, localPort));
+            Tunnel tunnel = new Tunnel(client, session, tracker, localPort);
+            tunnels.put(key, tunnel);
+            // 会话自己断掉时（空闲超时、对端关闭、网络中断）台账必须跟着撤销，否则死条目越攒越多
+            session.addCloseFutureListener(closed -> releaseClosedSession(key, tunnel));
             return localPort;
         } catch (IOException e) {
             if (tracker != null) {
@@ -109,6 +117,24 @@ public class SshTunnelRegistry {
             if (!key.equals(keepKey)) {
                 close(key);
             }
+        }
+    }
+
+    /** 该主机当前是否还持有一条隧道；会话自然断开后必须为 {@code false}。 */
+    boolean holds(String key) {
+        return tunnels.containsKey(key);
+    }
+
+    /**
+     * 会话自己断了：把这条台账摘掉并停掉它的客户端。
+     *
+     * <p>条目已被 {@link #close(String)} 摘走、或同一台主机已换了新隧道时，
+     * {@code remove(key, tunnel)} 取不到旧对象，这里就什么都不做 —— 既不误删新隧道，也不重复释放。</p>
+     */
+    private void releaseClosedSession(String key, Tunnel tunnel) {
+        if (tunnels.remove(key, tunnel)) {
+            log.debug("SSH 隧道会话已断开，已从台账摘除: {}", key);
+            tunnel.stopClient();
         }
     }
 
