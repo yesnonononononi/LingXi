@@ -1960,7 +1960,6 @@ export const messages: MessageSchema = {
     model3dPlugin: {
       name: '3D 模型',
       description: '在预览面板中交互查看与轻量编辑 3D 模型（GLB / GLTF / FBX / OBJ / STL）。',
-      commandDesc: '在预览面板中打开 3D 模型查看与轻量编辑器',
       defaultTabTitle: '3D 模型',
       newTabCardTitle: '3D 模型',
       newTabCardTooltip: '3D 模型：交互查看与轻量编辑 GLB / GLTF / FBX / OBJ / STL',
@@ -5240,7 +5239,6 @@ export const messages: MessageSchema = {
     model3dPlugin: {
       name: '3D Models',
       description: 'View and lightly edit 3D models (GLB / GLTF / FBX / OBJ / STL) in the preview panel.',
-      commandDesc: 'Open the 3D model viewer and lightweight editor in the preview panel',
       defaultTabTitle: '3D model',
       newTabCardTitle: '3D model',
       newTabCardTooltip: '3D model: view and lightly edit GLB / GLTF / FBX / OBJ / STL',

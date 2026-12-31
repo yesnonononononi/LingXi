@@ -12,7 +12,6 @@ interface HostI18n {
 export const FALLBACK_MESSAGES: Readonly<Record<string, string>> = {
   'model3dPlugin.name': '3D 模型',
   'model3dPlugin.description': '在预览面板中交互查看与轻量编辑 3D 模型（GLB / GLTF / FBX / OBJ / STL）。',
-  'model3dPlugin.commandDesc': '在预览面板中打开 3D 模型查看与轻量编辑器',
   'model3dPlugin.defaultTabTitle': '3D 模型',
   'model3dPlugin.newTabCardTitle': '3D 模型',
   'model3dPlugin.newTabCardTooltip': '3D 模型：交互查看与轻量编辑 GLB / GLTF / FBX / OBJ / STL',
