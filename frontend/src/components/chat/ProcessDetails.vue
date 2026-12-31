@@ -115,10 +115,30 @@ interface ProcessRow {
 }
 
 /**
- * 首次挂载时已存在的行随外层过程段一起展开，不再叠加入场动画，
- * 避免与外层 CollapseTransition 的高度测量互相打架导致内部行向上挤压。
+ * 入场动画领取表：一条工具行的入场动画在它自己的生命周期里只发一次。
+ *
+ * <p>谁置位：工具行 renderer 挂载时调用 {@link claimToolRowEntrance}；谁清除：只随本过程段实例销毁。
+ * 初始就存在的行预先登记 —— 它们随外层过程段一起展开，再叠入场动画会与外层 CollapseTransition
+ * 的高度测量互相打架导致内部行向上挤压。</p>
  */
-const initialRowKeys = new Set(props.items.map(item => item.id));
+const entranceClaimedRowIds = new Set(props.items.map(item => item.id));
+
+/**
+ * 领取本行的一次入场动画。
+ *
+ * <p>发放依据是「这条 id 领过没有」，不是「轮次还在不在跑」：过程行超过
+ * {@link PROCESS_VIRTUALIZE_THRESHOLD} 后由 VirtualList 卸载离屏行，滚回视口时 renderer 是全新实例。
+ * 若按轮次推导判据，重挂载会重播 `0fr → 1fr` 的行高展开：半截行高被虚拟列表量进行高缓存，
+ * 还会逐帧推动滚动锚点。领过之后，卸载重挂载一律以完整行高静默进入。</p>
+ *
+ * @param id 行 id
+ * @returns 首次挂载且轮次仍在跑时为 true
+ */
+const claimToolRowEntrance = (id: string): boolean => {
+  if (entranceClaimedRowIds.has(id)) return false;
+  entranceClaimedRowIds.add(id);
+  return props.isRunningTurn;
+};
 
 /**
  * 托管工具行与思考行的展开状态：虚拟滚动卸载离屏行、再滚回视口时展开态不会丢失。
@@ -156,7 +176,7 @@ function buildRowProps(spec: ProcessRendererSpec, item: ImageProcessItem): Recor
         sessionId: props.sessionId,
         fileEdits: props.fileEdits,
         isRunningTurn: props.isRunningTurn,
-        animateEntrance: props.isRunningTurn && !initialRowKeys.has(item.id),
+        claimEntrance: () => claimToolRowEntrance(item.id),
         expanded: expandedRowIds.value.has(item.id),
         onToggleExpanded: (next: boolean) => setRowExpanded(item.id, next),
         ...(spec.matched !== undefined ? {matched: spec.matched} : {}),

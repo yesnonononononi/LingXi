@@ -53,8 +53,8 @@ const props = defineProps<{
   fileEdits?: ChatMessage['fileEdits'];
   /** 轮次是否仍在运行（保留供扩展槽位使用）。 */
   isRunningTurn?: boolean;
-  /** 仅当过程详情已展开后新流式到达的工具行才播放入场动画，随外层一起展开的既有行不叠加。 */
-  animateEntrance?: boolean;
+  /** 领取本行的一次入场动画：同一行 id 只有首次挂载能领到（由 ProcessDetails 按 id 托管）。 */
+  claimEntrance?: () => boolean;
   /** 虚拟列表托管的展开态（未传时回落组件本地 ref，独立使用与单测零侵入）。 */
   expanded?: boolean;
   /** 虚拟列表托管的展开切换回调。 */
@@ -62,7 +62,8 @@ const props = defineProps<{
 }>();
 
 const tool = computed(() => props.item.tool);
-const isLiveMount = props.animateEntrance === true;
+/** 入场动画只在首次挂载领一次；播完即摘掉 data-tool-live，不留常驻 will-change。 */
+const isLiveMount = ref(props.claimEntrance?.() === true);
 const isExternal = computed(() => tool.value?.isExternal === true);
 const displayToolName = computed(() => (
   !tool.value ? '' : (isExternal.value ? tool.value.toolName : resolveToolRenderName(tool.value.toolName))
@@ -151,6 +152,7 @@ const menuItems = computed<ActionMenuItem[]>(() => {
     data-slot="process-tool"
     class="w-full"
     :data-tool-live="isLiveMount ? 'true' : undefined"
+    @animationend.self="isLiveMount = false"
   >
     <!-- 普通工具调用 -->
     <div class="w-full">

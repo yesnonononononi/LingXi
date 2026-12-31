@@ -244,6 +244,9 @@ html[data-tool-row-motion="none"] [data-slot="process-tool"][data-tool-live="tru
   .lx-thinking-hourglass .lx-hourglass-sand-bottom {
     animation: none !important;
     filter: none !important;
+    /* 动效被降级时 animationend 不会触发，data-tool-live 会留在节点上：这里把 will-change 一并归零，
+       与 `data-tool-row-motion="none"` 的处置保持一致。 */
+    will-change: auto !important;
   }
 
   .lx-thought-preview-fade-enter-active,
