@@ -33,6 +33,15 @@ export const resolvePreviewPath = (path: string, rootDir?: string | null): strin
 };
 
 /**
+ * 同一个文件的判定口径：摊成正斜杠并忽略大小写（Windows 上盘符与目录名不区分大小写）。
+ *
+ * <p>“源码跳转发现定义就在当前文件”与“历史回退发现上一跳就在当前文件”必须同一个判据，
+ * 否则一处当同文件、另一处当跳文件，回退就会白白多读一遍盘。</p>
+ */
+export const isSamePreviewFile = (a: string, b: string): boolean =>
+  a.replace(/\\/g, '/').toLowerCase() === b.replace(/\\/g, '/').toLowerCase();
+
+/**
  * 绝对地址在给定工作目录内的相对路径（工作区目录树高亮用）。
  *
  * <p>同源判断忽略大小写：Windows 上盘符与目录名不区分大小写，严格比较会把同一个文件判成两个。

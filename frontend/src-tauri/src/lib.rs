@@ -6,6 +6,7 @@
 mod backend;
 mod browser_mcp;
 mod browser_settings;
+mod code_navigation;
 mod desktop_behavior;
 #[cfg(windows)]
 mod embedded_jvm;
@@ -40,6 +41,7 @@ use tauri_plugin_opener::OpenerExt;
 use crate::backend::{BackendManager, BootReport};
 use crate::browser_mcp::BrowserMcpManager;
 use crate::browser_settings::{BrowserDataInfo, BrowserSettings, BrowserSettingsStore};
+use crate::code_navigation::{CodeDefinitionRequest, CodeDefinitionResult};
 use crate::desktop_behavior::{DesktopBehavior, DesktopBehaviorStore};
 use crate::file_preview::{
     FilePreviewIpcRequest, FilePreviewManager, FilePreviewPayload, MaterializedAttachment,
@@ -628,6 +630,16 @@ async fn file_preview_search(
 ) -> Result<NativeFileResult<WorkspaceSearchResult>, String> {
     ensure_main(&webview)?;
     Ok(state.file_preview.search_files(request).await)
+}
+
+#[tauri::command]
+async fn file_preview_resolve_definitions(
+    webview: Webview,
+    state: State<'_, AppState>,
+    request: CodeDefinitionRequest,
+) -> Result<NativeFileResult<CodeDefinitionResult>, String> {
+    ensure_main(&webview)?;
+    Ok(state.file_preview.resolve_code_definitions(request).await)
 }
 
 #[tauri::command]
@@ -1814,6 +1826,7 @@ pub fn run() {
             file_preview_reveal,
             file_preview_list_dir,
             file_preview_search,
+            file_preview_resolve_definitions,
             file_preview_read_attachment,
             file_preview_read_image,
             file_preview_open_session_attachment,

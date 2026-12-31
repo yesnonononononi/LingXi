@@ -37,6 +37,8 @@ import type {
   UserFileSaveResult,
 } from './platform';
 import type {
+  CodeDefinitionRequest,
+  CodeDefinitionResult,
   FilePreviewIpcRequest,
   FilePreviewPayload,
   MentionFileReadRequest,
@@ -88,6 +90,7 @@ export const SHELL_CMD = {
   filePreviewReveal: 'file_preview_reveal',
   filePreviewListDir: 'file_preview_list_dir',
   filePreviewSearch: 'file_preview_search',
+  filePreviewResolveDefinitions: 'file_preview_resolve_definitions',
   filePreviewReadAttachment: 'file_preview_read_attachment',
   filePreviewReadImage: 'file_preview_read_image',
   filePreviewOpenSessionAttachment: 'file_preview_open_session_attachment',
@@ -430,6 +433,8 @@ export function installTauriMainBridge(): void {
       invoke<NativeFileResult<WorkspaceDirListing>>(SHELL_CMD.filePreviewListDir, {request}),
     searchPreviewFiles: (request: WorkspaceSearchRequest) =>
       invoke<NativeFileResult<WorkspaceSearchResult>>(SHELL_CMD.filePreviewSearch, {request}),
+    resolveCodeDefinitions: (request: CodeDefinitionRequest) =>
+      invoke<NativeFileResult<CodeDefinitionResult>>(SHELL_CMD.filePreviewResolveDefinitions, {request}),
     readWorkspaceAttachment: async (request: MentionFileReadRequest) => {
       const res = await invoke<NativeFileResult<WorkspaceAttachmentReadResult>>(
         SHELL_CMD.filePreviewReadAttachment,

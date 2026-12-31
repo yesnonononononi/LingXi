@@ -12,7 +12,7 @@ const messages = {
     edit: '编辑', cancel: '取消', save: '保存', saving: '正在保存…', saved: '已保存',
     loading: '正在加载个性化设置…', retry: '重新加载', loadError: '无法读取个性化设置',
     contractError: '个性化配置或回复风格数据不完整，请检查后端接口',
-    shortcuts: '快捷键', shortcutsHint: '点击右侧按键后按下组合键即可录制（Esc 取消）。除发送键外都必须带 Ctrl 或 Alt。',
+    shortcuts: '快捷键', shortcutsHint: '点击右侧按键后按下组合键即可录制（Esc 取消）。除发送键与功能键（F1~F12）外都必须带 Ctrl 或 Alt。',
     shortcutRecording: '请按下组合键…', shortcutReset: '恢复默认', shortcutConflict: '快捷键冲突',
     shortcutResetAll: '全部恢复默认',
     shortcutProblems: {
@@ -23,6 +23,7 @@ const messages = {
       toggleSettings: '打开/关闭设置页', newSession: '新建会话',
       sendMessage: '发送消息', insertNewline: '输入框换行',
       interruptAndSend: '打断当前执行并发送',
+      goToDefinition: '跳转到定义', goToDefinitionBack: '返回上一处代码跳转',
     } as Record<string, string>,
     shortcutScopes: { global: '全局', input: '输入框' } as Record<string, string>,
     shortcutBuiltinGroup: '内置动作',
@@ -57,7 +58,7 @@ const messages = {
     edit: 'Edit', cancel: 'Cancel', save: 'Save', saving: 'Saving…', saved: 'Saved',
     loading: 'Loading personalization…', retry: 'Reload', loadError: 'Unable to load personalization',
     contractError: 'Personalization or response style data is incomplete. Check the backend API.',
-    shortcuts: 'Keyboard shortcuts', shortcutsHint: 'Click a key field and press the combination (Esc cancels). Everything except the send key needs Ctrl or Alt.',
+    shortcuts: 'Keyboard shortcuts', shortcutsHint: 'Click a key field and press the combination (Esc cancels). Everything except the send key and function keys (F1–F12) needs Ctrl or Alt.',
     shortcutRecording: 'Press a combination…', shortcutReset: 'Reset', shortcutConflict: 'Shortcut conflict',
     shortcutResetAll: 'Reset all',
     shortcutProblems: {
@@ -68,6 +69,7 @@ const messages = {
       toggleSettings: 'Toggle settings', newSession: 'New chat',
       sendMessage: 'Send message', insertNewline: 'Insert line break',
       interruptAndSend: 'Interrupt the running turn and send',
+      goToDefinition: 'Go to definition', goToDefinitionBack: 'Navigate back to the previous location',
     } as Record<string, string>,
     shortcutScopes: { global: 'Global', input: 'Input' } as Record<string, string>,
     shortcutBuiltinGroup: 'Built-in actions',

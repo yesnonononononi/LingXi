@@ -19,6 +19,8 @@ export const SHORTCUT_ACTIONS = [
   'sendMessage',
   'insertNewline',
   'interruptAndSend',
+  'goToDefinition',
+  'goToDefinitionBack',
 ] as const;
 
 export type ShortcutAction = (typeof SHORTCUT_ACTIONS)[number];
@@ -40,7 +42,9 @@ export type ShortcutScope = 'global' | 'input';
 export type ShortcutMap = Record<string, string>;
 
 /** 需要窗口级监听分发的动作：与 {@link SHORTCUT_SCOPES} 中的 `global` 一一对应。 */
-export type GlobalShortcutAction = 'toggleSidebar' | 'togglePreview' | 'toggleSettings' | 'newSession';
+export type GlobalShortcutAction =
+  | 'toggleSidebar' | 'togglePreview' | 'toggleSettings' | 'newSession'
+  | 'goToDefinition' | 'goToDefinitionBack';
 
 export const SHORTCUT_SCOPES: Record<ShortcutAction, ShortcutScope> = {
   toggleSidebar: 'global',
@@ -50,6 +54,8 @@ export const SHORTCUT_SCOPES: Record<ShortcutAction, ShortcutScope> = {
   sendMessage: 'input',
   insertNewline: 'input',
   interruptAndSend: 'input',
+  goToDefinition: 'global',
+  goToDefinitionBack: 'global',
 };
 
 /** 全局分发只走这几个动作；新增动作时若漏了这里，它会被静默当成输入框专用。 */
@@ -65,6 +71,9 @@ export const DEFAULT_SHORTCUTS: ShortcutMap = {
   sendMessage: 'Enter',
   insertNewline: 'Shift+Enter',
   interruptAndSend: 'Mod+Enter',
+  // 预览面板源码跳转：Mod+B 已是侧边栏开关，跳转改用功能键
+  goToDefinition: 'F12',
+  goToDefinitionBack: 'Alt+ArrowLeft',
 };
 
 /** 内置动作的展示名（设置页优先用 i18n 文案，这里只是无文案时的兜底）。 */
@@ -76,6 +85,8 @@ const HOST_SHORTCUT_LABELS: Record<ShortcutAction, string> = {
   sendMessage: '发送消息',
   insertNewline: '输入框换行',
   interruptAndSend: '打断当前执行并发送',
+  goToDefinition: '跳转到定义',
+  goToDefinitionBack: '返回上一处代码跳转',
 };
 
 /** 动作归属：`host` 表示宿主内置，其余值一律是插件 id。 */
@@ -115,10 +126,16 @@ const MODIFIER_TOKENS = new Set(['mod', 'ctrl', 'control', 'cmd', 'command', 'me
 const ALT_TOKENS = new Set(['alt', 'option', '⌥']);
 const SHIFT_TOKENS = new Set(['shift', '⇧']);
 
+/** 功能键：自带独立语义，不需要再配修饰键。 */
+const FUNCTION_KEYS = [
+  'F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8', 'F9', 'F10', 'F11', 'F12',
+] as const;
+
 /** 具名键：单个字符以外的键必须出现在这里，否则判为不可解析（防止把拼错的键名存进去）。 */
 const NAMED_KEYS = [
   'Enter', 'Escape', 'Tab', 'Space', 'Backspace', 'Delete', 'Insert',
   'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown',
+  ...FUNCTION_KEYS,
 ] as const;
 
 const NAMED_KEY_BY_LOWER = new Map<string, string>(NAMED_KEYS.map(name => [name.toLowerCase(), name]));
@@ -241,7 +258,7 @@ export function shortcutFromEvent(event: ShortcutKeyEvent): string | null {
 /**
  * 校验一个绑定是否可用。
  *
- * <p>除输入框里的 Enter 之外，一律要求带 Mod 或 Alt：Shift+字母 在输入框里就是「打个大写」，
+ * <p>除输入框里的 Enter 与功能键之外，一律要求带 Mod 或 Alt：Shift+字母 在输入框里就是「打个大写」，
  * 允许它等于把正常输入当成快捷键。Shift 不算命令修饰键。</p>
  */
 export function validateShortcutText(text: string | null | undefined, scope: ShortcutScope): ShortcutProblem | null {
@@ -250,6 +267,7 @@ export function validateShortcutText(text: string | null | undefined, scope: Sho
   if (!binding) return 'unparsable';
   if (binding.mod || binding.alt) return null;
   if (binding.key === 'Enter' && scope === 'input') return null;
+  if ((FUNCTION_KEYS as readonly string[]).includes(binding.key)) return null;
   return 'needs-modifier';
 }
 

@@ -165,6 +165,38 @@ export interface WorkspaceSearchResult {
   partial: boolean;
 }
 
+/** L1 按需代码定义查找入参（`Ctrl+B` / `Ctrl+Click`）。 */
+export interface CodeDefinitionRequest {
+  sessionId?: string;
+  workspaceId?: string;
+  baseUrl?: string;
+  workspaceDir?: string;
+  currentFilePath: string;
+  symbol?: string;
+  importHints?: string[];
+  directImportPath?: string;
+}
+
+/** 单条代码定义候选结果。 */
+export interface CodeDefinitionHit {
+  /** 目标文件绝对路径（正斜杠）。 */
+  path: string;
+  /** 相对工作区路径（用于候选列表展示）。 */
+  relativePath: string;
+  /** 定义所在行号（1 起）。 */
+  line: number;
+  /** 定义行代码摘要。 */
+  preview: string;
+  /** 排序权重（越大越靠前）。 */
+  score: number;
+}
+
+export interface CodeDefinitionResult {
+  items: CodeDefinitionHit[];
+  truncated: boolean;
+  partial: boolean;
+}
+
 export interface MentionFileReadRequest {
   sessionId?: string;
   workspaceId?: string;

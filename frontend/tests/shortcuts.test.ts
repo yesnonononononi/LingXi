@@ -56,6 +56,8 @@ test('默认绑定覆盖全部动作，预览面板仍是历史行为 Ctrl+\\', 
   assert.equal(DEFAULT_SHORTCUTS.togglePreview, 'Mod+\\');
   assert.equal(DEFAULT_SHORTCUTS.sendMessage, 'Enter');
   assert.equal(DEFAULT_SHORTCUTS.insertNewline, 'Shift+Enter');
+  // 跳转定义不能再占 Mod+B：那是侧边栏开关的默认键
+  assert.equal(DEFAULT_SHORTCUTS.goToDefinition, 'F12');
   // 全局分发清单必须与 scope 声明一致：漏一个动作，那个键就静默失效
   assert.deepEqual([...GLOBAL_SHORTCUT_ACTIONS].sort(),
     SHORTCUT_ACTIONS.filter(action => SHORTCUT_SCOPES[action] === 'global').sort());
@@ -118,6 +120,11 @@ test('非法绑定被拦：普通键必须带 Mod 或 Alt，输入框里的 Ente
   assert.equal(validateShortcutText('Enter', 'input'), null);
   assert.equal(validateShortcutText('Shift+Enter', 'input'), null);
   assert.equal(validateShortcutText('Mod+Enter', 'input'), null);
+  // 功能键自带独立语义：不需要修饰键就能录制与匹配
+  assert.equal(validateShortcutText('F12', 'global'), null);
+  assert.equal(canonicalShortcutText('f12'), 'F12');
+  assert.equal(matchesShortcut(press({key: 'F12'}), 'F12'), true);
+  assert.equal(matchesShortcut(press({key: 'F12', ctrlKey: true}), 'F12'), false);
 });
 
 test('展示文案按平台切换符号', () => {

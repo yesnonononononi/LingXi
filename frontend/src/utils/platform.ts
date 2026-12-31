@@ -6,6 +6,8 @@
  */
 
 import type {
+  CodeDefinitionRequest,
+  CodeDefinitionResult,
   FilePreviewIpcRequest,
   FilePreviewPayload,
   MentionFileReadRequest,
@@ -311,6 +313,8 @@ export interface DesktopAPI {
   listPreviewDir?: (request: WorkspaceDirRequest) => Promise<NativeFileResult<WorkspaceDirListing>>;
   /** 工作区目录树筛选：按文件名递归搜索工作区。 */
   searchPreviewFiles?: (request: WorkspaceSearchRequest) => Promise<NativeFileResult<WorkspaceSearchResult>>;
+  /** L1 按需代码定义解析（Ctrl+B / Ctrl+Click 跳转）。 */
+  resolveCodeDefinitions?: (request: CodeDefinitionRequest) => Promise<NativeFileResult<CodeDefinitionResult>>;
   /** @ 引用读取工作区文档/文本附件字节，交由后端上传与解析。 */
   readWorkspaceAttachment?: (request: MentionFileReadRequest) => Promise<NativeFileResult<WorkspaceAttachmentReadResult>>;
   /** @ 引用读取工作区图片字节。 */

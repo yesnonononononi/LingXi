@@ -30,10 +30,11 @@ import {
   keymap,
   lineNumbers,
   type DecorationSet,
+  type KeyBinding,
   type Panel,
   type ViewUpdate,
 } from '@codemirror/view';
-import {bracketMatching, foldGutter, foldKeymap} from '@codemirror/language';
+import {bracketMatching, foldGutter, foldKeymap, syntaxTree} from '@codemirror/language';
 import {
   SearchQuery,
   closeSearchPanel,
@@ -49,8 +50,15 @@ import {
 import {defaultKeymap} from '@codemirror/commands';
 import {t} from '../../i18n';
 import {buildCodeMirrorTheme, loadCodeMirrorLanguage} from '../../utils/codeMirrorLang';
+import {resolveBackendOrigin} from '../../utils/apiConfig';
+import {isSamePreviewFile} from '../../utils/filePreviewPath';
+import {extractCodeJumpTarget, extractImportHints, findLocalDefinitions, type CodeJumpTarget} from '../../utils/codeNavigation';
+import {parseShortcut} from '../../utils/shortcuts';
+import {toast} from '../../composables/useToast';
+import {useShortcuts} from '../../composables/useShortcuts';
+import FileExtensionIcon from './FileExtensionIcon.vue';
 import InlineLineCommentEditor from './InlineLineCommentEditor.vue';
-import type {FilePreviewTab} from '../../types/filePreview';
+import type {CodeDefinitionHit, FilePreviewTab} from '../../types/filePreview';
 import type {LineCommentRange} from '../../types/lineReview';
 
 /**
@@ -68,9 +76,15 @@ const props = withDefaults(defineProps<{
   commentedRanges?: readonly LineCommentRange[];
   /** 当前正在编辑的评论区间与初稿：非空时在该区间末行下方嵌出内联输入框。 */
   editingComment?: { range: LineCommentRange; initial: string } | null;
+  /** 工作区根目录：供 L1 定义跳转定位工作区。 */
+  workspaceDir?: string | null;
+  /** 当前会话 ID：工作区目录缺失时用于回查会话工作区。 */
+  sessionId?: string | number | null;
 }>(), {
   commentedRanges: () => [],
   editingComment: null,
+  workspaceDir: null,
+  sessionId: null,
 });
 
 const emit = defineEmits<{
@@ -79,6 +93,10 @@ const emit = defineEmits<{
   (e: 'save-comment', payload: { range: LineCommentRange; comment: string }): void;
   (e: 'remove-comment'): void;
   (e: 'cancel-comment'): void;
+  /** 跨文件或记录历史栈的源码定义跳转。 */
+  (e: 'navigate-file', payload: { path: string; line: number; fromPath?: string; fromLine?: number; sameFile?: boolean }): void;
+  /** 返回上一处跳转位置（Alt+←）。 */
+  (e: 'navigate-back'): void;
 }>();
 
 const appContext = getCurrentInstance()?.appContext ?? null;
@@ -125,6 +143,50 @@ const rangeByStart = computed(() => {
 
 /** 正在短暂闪烁的目标行（单行跳转或非区间跳转时使用）。 */
 const flashRange = ref<LineCommentRange | null>(null);
+
+/** 多候选定义跳转浮层状态。 */
+const defMenu = ref<{
+  symbol: string;
+  items: CodeDefinitionHit[];
+  partial: boolean;
+  activeIndex: number;
+  x: number;
+  y: number;
+  fromPath: string;
+  fromLine: number;
+} | null>(null);
+const defMenuRef = ref<HTMLElement | null>(null);
+let navSeq = 0;
+/** 跳转快捷键读设置页同一份绑定，不在这里另写一份键名。 */
+const shortcutRuntime = useShortcuts();
+const jumpKeymapCompartment = new Compartment();
+
+const closeDefMenu = (): void => {
+  defMenu.value = null;
+};
+
+const defMenuStyle = computed(() => {
+  const menu = defMenu.value;
+  if (!menu) return {};
+  const maxW = 420;
+  const maxH = 300;
+  const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
+  const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
+  const left = Math.max(8, Math.min(menu.x, vw - maxW - 12));
+  const top = menu.y + maxH > vh - 12 ? Math.max(8, menu.y - maxH - 12) : Math.max(8, menu.y + 8);
+  return { left: `${left}px`, top: `${top}px` };
+});
+
+const fileNameOfPath = (rawPath: string): string => {
+  const normalized = rawPath.replace(/\\/g, '/');
+  return normalized.split('/').pop() || rawPath;
+};
+
+const dirNameOfPath = (rawPath: string): string => {
+  const normalized = rawPath.replace(/\\/g, '/');
+  const slash = normalized.lastIndexOf('/');
+  return slash > 0 ? normalized.slice(0, slash) : '';
+};
 
 /**
  * 常亮行区间：来自跳转链接 / 行评论的带区间锚点（`endLine > line`）。
@@ -174,6 +236,27 @@ const visualStateField = StateField.define<PreviewVisualState>({
 const anchorRangeLineDeco = Decoration.line({class: 'cm-anchor-range-line'});
 const flashLineDeco = Decoration.line({class: 'cm-flash-line'});
 const editingLineDeco = Decoration.line({class: 'cm-editing-line'});
+
+/** 按住 Ctrl/⌘ 悬停在可跳转标识符或导入路径上时的下划线装饰。 */
+const setJumpLinkEffect = StateEffect.define<{ from: number; to: number } | null>();
+const jumpLinkDeco = Decoration.mark({class: 'cm-def-link'});
+const jumpLinkField = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
+  update(decorations, tr) {
+    if (tr.docChanged) return Decoration.none;
+    for (const effect of tr.effects) {
+      if (effect.is(setJumpLinkEffect)) {
+        const range = effect.value;
+        if (!range || range.to <= range.from || range.to > tr.state.doc.length) {
+          return Decoration.none;
+        }
+        return Decoration.set([jumpLinkDeco.range(range.from, range.to)]);
+      }
+    }
+    return decorations;
+  },
+  provide: field => EditorView.decorations.from(field),
+});
 
 class LineClassGutterMarker extends GutterMarker {
   readonly elementClass: string;
@@ -695,6 +778,7 @@ const syncLanguage = async (name: string): Promise<void> => {
 
 const syncDocument = (): void => {
   if (!viewRef) return;
+  closeDefMenu();
   const text = docContent.value;
   const currentKey = activeDocKey.value;
   const sameDoc = currentKey === lastActiveId;
@@ -723,17 +807,235 @@ const syncDocument = (): void => {
   });
 };
 
+// ==================== L1 定义跳转（F12 / Ctrl+Click） ====================
+
+const isModifierOnly = (event: MouseEvent | KeyboardEvent): boolean =>
+  (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey;
+
+const syntaxNodeNameAt = (state: EditorState, pos: number): string => {
+  try {
+    return syntaxTree(state).resolveInner(pos, 0).name;
+  } catch {
+    return '';
+  }
+};
+
+/**
+ * 光标处的跳转目标；`from`/`to` 为文档内绝对偏移（供下划线装饰使用）。
+ *
+ * <p>只读光标所在行：悬停时每次鼠标移动都要调用。import 提示是全文扫描，留给真的要跳的时候算。</p>
+ */
+const resolveJumpTargetAt = (
+  state: EditorState,
+  pos: number,
+): {target: CodeJumpTarget; from: number; to: number} | null => {
+  const nodeName = syntaxNodeNameAt(state, pos);
+  if (/Comment/i.test(nodeName)) return null;
+  const line = state.doc.lineAt(pos);
+  const target = extractCodeJumpTarget(line.text, pos - line.from);
+  if (!target) return null;
+  // 非导入路径的普通字符串字面量不误触发符号跳转
+  if (target.kind === 'symbol' && /String/i.test(nodeName)) return null;
+  return {target, from: line.from + target.from, to: line.from + target.to};
+};
+
+let lastHoverRange: { from: number; to: number } | null = null;
+const setHoverLinkRange = (view: EditorView | null, range: { from: number; to: number } | null): void => {
+  if (!view) return;
+  if (lastHoverRange?.from === range?.from && lastHoverRange?.to === range?.to) return;
+  lastHoverRange = range;
+  view.dispatch({effects: setJumpLinkEffect.of(range)});
+};
+
+const jumpLocallyToLine = (line: number): void => {
+  const view = viewRef;
+  if (!view) return;
+  const total = view.state.doc.lines;
+  const clamped = Math.max(1, Math.min(line, total));
+  const targetLine = view.state.doc.line(clamped);
+  view.dispatch({
+    selection: EditorSelection.cursor(targetLine.from),
+    effects: EditorView.scrollIntoView(targetLine.from, {y: 'center'}),
+  });
+  clearTimeout(flashTimer);
+  flashRange.value = {start: clamped, end: clamped};
+  dispatchVisualState();
+  flashTimer = setTimeout(() => {
+    flashTimer = undefined;
+    flashRange.value = null;
+    dispatchVisualState();
+  }, 1800);
+};
+
+const commitDefinitionHit = (hit: CodeDefinitionHit, fromPath: string, fromLine: number): void => {
+  closeDefMenu();
+  const normalizedTarget = hit.path.replace(/\\/g, '/');
+  const normalizedCurrent = fromPath.replace(/\\/g, '/');
+  const sameFile = isSamePreviewFile(hit.path, fromPath);
+  if (sameFile) {
+    jumpLocallyToLine(hit.line);
+    emit('navigate-file', {path: normalizedTarget, line: hit.line, fromPath: normalizedCurrent, fromLine, sameFile: true});
+    return;
+  }
+  emit('navigate-file', {path: normalizedTarget, line: hit.line, fromPath: normalizedCurrent, fromLine, sameFile: false});
+};
+
+const runGoToDefinition = async (pos: number, coords?: { x: number; y: number }): Promise<void> => {
+  const view = viewRef;
+  if (!view) return;
+  const resolved = resolveJumpTargetAt(view.state, pos);
+  if (!resolved) return;
+  const target = resolved.target;
+
+  const currentPath = active.value?.data?.path ?? active.value?.request.path ?? '';
+  const fromLine = view.state.doc.lineAt(pos).number;
+  const label = target.kind === 'import' ? target.rawPath : target.symbol;
+  const importHints = target.kind === 'symbol'
+    ? extractImportHints(docContent.value, target.symbol, fileName.value)
+    : [];
+  const anchor = coords ?? (() => {
+    const c = view.coordsAtPos(pos);
+    return c ? {x: c.left, y: c.bottom} : {x: 160, y: 160};
+  })();
+
+  const localHits: CodeDefinitionHit[] = target.kind === 'symbol'
+    ? findLocalDefinitions(docContent.value, target.symbol, fromLine).map(item => ({
+        path: currentPath.replace(/\\/g, '/'),
+        relativePath: fileName.value || fileNameOfPath(currentPath),
+        line: item.line,
+        preview: item.preview,
+        score: 160 + item.score * 10,
+      }))
+    : [];
+
+  // 无显式跨文件导入提示且当前文件已有定义：零 IPC 直接完成跳转
+  if (target.kind === 'symbol' && localHits.length > 0 && importHints.length === 0) {
+    if (localHits.length === 1) {
+      commitDefinitionHit(localHits[0], currentPath, fromLine);
+    } else {
+      defMenu.value = {
+        symbol: label,
+        items: localHits,
+        partial: false,
+        activeIndex: 0,
+        x: anchor.x,
+        y: anchor.y,
+        fromPath: currentPath,
+        fromLine,
+      };
+    }
+    return;
+  }
+
+  const seq = ++navSeq;
+  const resolver = window.desktopAPI?.resolveCodeDefinitions;
+  let remoteItems: CodeDefinitionHit[] = [];
+  let partial = false;
+  if (resolver && currentPath) {
+    try {
+      const res = await resolver({
+        sessionId: props.sessionId != null ? String(props.sessionId) : undefined,
+        baseUrl: resolveBackendOrigin(),
+        workspaceDir: props.workspaceDir ?? undefined,
+        currentFilePath: currentPath,
+        symbol: target.kind === 'symbol' ? target.symbol : '',
+        importHints,
+        directImportPath: target.kind === 'import' ? target.rawPath : undefined,
+      });
+      if (seq !== navSeq) return;
+      if (res.ok) {
+        remoteItems = res.data.items;
+        // 命中数触顶与服务端限时两种截断对用户是同一件事：结果可能不完整
+        partial = res.data.partial || res.data.truncated;
+      }
+    } catch (err) {
+      console.error('解析代码定义失败:', err);
+    }
+  }
+
+  if (seq !== navSeq) return;
+  const merged: CodeDefinitionHit[] = [];
+  const seen = new Set<string>();
+  const pushUnique = (hit: CodeDefinitionHit): void => {
+    const key = `${hit.path.replace(/\\/g, '/').toLowerCase()}:${hit.line}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    merged.push(hit);
+  };
+  for (const hit of remoteItems) pushUnique(hit);
+  for (const hit of localHits) pushUnique(hit);
+
+  if (merged.length === 0) {
+    toast(t('filePreview.definitionNotFound', {symbol: label}), 'info');
+    return;
+  }
+  if (merged.length === 1) {
+    commitDefinitionHit(merged[0], currentPath, fromLine);
+    return;
+  }
+  defMenu.value = {
+    symbol: label,
+    items: merged,
+    partial,
+    activeIndex: 0,
+    x: anchor.x,
+    y: anchor.y,
+    fromPath: currentPath,
+    fromLine,
+  };
+};
+
 const handleGlobalKeydown = (event: KeyboardEvent): void => {
   const view = viewRef;
   const host = hostRef.value;
-  if (!view || !host || host.offsetParent === null) return;
+  // 已被消费的按键（编辑器内快捷键命中）不再重复处理，否则同一次按键会执行两遍
+  if (!view || !host || host.offsetParent === null || event.defaultPrevented) return;
+
   const target = event.target instanceof Element ? event.target : null;
   const inPreviewPanel = !!target?.closest('.file-preview-panel') || target === document.body;
+  // 浮层挂在 body 上，焦点落在候选项时不算面板内
+  const inDefMenu = !!target && !!defMenuRef.value?.contains(target);
+  if (!inPreviewPanel && !inDefMenu) return;
+
+  if (defMenu.value) {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      closeDefMenu();
+      return;
+    }
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      defMenu.value.activeIndex = (defMenu.value.activeIndex + 1) % defMenu.value.items.length;
+      return;
+    }
+    if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      defMenu.value.activeIndex = (defMenu.value.activeIndex - 1 + defMenu.value.items.length) % defMenu.value.items.length;
+      return;
+    }
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      const chosen = defMenu.value.items[defMenu.value.activeIndex];
+      if (chosen) commitDefinitionHit(chosen, defMenu.value.fromPath, defMenu.value.fromLine);
+      return;
+    }
+  }
+
   if (!inPreviewPanel) return;
 
-  if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'f') {
+  if (isModifierOnly(event) && event.key.toLowerCase() === 'f') {
     event.preventDefault();
     openSearchPanel(view);
+    return;
+  }
+  if (shortcutRuntime.matches('goToDefinition', event)) {
+    event.preventDefault();
+    void runGoToDefinition(view.state.selection.main.head);
+    return;
+  }
+  if (shortcutRuntime.matches('goToDefinitionBack', event)) {
+    event.preventDefault();
+    emit('navigate-back');
     return;
   }
   if (event.key === 'F3') {
@@ -741,6 +1043,64 @@ const handleGlobalKeydown = (event: KeyboardEvent): void => {
     if (event.shiftKey) findPrevious(view);
     else findNext(view);
   }
+};
+
+/** 规范绑定文本（`Mod+B` / `F12` / `Alt+ArrowLeft`）→ CodeMirror 键名。 */
+const toCodeMirrorKey = (text: string | undefined): string | null => {
+  const binding = parseShortcut(text);
+  if (!binding) return null;
+  const parts: string[] = [];
+  if (binding.mod) parts.push('Mod');
+  if (binding.alt) parts.push('Alt');
+  if (binding.shift) parts.push('Shift');
+  parts.push(binding.key.length === 1 ? binding.key.toLowerCase() : binding.key);
+  return parts.join('-');
+};
+
+/**
+ * 编辑器内的跳转快捷键。
+ *
+ * <p>拿到就返回 true：CodeMirror 会 preventDefault，窗口那一份兜底随后被 defaultPrevented 拦下，
+ * 同一次按键只有一个赢家。</p>
+ */
+const jumpKeymap = (): KeyBinding[] => {
+  const bindings: KeyBinding[] = [];
+  const definitionKey = toCodeMirrorKey(shortcutRuntime.bindings.value.goToDefinition);
+  if (definitionKey) {
+    bindings.push({
+      key: definitionKey,
+      preventDefault: true,
+      run: view => {
+        void runGoToDefinition(view.state.selection.main.head);
+        return true;
+      },
+    });
+  }
+  const backKey = toCodeMirrorKey(shortcutRuntime.bindings.value.goToDefinitionBack);
+  if (backKey) {
+    bindings.push({
+      key: backKey,
+      preventDefault: true,
+      run: () => {
+        emit('navigate-back');
+        return true;
+      },
+    });
+  }
+  return bindings;
+};
+
+const handleGlobalKeyup = (event: KeyboardEvent): void => {
+  if (event.key === 'Control' || event.key === 'Meta') {
+    setHoverLinkRange(viewRef, null);
+  }
+};
+
+const handleGlobalPointerDown = (event: MouseEvent): void => {
+  if (!defMenu.value) return;
+  const target = event.target instanceof Node ? event.target : null;
+  if (target && defMenuRef.value?.contains(target)) return;
+  closeDefMenu();
 };
 
 onMounted(() => {
@@ -761,12 +1121,54 @@ onMounted(() => {
         createPanel: createCodeSearchPanel,
         scrollToMatch: range => EditorView.scrollIntoView(range, {y: 'center'}),
       }),
+      jumpKeymapCompartment.of(keymap.of(jumpKeymap())),
       keymap.of([...searchKeymap, ...foldKeymap, ...defaultKeymap]),
       visualStateField,
       previewDecorationsField,
+      jumpLinkField,
       themeCompartment.of(buildCodeMirrorTheme(props.isDark)),
       languageCompartment.of([]),
       EditorView.domEventHandlers({
+        mousemove(event, view) {
+          if (!isModifierOnly(event)) {
+            setHoverLinkRange(view, null);
+            return false;
+          }
+          const target = event.target instanceof Element ? event.target : null;
+          if (!target?.closest('.cm-content') || target.closest('.cm-inline-comment-widget')) {
+            setHoverLinkRange(view, null);
+            return false;
+          }
+          const pos = view.posAtCoords({x: event.clientX, y: event.clientY});
+          if (pos == null) {
+            setHoverLinkRange(view, null);
+            return false;
+          }
+          const jumpTarget = resolveJumpTargetAt(view.state, pos);
+          setHoverLinkRange(view, jumpTarget ? {from: jumpTarget.from, to: jumpTarget.to} : null);
+          return false;
+        },
+        mouseleave(_event, view) {
+          setHoverLinkRange(view, null);
+          return false;
+        },
+        mousedown(event, view) {
+          if (event.button !== 0 || !isModifierOnly(event)) return false;
+          const target = event.target instanceof Element ? event.target : null;
+          if (!target?.closest('.cm-content') || target.closest('.cm-inline-comment-widget')) {
+            return false;
+          }
+          const pos = view.posAtCoords({x: event.clientX, y: event.clientY});
+          if (pos == null) return false;
+          const jumpTarget = resolveJumpTargetAt(view.state, pos);
+          if (!jumpTarget) return false;
+          event.preventDefault();
+          event.stopPropagation();
+          setHoverLinkRange(view, null);
+          view.dispatch({selection: EditorSelection.cursor(pos)});
+          void runGoToDefinition(pos, {x: event.clientX, y: event.clientY});
+          return true;
+        },
         contextmenu(event, view) {
           const target = event.target instanceof Element ? event.target : null;
           if (target?.closest('.cm-inline-comment-widget') || target?.closest('.cm-search')) {
@@ -790,6 +1192,8 @@ onMounted(() => {
   });
 
   window.addEventListener('keydown', handleGlobalKeydown);
+  window.addEventListener('keyup', handleGlobalKeyup);
+  window.addEventListener('mousedown', handleGlobalPointerDown);
   lastActiveId = activeDocKey.value;
   dispatchVisualState();
   void syncLanguage(fileName.value);
@@ -798,6 +1202,8 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', handleGlobalKeydown);
+  window.removeEventListener('keyup', handleGlobalKeyup);
+  window.removeEventListener('mousedown', handleGlobalPointerDown);
   clearTimeout(flashTimer);
   viewRef?.destroy();
   viewRef = null;
@@ -810,16 +1216,68 @@ watch(() => props.isDark, dark => {
     effects: themeCompartment.reconfigure(buildCodeMirrorTheme(dark)),
   });
 });
+// 设置页改键后立即生效：编辑器内那份键位也得跟着换，否则用户改完这里还按旧键
+watch(() => shortcutRuntime.bindings.value, () => {
+  viewRef?.dispatch({effects: jumpKeymapCompartment.reconfigure(keymap.of(jumpKeymap()))});
+});
 watch([persistentRange, commentedLineSet, rangeByStart, () => props.editingComment], () => {
   dispatchVisualState();
 }, {deep: true});
 watch(() => active.value?.lineAnchor?.seq, () => revealIfReady(), {flush: 'post'});
+
+// 面板把「历史回退到同文件的上一跳」交回这里做本地定位，不重新读盘。
+defineExpose({
+  /**
+   * 在当前文档内定位到指定行并高亮；编辑器当前不可见时返回 false，由面板改走打开流程。
+   */
+  locateLine: (line: number): boolean => {
+    if (!viewRef || !hostRef.value || hostRef.value.offsetParent === null) return false;
+    jumpLocallyToLine(line);
+    return true;
+  },
+});
 </script>
 
 <template>
   <div class="code-preview-root" role="tabpanel" :aria-label="t('filePreview.codeAria')">
     <div v-show="!!content" ref="hostRef" class="code-cm-host" />
     <div v-if="!content" class="code-empty" role="status">{{ t('filePreview.noContent') }}</div>
+    <Teleport to="body">
+      <div
+        v-if="defMenu"
+        ref="defMenuRef"
+        class="code-def-popover"
+        :style="defMenuStyle"
+        role="listbox"
+        data-testid="code-definition-popover"
+      >
+        <div class="code-def-head">
+          <span>{{ t('filePreview.definitionCandidates', {count: String(defMenu.items.length)}) }}</span>
+          <span v-if="defMenu.partial" class="code-def-partial">{{ t('filePreview.definitionPartialHint') }}</span>
+        </div>
+        <div class="code-def-list">
+          <button
+            v-for="(item, idx) in defMenu.items"
+            :key="`${item.path}:${item.line}`"
+            type="button"
+            role="option"
+            class="code-def-item"
+            :class="{ 'is-active': idx === defMenu.activeIndex }"
+            :aria-selected="idx === defMenu.activeIndex"
+            @mouseenter="defMenu.activeIndex = idx"
+            @click="commitDefinitionHit(item, defMenu.fromPath, defMenu.fromLine)"
+          >
+            <div class="code-def-row-top">
+              <FileExtensionIcon :name="fileNameOfPath(item.relativePath)" class="code-def-icon" />
+              <span class="code-def-file">{{ fileNameOfPath(item.relativePath) }}</span>
+              <span class="code-def-line">:{{ item.line }}</span>
+              <span v-if="dirNameOfPath(item.relativePath)" class="code-def-dir">{{ dirNameOfPath(item.relativePath) }}</span>
+            </div>
+            <div v-if="item.preview" class="code-def-preview">{{ item.preview }}</div>
+          </button>
+        </div>
+      </div>
+    </Teleport>
   </div>
 </template>
 
@@ -929,5 +1387,103 @@ watch(() => active.value?.lineAnchor?.seq, () => revealIfReady(), {flush: 'post'
 }
 .code-cm-host :deep(.cm-inline-comment-widget .code-inline-comment-slot) {
   padding: 6px 16px 10px 8px;
+}
+/* Ctrl/⌘ 悬停可跳转符号下划线提示 */
+.code-cm-host :deep(.cm-def-link) {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.code-def-popover {
+  position: fixed;
+  z-index: 120;
+  width: min(420px, calc(100vw - 16px));
+  max-height: 300px;
+  display: flex;
+  flex-direction: column;
+  border-radius: 10px;
+  border: 1px solid var(--lx-border-default);
+  background: var(--lx-popover-surface);
+  color: var(--lx-text-primary);
+  box-shadow: var(--lx-shadow-3);
+  overflow: hidden;
+}
+.code-def-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--lx-border-subtle);
+  font-size: var(--lx-font-size-xs, 11px);
+  color: var(--lx-text-muted);
+  user-select: none;
+}
+.code-def-partial {
+  opacity: 0.8;
+}
+.code-def-list {
+  overflow-y: auto;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.code-def-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.code-def-item:hover,
+.code-def-item.is-active {
+  background: var(--lx-surface-hover);
+}
+.code-def-row-top {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  font-size: var(--lx-font-size-sm, 12px);
+}
+.code-def-icon {
+  width: 14px;
+  height: 14px;
+}
+.code-def-file {
+  font-weight: 500;
+  color: var(--lx-text-primary);
+  flex-shrink: 0;
+}
+.code-def-line {
+  font-family: var(--font-lx-code, monospace);
+  font-size: var(--lx-font-size-xs, 11px);
+  color: var(--lx-link);
+  flex-shrink: 0;
+}
+.code-def-dir {
+  margin-left: auto;
+  font-size: var(--lx-font-size-xs, 11px);
+  color: var(--lx-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.code-def-preview {
+  padding-left: 19px;
+  font-family: var(--font-lx-code, monospace);
+  font-size: var(--lx-font-size-xs, 11px);
+  color: var(--lx-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 </style>

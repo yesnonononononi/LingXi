@@ -29,7 +29,7 @@ const SEARCH_MAX_RESULTS: usize = 100;
 const SEARCH_BUDGET: Duration = Duration::from_millis(400);
 const ATTACHMENT_TEMP_DIR_NAME: &str = "lingxi-session-attachments";
 
-const IGNORED_DIRS: &[&str] = &[
+pub(crate) const IGNORED_DIRS: &[&str] = &[
     ".git",
     "node_modules",
     "target",
@@ -728,6 +728,63 @@ impl FilePreviewManager {
             truncated,
             partial,
         })
+    }
+
+    pub async fn resolve_code_definitions(
+        &self,
+        req: crate::code_navigation::CodeDefinitionRequest,
+    ) -> NativeFileResult<crate::code_navigation::CodeDefinitionResult> {
+        let explicit_dir = non_empty_path(req.workspace_dir).filter(|p| p.is_dir());
+        let workspace_root = match explicit_dir {
+            Some(dir) => Some(dir),
+            None => self
+                .resolve_workspace_root(
+                    req.base_url.as_deref(),
+                    req.session_id.as_ref(),
+                    req.workspace_id.as_ref(),
+                )
+                .await
+                .ok(),
+        };
+
+        let raw_current = req.current_file_path.trim();
+        let current_file = if raw_current.is_empty() {
+            workspace_root.clone().unwrap_or_default()
+        } else {
+            let p = PathBuf::from(raw_current);
+            if p.is_absolute() {
+                p
+            } else if let Some(ref root) = workspace_root {
+                root.join(&p)
+            } else {
+                p
+            }
+        };
+
+        let root = workspace_root
+            .unwrap_or_else(|| crate::code_navigation::infer_project_root(&current_file));
+        if !root.is_dir() {
+            return NativeFileResult::err("无法定位工作区目录");
+        }
+
+        let symbol = req.symbol;
+        let import_hints = req.import_hints;
+        let direct_import_path = req.direct_import_path;
+
+        match tokio::task::spawn_blocking(move || {
+            crate::code_navigation::resolve_definitions_in_workspace(
+                &root,
+                &current_file,
+                &symbol,
+                &import_hints,
+                direct_import_path.as_deref(),
+            )
+        })
+        .await
+        {
+            Ok(result) => NativeFileResult::ok(result),
+            Err(err) => NativeFileResult::err(format!("解析符号定义失败: {err}")),
+        }
     }
 
     pub async fn read_workspace_attachment(

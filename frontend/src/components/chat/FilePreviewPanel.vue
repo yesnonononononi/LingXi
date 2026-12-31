@@ -37,7 +37,7 @@ import {
   resolveDiffEndpoint
 } from '../../utils/filePreviewDiffView';
 import {isHtmlFile, isMarkdownFile} from '../../utils/filePreviewDocument';
-import {relativePreviewPath, resolvePreviewPath} from '../../utils/filePreviewPath';
+import {isSamePreviewFile, relativePreviewPath, resolvePreviewPath} from '../../utils/filePreviewPath';
 import {t} from '../../i18n';
 import ProjectPagePreview from './ProjectPagePreview.vue';
 import PreviewTabContextMenu from './PreviewTabContextMenu.vue';
@@ -182,18 +182,70 @@ const clearBrowserPreview = (): void => {
   }
 };
 
-/** 在「文件预览」标签右侧直接预览左侧目录树选中的文件（不新增顶部文件标签）。 */
-const openBrowserFile = (path: string): void => {
+/** 在「文件预览」标签右侧直接预览左侧目录树选中的文件（不新增顶部文件标签）；可选定位到指定行。 */
+const openBrowserFile = (path: string, line?: number): void => {
   const anchored = resolvePreviewPath(path, props.workspaceDir ?? null);
   const current = browserPreview.activeFile.value;
-  if (current && current.request.path === anchored && current.request.sessionId === String(props.sessionId ?? '')) {
+  if (
+    current
+    && current.request.path === anchored
+    && current.request.sessionId === String(props.sessionId ?? '')
+    && !line
+  ) {
     return;
   }
-  clearBrowserPreview();
+  if (!current || current.request.path !== anchored || current.request.sessionId !== String(props.sessionId ?? '')) {
+    clearBrowserPreview();
+  }
   browserPreview.openFilePreview({
     sessionId: props.sessionId ?? undefined,
     path: anchored,
+    ...(line && line >= 1 ? {line} : {}),
   });
+};
+
+/** 源码定义跳转历史栈（支持 `Alt+←` 返回上一跳，上限 30 条）。 */
+const codeJumpHistory: Array<{ path: string; line: number }> = [];
+const MAX_CODE_JUMP_HISTORY = 30;
+/** 代码视图暴露的本地定位入口：回退到当前文件时不重读盘。 */
+const codePreviewRef = ref<{locateLine: (line: number) => boolean} | null>(null);
+
+const navigateCodeLocation = (path: string, line: number): void => {
+  if (isFilesMode.value) {
+    openBrowserFile(path, line);
+    return;
+  }
+  emit('openEdit', {
+    sessionId: active.value?.request.sessionId || props.sessionId || undefined,
+    path,
+    line,
+  });
+};
+
+const handleCodeNavigateFile = (payload: {
+  path: string;
+  line: number;
+  fromPath?: string;
+  fromLine?: number;
+  sameFile?: boolean;
+}): void => {
+  if (payload.fromPath && payload.fromLine && payload.fromLine >= 1) {
+    codeJumpHistory.push({path: payload.fromPath, line: payload.fromLine});
+    if (codeJumpHistory.length > MAX_CODE_JUMP_HISTORY) {
+      codeJumpHistory.shift();
+    }
+  }
+  if (payload.sameFile) return;
+  navigateCodeLocation(payload.path, payload.line);
+};
+
+const handleCodeNavigateBack = (): void => {
+  const prev = codeJumpHistory.pop();
+  if (!prev) return;
+  const currentPath = active.value?.data?.path ?? active.value?.request.path ?? '';
+  // 上一跳就在当前文件：直接在编辑器里定位，不再走一遍读盘与重挂监听
+  if (currentPath && isSamePreviewFile(prev.path, currentPath) && codePreviewRef.value?.locateLine(prev.line)) return;
+  navigateCodeLocation(prev.path, prev.line);
 };
 
 watch(filesTreeKeyword, (value) => {
@@ -1647,8 +1699,11 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
             </template>
           </ImageViewport>
           <CodePreview
+            ref="codePreviewRef"
             v-show="!!activeText && !(hasDiffMode && isDiffMode) && !showDocumentPreview"
             :tabs="viewerTabs" :activeId="activeFileIdResolved" :isDark="isDark"
+            :workspaceDir="workspaceDir"
+            :sessionId="sessionId"
             :commentedRanges="commentedRanges"
             :editingComment="editingComment"
             @line-menu="openLineMenu"
@@ -1656,6 +1711,8 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
             @save-comment="saveLineComment"
             @remove-comment="removeLineComment"
             @cancel-comment="editingRange = null"
+            @navigate-file="handleCodeNavigateFile"
+            @navigate-back="handleCodeNavigateBack"
           />
           <template v-if="!(hasDiffMode && isDiffMode)">
             <LxSkeleton v-if="active.loading && !active.data" variant="code" :rows="10" :label="t('filePreview.reading')" class="px-4 py-3" />
