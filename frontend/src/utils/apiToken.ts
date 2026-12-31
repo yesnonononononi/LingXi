@@ -75,17 +75,9 @@ export function loadApiToken(): Promise<string | null> {
   // 凭证按后端真实 origin 寻址：开发态请求走 Vite 代理，请求基址是空串。
   const baseUrl = resolveBackendOrigin();
   pending = (async () => {
-    const outcome = await readToken(baseUrl).catch(() => null);
-    if (outcome?.token) {
-      token.value = outcome.token;
-      authFailure.value = null;
-      return outcome.token;
-    }
     // 主进程已把原因带回来（尚未接入 / 后端不可达 / 身份已变化），这里直接采信：
     // 再自己发一次续期只会把一次核对放大成两次，还多等一个握手超时。
-    token.value = null;
-    authFailure.value = outcome?.failure ?? null;
-    return null;
+    return absorbRenewal(await readToken(baseUrl).catch(() => null));
   })().finally(() => {
     pending = null;
   });
@@ -187,15 +179,26 @@ export function resetApiToken(): void {
  *
  * @returns 已拿到与旧值不同的新凭证时为 true，值得重放
  */
-export async function refreshApiToken(): Promise<boolean> {
-  const previous = token.value;
-  resetApiToken();
-  const api = typeof window === 'undefined' ? undefined : window.desktopAPI;
-  const renew = api?.renewRemoteToken;
-  if (!renew) return false;
-  // 握手失败（未接入、后端身份变化、后端不可达）不改变结果：调用方按既有的 401 分支处理。
-  absorbRenewal(await renew(resolveBackendOrigin()).catch(() => null));
-  return Boolean(token.value) && token.value !== previous;
+/** 已经在飞的一轮续期：同一波 401 只该换一次凭证，多头发握手会撞上后端「单设备 3 个挑战」上限。 */
+let refreshing: Promise<boolean> | null = null;
+
+export function refreshApiToken(): Promise<boolean> {
+  if (refreshing) {
+    return refreshing;
+  }
+  refreshing = (async () => {
+    const previous = token.value;
+    resetApiToken();
+    const api = typeof window === 'undefined' ? undefined : window.desktopAPI;
+    const renew = api?.renewRemoteToken;
+    if (!renew) return false;
+    // 握手失败（未接入、后端身份变化、后端不可达）不改变结果：调用方按既有的 401 分支处理。
+    absorbRenewal(await renew(resolveBackendOrigin()).catch(() => null));
+    return Boolean(token.value) && token.value !== previous;
+  })().finally(() => {
+    refreshing = null;
+  });
+  return refreshing;
 }
 
 /** 地址里已有的凭证参数：数据层拼过一次后渲染层再拼，必须替换而不是叠加第二个。 */

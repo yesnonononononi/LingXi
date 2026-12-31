@@ -68,3 +68,28 @@ test('MT-4 握手失败原因被保留：后端身份变化不会被吞成笼统
   resetApiToken();
   assert.equal(peekAuthFailure(), null);
 });
+
+test('MT-5 同一波 401 只换一次凭证：并发刷新合并成一轮握手', async () => {
+  let renewCalls = 0;
+  let release!: (value: {token: string | null; failure: null}) => void;
+  const pendingRenew = new Promise<{token: string | null; failure: null}>(resolve => {
+    release = resolve;
+  });
+  (globalThis as unknown as {window: unknown}).window = {
+    desktopAPI: {
+      authToken: async () => ({token: null, failure: null}),
+      renewRemoteToken: () => {
+        renewCalls += 1;
+        return pendingRenew;
+      },
+    },
+  };
+  resetApiToken();
+
+  const first = refreshApiToken();
+  const second = refreshApiToken();
+  release({token: 'fresh', failure: null});
+
+  assert.deepEqual(await Promise.all([first, second]), [true, true]);
+  assert.equal(renewCalls, 1, '并发的 401 不得各发一轮握手（后端单设备只放 3 个挑战）');
+});
