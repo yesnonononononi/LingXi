@@ -11,7 +11,7 @@
 
 <p align="center">
   A local-execution desktop agent for <strong>Windows x64</strong><br/>
-  Conversations, memory, audit records and data stay on this machine
+  Conversations, memory, audit records and data stay on this machine by default
 </p>
 
 <p align="center">
@@ -30,163 +30,152 @@
 </p>
 
 <p align="center">
-  <a href="#quick-start">Quick start</a> ·
-  <a href="#external-agents-and-teams">External agents &amp; teams</a> ·
-  <a href="#core-capabilities">Core capabilities</a> ·
-  <a href="#permissions-and-security">Permissions &amp; security</a> ·
+  <a href="#why-lingxi">Overview</a> ·
+  <a href="#quick-start">Quick Start</a> ·
+  <a href="#external-agents-and-teams">External Agents &amp; Teams</a> ·
+  <a href="#core-workflow">Core Workflow</a> ·
+  <a href="#permissions-and-security">Permissions &amp; Security</a> ·
   <a href="#plugins-and-customization">Plugins</a> ·
-  <a href="#models">Models</a> ·
-  <a href="#data-and-privacy">Data &amp; privacy</a> ·
-  <a href="#license">License</a>
+  <a href="#models-and-privacy">Models &amp; Privacy</a> ·
+  <a href="#docs-and-development">Docs &amp; Dev</a>
 </p>
 
 ---
 
-**LingXi** is a desktop Agent workbench that runs on your own machine: state the task in one sentence and the model plans
-the steps, calls tools, rewrites files and runs checks locally — every step leaves a record you can review afterwards.
-Conversations, memory, audit records and data live in your local user directory; nothing is uploaded to a cloud.
+## Why LingXi
 
-It is built for people who connect AI to their own code and files: developers, technical roles that must verify results,
-and teams that want their data to stay local. Install and go — nothing to prepare beforehand. Installers are published on
-[GitHub Releases](https://github.com/yesnonononononi/LingXi/releases/latest) as a per-user install with no administrator
-rights needed.
+**LingXi** is built for people who connect AI directly to their own code and files — developers, engineers who verify every change, and teams whose data must stay local. Install and run out of the box with a per-user installer that requires no administrator rights or pre-installed runtimes.
 
----
-
-## Quick start
-
-1. Download `LX.Setup.0.0.42.exe` from [GitHub Releases](https://github.com/yesnonononononi/LingXi/releases/latest)
-   and install it — per-user, no administrator rights needed.
-2. Launch `LX`, pick a model provider and enter your API key.
-3. Bind the session to a project workspace, choose a permission tier (Approval mode is the recommended default) and
-   describe the task in the input bar.
-4. Execution streams in real time; commands and operations that need your decision pause and then resume from the
-   interruption point, with results and changes reviewable turn by turn.
+| Pillar | What LingXi Does |
+| :--- | :--- |
+| **Unified Cross-Harness Orchestration** | Run local agents and external ACP agents (Codex, Google Antigravity, Claude Code, and more) in one workbench — team them up together, or let an external agent command the team. |
+| **Agent-Authored Plugins** | UI slots, themes, preview tabs, and model tools are exposed through a clean plugin contract; describe what you want and have an agent build the plugin for you. |
+| **Controlled, Reversible Local Execution** | Live streaming execution guarded by four permission tiers, allow/deny rules, and sandbox isolation, with per-turn file diffs and one-click rollback. |
+| **Local-First & Openly Scriptable** | No accounts, no cloud sync; route multiple models by role and drive LingXi programmatically via `lx` CLI, ACP bridge, or the local HTTP + SSE API. |
 
 ---
 
-## External agents and teams
+## Quick Start
 
-LingXi can bring external agents straight into one place — any agent speaking standard ACP works, for example Codex (the
-official ACP adapter of OpenAI Codex CLI), Google Antigravity (native ACP) and Claude Code.
-
-External agents keep their own harness. LingXi does not intrude on or rework their internals or tuning: it only speaks the
-standard protocol for sessions, capability discovery and permission policy — what input an agent accepts and whether it can
-receive tool capabilities is settled in the handshake, and the agent keeps working its own way, so upgrades stay independent.
-
-The benefits are concrete:
-
-- **No more jumping between windows**: external agents and local agents run in the same interface — sessions, progress,
-  approvals and artifacts in one place, instead of cross-checking a terminal, an IDE, a browser and several agent clients.
-- **Teams across harnesses**: agents from different harnesses join the same team, delegating, messaging and accepting each
-  other's work to finish one task — instead of working separately and being stitched together by hand.
-- **External agents can command too**: once the handshake succeeds, an external agent can assemble a mixed local/external
-  team or an all-external team and act as its commander, distributing and tracking work the same way.
-
-Team size and membership are freely configurable, with local agents and external agents mixed at will. Collaboration happens
-through collaboration files and messages: the commander can delegate subtasks, send collaboration mail, inspect a
-teammate's execution state and terminate an unsuitable teammate, with no manual relay. Delivery is accepted against
-artifacts and verification records, not verbal claims; a stalled or drifting member gets reassigned, and work stops
-explicitly once the budget is exhausted.
-
-The direction can be reversed: external agents, scripts or host programs can drive LingXi on this machine over a command
-line, an ACP bridge or the local interface. Approvals are never decided on your behalf — unattended runs require explicitly
-granting approval-free execution.
+1. Download `LX.Setup.0.0.42.exe` from [GitHub Releases](https://github.com/yesnonononononi/LingXi/releases/latest) and install it (per-user install, no administrator rights needed).
+2. Launch `LX`, select a model provider, and enter your API key.
+3. Bind the session to a project workspace, pick a permission tier (**Approval mode** is recommended to start), and describe your task in the input bar.
+4. Watch thinking, tool calls, and file edits stream in real time; risky operations pause for your decision and resume from the exact checkpoint once approved, with every turn auditable afterwards.
 
 ---
 
-## Core capabilities
+## External Agents and Teams
 
-**Execution and intervention.** Thinking, tool calls and file changes stream in real time rather than waiting for the turn
-to end. Risky operations pause for confirmation and resume from the interruption point once approved; a crash, a dropped
-connection or a restart resumes from the checkpoint. Every turn records which files were touched, what the diff looks like
-and whether it can be reverted — rollback covers changes made by tools, not changes produced by terminal commands. Any
-turn can be forked into a new session, a side chat can run next to the main task, and specific lines in the file preview
-can be commented on and sent as one targeted request.
+Any agent speaking standard **ACP (Agent Client Protocol)** plugs directly into LingXi — including **Codex** (the official ACP adapter for OpenAI Codex CLI), **Google Antigravity** (native ACP), **Claude Code**, and more.
 
-**Autonomous progress.** When acceptance criteria are explicit, goal mode keeps advancing until they are met, with budgets
-and stall detection. Multi-step work is tracked by a checklist that records progress without blocking execution, and
-scheduled tasks run unattended on a cadence with results pushed to the desktop. Input accepts images, documents, long pasted
-text and workspace file references, and with a speech model configured you can dictate and listen to replies.
+LingXi **never intrudes on or reworks** an external agent's own harness or tuning. It speaks only the standard protocol for sessions, capability discovery, and permission alignment: supported inputs and collaboration tool injection are negotiated during handshake, keeping each agent independent across upgrades.
 
-**Workspaces and version control.** Sessions bind to a project workspace; the file tree, preview, branch diffs, staging and
-commits, pulls, and worktrees for parallel tasks all live in the same interface, with a local interactive terminal opened in
-the preview panel and following the workspace directory.
+```mermaid
+flowchart LR
+  User["User · Unified Control & Approval"] --> Host["LingXi Desktop Workbench"]
+  Inbound["Scripts · External Hosts · lx CLI"] -->|"CLI / ACP / Local API"| Host
+  Host --> Local["Local Agents"]
+  Host -->|"Standard ACP Handshake"| Ext["External ACP Agents (Codex / Antigravity / Claude Code)"]
+  Local <-->|"Collab Files & Mail"| Team["Cross-Harness Mixed Team"]
+  Ext <-->|"Teammate or Commander"| Team
+```
 
-**Context and knowledge.** Three-tier memory carries user preferences, project knowledge and daily work memory separately,
-each with its own capacity watermark and automatic trimming. Workflows become skills loaded on demand while behavioral
-preferences are injected every turn, and an agent library stores different personas and tool scopes. Context usage is
-visible in real time, with explicit boundaries on what gets packed in, when compaction happens and what survives it; usage
-is attributed per turn and rolled up into daily consumption stats.
+### What This Unlocks
+
+- **No more window hopping**: Local and external agents share one interface for sessions, live progress, approvals, and artifact previews — no bouncing between terminals, IDEs, and separate agent clients.
+- **Cross-harness mixed teams**: Combine agents from different harnesses into a single team. Members coordinate via collaboration files and mail to delegate subtasks, inspect teammate status, or terminate drifting runs. Delivery is accepted against real artifacts and verification records rather than verbal claims, with explicit budget bounds.
+- **External agents as commanders**: Once handshake confirms capability, an external agent can assemble a mixed or all-external team and serve as its commander using the same delegation and tracking tools.
+
+### Inbound Driving
+
+The direction also works in reverse: external agents, scripts, or host apps can drive LingXi on this machine through the **`lx` CLI**, the **`lx acp` stdio bridge**, or the **local HTTP + SSE control plane** (see [CLI & Local Control Plane Protocol](packages/lx-cli/README.md)). Approvals are never silently decided externally — unattended automation requires explicitly granting approval-free permission.
 
 ---
 
-## Permissions and security
+## Core Workflow
 
-| Tier | Files and search | Command execution |
+### Execution, Intervention & Reversible Edits
+- **Streaming & checkpoint recovery**: Thinking, tool calls, and file edits stream live. Risky actions pause for approval and resume in place; crashes, disconnects, or restarts recover from checkpoints.
+- **Auditable diffs & rollback**: Every turn tracks touched files and line-by-line diffs with one-click revert (rollback covers file edits made by tools; changes made by terminal commands are excluded).
+- **Branching, side chat & line review**: Fork any turn into a new session, open a side chat beside the main task without interference, or comment on specific line ranges in file preview to send a targeted edit request.
+
+### Integrated Workspace, Git & Terminal
+- Bind each session to a project workspace with **file tree, code/file preview, Git branch diffs, staging, commits, and pulls** built into the same window.
+- Spin up isolated **Git worktrees** for parallel tasks and open a **local interactive terminal** inside the preview panel that tracks the active workspace directory.
+
+### Autonomous Progress & Multimodal Input
+- **Goal Mode**: When acceptance criteria are explicit, LingXi iterates autonomously until satisfied, guarded by budget caps and stall detection.
+- **Checklists & scheduled tasks**: Track multi-step work with non-blocking checklists, and run unattended scheduled tasks on a cadence with desktop notifications.
+- **Rich input & speech**: Attach images, documents, long pasted text, and workspace file references; configure speech models for voice dictation and read-aloud replies.
+
+### Context, Memory & Transparent Usage
+- **Three-tier self-trimming memory**: User preferences, project knowledge, and daily work memory are maintained separately with automatic capacity watermarks.
+- **Skills & agent library**: Behavioral preferences inject every turn while multi-step workflows load on demand as skills; the agent library isolates personas and tool scopes.
+- **Full context & cost visibility**: See what occupies the context window, when compaction triggers, and what survives it; token consumption is attributed per turn and rolled up into daily usage stats.
+
+---
+
+## Permissions and Security
+
+Permissions apply per turn according to the active agent's tier:
+
+| Tier | Files & Search | Command Execution |
 | :--- | :--- | :--- |
-| **Read-only access** | Read and search only; file writing disabled | Not available |
-| **Approval mode** | Writes confined to the workspace; out-of-scope paths rejected | Every command needs confirmation |
-| **Risky approval** | Writes confined to the workspace; out-of-scope paths rejected | Only risky commands need confirmation |
-| **Full access** | Absolute paths outside the workspace become readable and writable | No per-command approval; custom deny rules still apply |
+| **Read-only access** | Read and search only; all file writes disabled | Disabled |
+| **Approval mode** | Writes confined to workspace; out-of-scope paths rejected | Confirmation required for every command |
+| **Risky approval** | Writes confined to workspace; out-of-scope paths rejected | Confirmation required only for risky commands |
+| **Full access** | Read and write paths outside the workspace | No per-command approval (custom deny rules still apply) |
 
-Tiers apply per turn, and a rule layer sits above them: files are allowed or denied by path priority, commands are allowed,
-queried or denied by prefix with deny taking precedence. The execution environment can switch between sandbox and local;
-under the sandbox, file, command and network policy is enforced by the isolation layer. Commands and tool calls get a risk
-judgment first, and anything risky waits for a human decision; a rejection explains why and leaves a way back — switch
-tiers or adjust rules and continue, nothing gets permanently locked.
+Three additional guardrails sit around the tier model:
 
-Updates and their manifest are signature-checked, so tampered updates are refused, with forced updates and a minimum
-runnable version supported.
+- **Granular security rules**: Path-priority allow/deny rules for files and prefix-based allow/ask/deny rules for commands, with **deny rules always taking precedence**.
+- **Sandbox and local execution modes**: Switch between sandboxed and local environments; under the sandbox, file, command, and network boundaries are enforced by the isolation layer. Every rejection explains why and leaves a recovery path (switch tiers or adjust rules) rather than locking workflows out.
+- **Signed updates**: Installers and update manifests are signature-verified so tampered packages are refused, with support for forced updates and minimum runnable version enforcement.
 
 ---
 
-## Plugins and customization
+## Plugins and Customization
 
-Plugins are how the interface and capabilities you want get built in: themes, backgrounds, input bar and message rendering,
-settings pages, preview panel tabs, shortcuts, floating windows and custom commands — and they can publish tools to the
-model, so an agent can call capabilities that live inside your plugin. Plugins are separated from the host and their styles
-are isolation-constrained, so the host UI stays clean.
+LingXi's plugin architecture separates extensions from the host with scoped style isolation, covering both UI and agent capabilities:
 
-The bigger point: **plugins can be written for you by an agent**. Describe the effect you want and the agent produces a
-plugin against the host plugin contract — personalized UI and parts of the behavior tailored to your habits, without
-waiting on an official release. Bundled plugins already cover a terminal, wallpaper, themes, a desktop pet, a usage
-dashboard and a 3D viewer.
+- **UI & interaction slots**: Themes, dynamic backgrounds, input bar and message renderers, preview panel tabs, settings tabs, keybindings, slash commands, and floating windows.
+- **Tools for agents**: Plugins can publish controlled tools to the model, allowing agents to invoke plugin capabilities directly during a turn.
 
----
+> **The bigger shift: plugins can be written for you by an agent.**
+> Describe the interface or capability you want, and an agent can generate a compliant plugin against the host contract — customizing your workspace and workflows to your habits without waiting on an official release.
 
-## Models
-
-Multiple providers are supported, with model lists fetched automatically or entered manually. Models are routed by purpose:
-besides chat, context compaction, instruction prediction, session naming and memory distillation share one bypass model,
-while image generation and speech input / read-aloud take their own. Thinking effort and context window tier are adjustable
-per session and take effect immediately; prompt prefix caching can be enabled so cached requests cost less.
+The installer bundles an **interactive terminal** and a **3D model viewer** out of the box; the repository under `plugins/` also ships themes (Claude Code / Liquid Glass), Steam Wallpaper Engine integration, a desktop pet, a usage dashboard, and the minimal `plugins/_template` starter.
 
 ---
 
-## Data and privacy
+## Models and Privacy
 
-Local-first: there is no account system and no cloud sync, and sessions, memory and audit records live on this machine by
-default. Nothing is uploaded by LingXi — requests only go to addresses you configured yourself, such as a remote backend or
-an external service. The data directory can move to another drive, cleanup runs per category with sizes shown first, and
-configuration can be packed into a passphrase-encrypted bundle for another machine, with no server side and no way to
-recover a lost passphrase. Remote access needs explicit authorization: only registered devices can reach this machine, and
-devices can be revoked at any time.
+### Role-Based Model Routing
+- Supports multiple model providers with automatic model discovery or manual configuration.
+- **Dedicated routing by role**: Beyond main chat, context compaction, instruction prediction, session naming, and memory distillation share a lightweight bypass model, while image generation and speech-to-text / text-to-speech take their own models.
+- Adjust reasoning effort and context window tier **per session with immediate effect**, and enable prompt prefix caching to cut repeated context costs.
+
+### Local-First Data & Authorized Remote Access
+- **No accounts, no cloud sync**: Sessions, memory, and audit records stay on your local disk by default. LingXi never uploads your data — traffic only goes to model APIs, remote backends, or external services you explicitly configure.
+- **Portable & cleanable**: Relocate the data directory to another drive, inspect per-category disk usage before cleaning up, and pack settings into a **passphrase-encrypted migration bundle** for another machine (no server-side storage; a lost passphrase cannot be recovered).
+- **Explicitly authorized remote access**: Pair mobile clients or connect to remote backends over SSH tunnels using device public-key registration and one-time pairing codes; only registered devices are permitted, and access can be revoked at any time.
 
 ---
 
-## Docs and feedback
+## Docs and Development
 
-- In-app guides ship with the installer, covering model configuration, MCP setup and other operational details.
-- Mechanism docs (for contributors and reviewers): [docs/README.md](docs/README.md) indexes topics such as the turn
-  pipeline, tool approval, context compaction, memory and skills, and sub-agent delegation and team collaboration.
-- Plugin authoring guide: [plugins/README.md](plugins/README.md); `plugins/_template` is the smallest starting point.
-- Building from source: follow the mechanism docs under `docs/` and the repository scripts; a local JDK 21 and Node.js 22
-  are required.
-- Feedback and issues: [GitHub Issues](https://github.com/yesnonononononi/LingXi/issues).
+| Resource | Audience & Scope |
+| :--- | :--- |
+| **In-app guides** | Shipped with the installer; covers model setup, MCP, CLI, and plugin usage |
+| [Core Mechanism Docs](docs/README.md) | For contributors and reviewers; problem-indexed guides to turn execution, approval, compaction, memory, skills, and team collaboration |
+| [Plugin Authoring Guide](plugins/README.md) | Frontend plugin contract, slot catalog, style isolation, and packaging (starter at `plugins/_template`) |
+| [CLI & Local Control Plane](packages/lx-cli/README.md) | `lx` CLI, `lx acp` bridge, credential handshake, and full HTTP + SSE contract |
+| [GitHub Issues](https://github.com/yesnonononononi/LingXi/issues) | Bug reports, feedback, and feature requests |
+
+**Building from source**: Requires local **JDK 21** and **Node.js 22**. Refer to the repository scripts and mechanism docs under `docs/` for development and packaging workflows.
 
 ---
 
 ## License
 
-This project is distributed under the [MIT License](LICENSE).
+This project is licensed under the [MIT License](LICENSE).
