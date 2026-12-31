@@ -1,18 +1,17 @@
 <script setup lang="ts">
-import {computed} from 'vue';
+import {computed, watch} from 'vue';
 import {useWorkspaceFileTree, type FileTreeRow} from '../../composables/useWorkspaceFileTree';
 import {useI18n} from '../../i18n';
 import {useContextMenu} from '../../composables/useContextMenu';
 import {resolveLocalFileMenuItems} from '../../utils/contextMenu';
 import {resolveBackendOrigin} from '../../utils/apiConfig';
 import LxSkeleton from '../common/LxSkeleton.vue';
-import LxInput from '../common/LxInput.vue';
 
 /**
  * 「文件预览」标签左侧的工作区目录树。
  *
- * <p>树只负责「选」与本地文件定位，选中路径通过 `selectFile` 上报给宿主在右侧预览区渲染，
- * 不在这里复制一套文件渲染逻辑。</p>
+ * <p>收缩开关与筛选输入框归属页面顶栏，本组件只负责目录树列表展示与文件选择，
+ * 选中路径通过 `selectFile` 上报给宿主在右侧预览区渲染。</p>
  */
 const props = defineProps<{
   sessionId?: string | number | null;
@@ -22,10 +21,11 @@ const props = defineProps<{
   ensureSession?: () => Promise<string | null | undefined>;
   /** 当前激活文件在工作区内的相对路径，用来在树里高亮。 */
   activePath?: string;
+  /** 页面顶栏传入的文件筛选关键词。 */
+  keyword?: string;
 }>();
 
 const emit = defineEmits<{
-  (e: 'toggleTree'): void;
   (e: 'selectFile', path: string): void;
 }>();
 
@@ -38,6 +38,10 @@ const {rows, keyword, isSearching, searching, searchTruncated, searchPartial, ro
     workspaceDir: () => props.workspaceDir ?? null,
     ensureSession: props.ensureSession,
   });
+
+watch(() => props.keyword, (value) => {
+  keyword.value = value ?? '';
+}, {immediate: true});
 
 const indentOf = (depth: number): string => `${8 + depth * 14}px`;
 
@@ -81,39 +85,6 @@ const handleRowContextMenu = (event: MouseEvent, row: FileTreeRow): void => {
 
 <template>
   <aside class="workspace-file-tree" :aria-label="t('fileBrowser.treeAria')">
-    <div class="tree-head">
-      <!-- 收展按钮在筛选框外侧：不占输入框的点击区域，也不会被 pill 圆角视觉上吞掉 -->
-      <button
-        type="button"
-        class="tree-collapse"
-        data-testid="file-tree-collapse"
-        :title="t('fileBrowser.hideTree')"
-        :aria-label="t('fileBrowser.hideTree')"
-        @click="emit('toggleTree')"
-      >
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-          <rect x="3" y="3" width="18" height="18" rx="2.5" stroke-width="1.8" />
-          <line x1="9" y1="3" x2="9" y2="21" stroke-width="1.8" />
-        </svg>
-      </button>
-      <div class="tree-filter">
-        <svg class="tree-filter-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-          <circle cx="11" cy="11" r="7" />
-          <path stroke-linecap="round" d="m20 20-3.5-3.5" />
-        </svg>
-        <LxInput
-          v-model="keyword"
-          type="search"
-          data-testid="file-browser-filter"
-          autocomplete="off"
-          spellcheck="false"
-          variant="plain"
-          :placeholder="t('fileBrowser.filterPlaceholder')"
-          :label="t('fileBrowser.filterPlaceholder')"
-        />
-      </div>
-    </div>
-
     <div class="tree-scroll">
       <p v-if="rootError" class="tree-notice is-error" role="alert">{{ rootError }}</p>
       <LxSkeleton v-else-if="rootLoading" variant="tree" :rows="8" :label="t('fileBrowser.loading')" />
@@ -170,72 +141,11 @@ const handleRowContextMenu = (event: MouseEvent, row: FileTreeRow): void => {
   border-right: 1px solid var(--file-line, var(--lx-border-subtle));
   background: var(--file-bg, var(--lx-surface));
 }
-.tree-head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 10px 10px 6px;
-}
-.tree-filter {
-  display: flex;
-  flex: 1 1 auto;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  padding: 4px 10px;
-  border-radius: 9999px;
-  border: 1px solid var(--file-line, var(--lx-border-subtle));
-  background: var(--file-tab, var(--lx-surface-sunken));
-}
-/* 收展按钮固定在左侧顶角：与收起后的展开按钮同坐标，点按收展光标零位移 */
-.tree-collapse {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  flex-shrink: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--file-muted, var(--lx-text-muted));
-  cursor: pointer;
-}
-.tree-collapse:hover {
-  background: var(--file-tab, var(--lx-surface-sunken));
-  color: var(--file-ink, var(--lx-text-primary));
-}
-.tree-collapse svg {
-  width: 16px;
-  height: 16px;
-}
-.tree-filter:focus-within {
-  border-color: var(--file-focus, var(--lx-text-faint));
-}
-.tree-filter-icon {
-  width: 14px;
-  height: 14px;
-  flex-shrink: 0;
-  color: var(--file-muted, var(--lx-text-muted));
-}
-.tree-filter input {
-  flex: 1;
-  min-width: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font-size: var(--lx-font-size-md, 13px);
-  outline: none;
-}
-.tree-filter input::placeholder {
-  color: var(--file-muted, var(--lx-text-muted));
-}
 .tree-scroll {
   flex: 1 1 0%;
   min-height: 0;
   overflow-y: auto;
-  padding: 0 6px 10px;
+  padding: 8px 6px 10px;
 }
 .tree-row {
   display: flex;

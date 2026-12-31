@@ -49,6 +49,7 @@ import DiffReviewWorkbench, {type DiffViewLayoutMode} from './DiffReviewWorkbenc
 import WorkspaceFileTree from './WorkspaceFileTree.vue';
 import MarkdownRenderer from './MarkdownRenderer.vue';
 import LxSkeleton from '../common/LxSkeleton.vue';
+import LxInput from '../common/LxInput.vue';
 import ActionMenu from '../common/ActionMenu.vue';
 import ImageViewport from '../common/ImageViewport.vue';
 import type {ActionMenuItem} from '../common/actionMenu';
@@ -167,9 +168,10 @@ const isReviewMode = computed<boolean>(() => activeKind.value === 'review');
 const isNewMode = computed<boolean>(() => activeKind.value === 'new' || effectiveTabs.value.length === 0);
 const isPluginMode = computed<boolean>(() => activeKind.value === 'plugin');
 
-/** 「文件预览」工作台的左侧目录树收展态与单槽位文件预览状态。 */
+/** 「文件预览」工作台的左侧目录树收展态、筛选词与单槽位文件预览状态。 */
 const hasFilesTab = computed<boolean>(() => effectiveTabs.value.some(tab => tab.kind === 'files'));
 const filesTreeCollapsed = ref(false);
+const filesTreeKeyword = ref('');
 const showTree = computed<boolean>(() => isFilesMode.value && !filesTreeCollapsed.value);
 const browserPreview = useFilePreview();
 
@@ -193,9 +195,16 @@ const openBrowserFile = (path: string): void => {
   });
 };
 
+watch(filesTreeKeyword, (value) => {
+  if (value.trim() && filesTreeCollapsed.value) {
+    filesTreeCollapsed.value = false;
+  }
+});
+
 watch(hasFilesTab, (present) => {
   if (!present) {
     filesTreeCollapsed.value = false;
+    filesTreeKeyword.value = '';
     clearBrowserPreview();
   }
 });
@@ -1116,6 +1125,25 @@ const sendLineComments = async (): Promise<void> => {
 const treeActivePath = computed<string>(() =>
   relativePreviewPath(active.value?.request.path ?? '', props.workspaceDir ?? null)
 );
+/** 当前工作区根目录名，用于内容区顶部的路径面包屑（如 `LingXi > .run > workflow > backend_ci.yaml`）。 */
+const workspaceRootName = computed<string>(() => {
+  const dir = (props.workspaceDir ?? '').replace(/\\/g, '/').replace(/\/+$/, '');
+  if (!dir) return '';
+  return dir.split('/').pop() ?? '';
+});
+/** 文件预览内容区顶部的路径面包屑分段。 */
+const activeBreadcrumbSegments = computed<string[]>(() => {
+  const current = active.value;
+  if (!current) return [];
+  const rel = treeActivePath.value.replace(/^\/+/, '');
+  if (rel) {
+    const parts = rel.split('/').filter(Boolean);
+    return workspaceRootName.value ? [workspaceRootName.value, ...parts] : parts;
+  }
+  const raw = activeResolvedPath.value.replace(/\\/g, '/');
+  const parts = raw.split('/').filter(Boolean);
+  return parts.length > 0 ? parts : [current.name];
+});
 /** 目录树插槽宿主参数：会话决定树列哪个工作区，高亮用相对路径。 */
 const fileTreeSlotOwner = computed(() => ({
   sessionId: props.sessionId,
@@ -1266,6 +1294,70 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
         </button>
       </div>
     </header>
+    <!-- 「文件预览」页面顶栏：参考主页顶栏横跨整页，左侧固定目录树收缩开关与筛选框，右侧放文件操作 -->
+    <div v-if="isFilesMode" class="files-page-topbar" data-testid="files-page-topbar">
+      <div class="files-page-topbar-left">
+        <button
+          type="button"
+          class="topbar-icon-btn tree-toggle-btn"
+          data-testid="file-tree-collapse"
+          :title="filesTreeCollapsed ? t('fileBrowser.showTree') : t('fileBrowser.hideTree')"
+          :aria-label="filesTreeCollapsed ? t('fileBrowser.showTree') : t('fileBrowser.hideTree')"
+          :aria-expanded="!filesTreeCollapsed"
+          @click="filesTreeCollapsed = !filesTreeCollapsed"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+            <rect x="3" y="3" width="18" height="18" rx="2.5" stroke-width="1.8" />
+            <line x1="9" y1="3" x2="9" y2="21" stroke-width="1.8" />
+          </svg>
+        </button>
+        <div class="files-page-filter">
+          <svg class="files-page-filter-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <circle cx="11" cy="11" r="7" />
+            <path stroke-linecap="round" d="m20 20-3.5-3.5" />
+          </svg>
+          <LxInput
+            v-model="filesTreeKeyword"
+            type="search"
+            data-testid="file-browser-filter"
+            autocomplete="off"
+            spellcheck="false"
+            variant="plain"
+            class="files-page-filter-input"
+            :placeholder="t('fileBrowser.filterPlaceholder')"
+            :label="t('fileBrowser.filterPlaceholder')"
+          />
+        </div>
+      </div>
+      <div v-if="active" class="toolbar-actions">
+        <div v-if="rendersDocument" class="mode-switch" role="group" :aria-label="viewSwitchAriaLabel">
+          <button
+            type="button"
+            data-testid="file-preview-render-btn"
+            :aria-pressed="showDocumentPreview"
+            @click="selectDocumentView('preview')"
+          >{{ t('filePreview.viewPreview') }}</button>
+          <button
+            type="button"
+            data-testid="file-preview-source-btn"
+            :aria-pressed="!showDocumentPreview"
+            @click="selectDocumentView('source')"
+          >{{ t('filePreview.viewSource') }}</button>
+        </div>
+        <div v-if="activeImage" class="image-zoom" role="group" :aria-label="t('filePreview.imageZoom')">
+          <button type="button" data-testid="file-preview-zoom-out" :title="t('filePreview.zoomOut')" @click="zoomImageBy(1 / 1.25)">−</button>
+          <button type="button" data-testid="file-preview-zoom-label" :title="t('filePreview.zoomFitHint')" @click="resetImageZoom">{{ imageZoomLabel }}</button>
+          <button type="button" data-testid="file-preview-zoom-in" :title="t('filePreview.zoomIn')" @click="zoomImageBy(1.25)">+</button>
+        </div>
+        <SlotOutlet name="preview.panel.fileActions" kind="list" :owner="fileActionsSlotProps" />
+        <ActionMenu
+          v-if="fileActionMenuItems.length > 0"
+          :items="fileActionMenuItems"
+          :label="t('filePreview.moreActions')"
+          align="end"
+        />
+      </div>
+    </div>
     <!-- 左侧工作区目录树（仅「文件预览」工作台标签可见）+ 右侧内容列 -->
     <div class="panel-body">
       <div
@@ -1283,26 +1375,11 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
             :workspaceDir="props.workspaceDir"
             :ensureSession="props.ensureSession"
             :activePath="treeActivePath"
+            :keyword="filesTreeKeyword"
             class="panel-tree"
             @selectFile="openBrowserFile"
-            @toggleTree="filesTreeCollapsed = true"
           />
         </SlotOutlet>
-      </div>
-      <div v-if="isFilesMode && filesTreeCollapsed" class="panel-tree-rail">
-        <button
-          type="button"
-          class="topbar-icon-btn tree-expand-btn"
-          data-testid="file-tree-expand"
-          :title="t('fileBrowser.showTree')"
-          :aria-label="t('fileBrowser.showTree')"
-          @click="filesTreeCollapsed = false"
-        >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-            <rect x="3" y="3" width="18" height="18" rx="2.5" stroke-width="1.8" />
-            <line x1="9" y1="3" x2="9" y2="21" stroke-width="1.8" />
-          </svg>
-        </button>
       </div>
       <div class="panel-main">
       <!-- 内容区是 chain 槽位：插件按 owner 抢占当前标签的渲染，未命中才落到下面的宿主内置视图 -->
@@ -1310,8 +1387,34 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
     <!-- 插件标签没人认领（插件没往 preview.panel.content 抢，或被停用）时给个说法，不留纯空白 -->
     <div v-if="isPluginMode" class="preview-placeholder">{{ t('filePreview.pluginTabUnavailable') }}</div>
     <template v-if="isFileViewerMode">
-      <!-- 文件正文自身判空（不再用 v-if="active" 包住整块）：页面模式没有 active 也必须能渲染别的内容 -->
-      <div v-if="active" class="preview-toolbar">
+      <!-- 文件预览工作台：路径面包屑下沉至内容预览区顶部 -->
+      <nav
+        v-if="isFilesMode && active"
+        class="file-breadcrumb"
+        data-testid="file-preview-breadcrumb"
+        :title="activeResolvedPath"
+        :aria-label="activeResolvedPath || active.name"
+      >
+        <template v-for="(segment, index) in activeBreadcrumbSegments" :key="`${index}-${segment}`">
+          <svg
+            v-if="index > 0"
+            class="file-breadcrumb-sep"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            aria-hidden="true"
+          >
+            <path stroke-linecap="round" stroke-linejoin="round" d="m9 6 6 6-6 6" />
+          </svg>
+          <span
+            class="file-breadcrumb-segment"
+            :class="{ 'is-current': index === activeBreadcrumbSegments.length - 1 }"
+          >{{ segment }}</span>
+        </template>
+      </nav>
+      <!-- 普通独立文件标签：保留原有文件工具栏与差异档位切换 -->
+      <div v-else-if="active" class="preview-toolbar">
         <div class="file-heading" :title="activeResolvedPath">
           <strong>{{ active.name }}</strong>
         </div>
@@ -1691,8 +1794,93 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
 .panel-overlay { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
 .panel-tree-slot { display: flex; flex: none; width: min(320px, 45%); min-width: 150px; min-height: 0; }
 .panel-tree-slot > .panel-tree { flex: 1 1 auto; width: 100%; min-width: 0; }
-.panel-tree-rail { display: flex; flex-direction: column; align-items: flex-start; flex: none; padding: 10px 6px 10px 10px; border-right: 1px solid var(--file-line); background: var(--file-bg); }
-.tree-expand-btn svg { width: 16px; height: 16px; }
+/* 「文件预览」页面顶栏：与主页顶栏一致横跨整页，左放目录树收缩开关与筛选框，右放文件操作 */
+.files-page-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 42px;
+  padding: 6px 12px 6px 10px;
+  border-bottom: 1px solid var(--file-line);
+  background: var(--file-bg);
+  box-sizing: border-box;
+  flex-shrink: 0;
+}
+.files-page-topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.tree-toggle-btn svg {
+  width: 16px;
+  height: 16px;
+}
+.files-page-filter {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: min(240px, 100%);
+  min-width: 120px;
+  padding: 4px 10px;
+  border-radius: 9999px;
+  border: 1px solid var(--file-line);
+  background: var(--file-tab);
+}
+.files-page-filter:focus-within {
+  border-color: var(--file-focus);
+}
+.files-page-filter-icon {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  color: var(--file-muted);
+}
+.files-page-filter-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: var(--lx-font-size-md, 13px);
+  outline: none;
+}
+.files-page-filter-input::placeholder {
+  color: var(--file-muted);
+}
+/* 内容预览区顶部的路径面包屑：中间目录可省略，末段文件名始终完整可见 */
+.file-breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--file-line);
+  font-size: var(--lx-font-size-sm, 12.5px);
+  color: var(--file-muted);
+  background: var(--file-bg);
+  flex-shrink: 0;
+}
+.file-breadcrumb-sep {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+  opacity: 0.6;
+}
+.file-breadcrumb-segment {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.file-breadcrumb-segment.is-current {
+  flex-shrink: 0;
+  color: var(--file-ink);
+  font-weight: 500;
+}
 .mode-switch { display: flex; gap: 2px; padding: 2px; margin-right: 4px; border: 1px solid var(--file-line); border-radius: 8px; }
 .mode-switch button[aria-pressed='true'] { background: var(--file-tab); font-weight: 600; }
 .unified-tabs-scroll { display: flex; align-items: center; gap: 6px; flex: 1 1 0%; min-width: 0; overflow-x: auto; scrollbar-width: none; }
