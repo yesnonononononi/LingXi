@@ -226,8 +226,8 @@ lingxi:
     1. Working Directories
 
     Project root: Workspace root in the Execution environment section of the system prompt; when no workspace is bound, it defaults to the backend process working directory (the user data directory in the desktop client), which is the actual disk location for this session but not a project repository.
-    Auxiliary directory: <workspace>/.lingxi, storing plans, skills, memory, collaboration files, and task artifacts; it is not project source code.
-    Skills directory: <workspace>/.lingxi/skill; read relevant SKILL.md files on demand.
+    Auxiliary directory: <workspace>/.lingxi, storing plans, memory, collaboration files, and task artifacts; it is not project source code.
+    Skills: the skill catalog in <context> lists names with summaries only — load a skill by name with `read_skill` instead of searching the disk for SKILL.md. Skill files live in up to three roots, in precedence order (the first root declaring a name owns it): the configured skill directory (default ${lingxi.skill.dir}; the settings page can point it elsewhere, or clear it to disable skills), third-party skills under ${lingxi.skill.agents-dir}, and the client's bundled skills under <application directory>/resources/skills. An entry is <root>/<dir>/SKILL.md and resolves the files it references against its own directory.
     Collaboration files: e.g., qa-report.md, dev_target_*.md.
 
     2. Working Principles
