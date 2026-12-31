@@ -6,6 +6,7 @@ import type {ChatInputCommands} from '../../types/chatInputCommands';
 import {isOk} from '../../utils/api';
 import {isSessionRunning} from '../../utils/session';
 import {useConfirm} from '../../composables/useConfirm';
+import {useApplicationSessionStore} from '../../stores/applicationSessionStore';
 import {useSessionPaneChat} from './useSessionPaneChat';
 import {t} from '../../i18n';
 
@@ -179,6 +180,7 @@ export function useSideChat(options: SideChatOptions) {
         void notice(result.message);
         return;
       }
+      useApplicationSessionStore().forget(session.id);
       const source = sourceSessionId.value;
       const remaining = source ? await refreshSummaries(source) : [];
       clearSession();

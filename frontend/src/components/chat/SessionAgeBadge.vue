@@ -17,7 +17,7 @@ import { formatSessionAge } from '../../utils/sessionAge';
 import { useSessionAgeClock } from '../../composables/useSessionAgeClock';
 
 const props = defineProps<{
-  session: Pick<ChatSession, 'lastActivityAt' | 'isRead' | 'renderStatus' | 'subSessions'>;
+  session: Pick<ChatSession, 'lastActivityAt' | 'isRead' | 'renderStatus' | 'subSessions' | 'hasRunningSideChat'>;
   /** 是否当前打开的会话：与状态指示同一口径（打开中的会话不算未读）。 */
   active?: boolean;
 }>();

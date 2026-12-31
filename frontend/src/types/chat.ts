@@ -369,6 +369,8 @@ export interface ChatSession {
   branchSourceSessionId?: number | string | null;
   /** 侧栏聊天依附的来源会话 id；缺省表示不是侧栏会话（侧栏只能从来源会话的入口找回）。 */
   sideSourceSessionId?: number | string | null;
+  /** 是否存在正在运行的依附侧栏会话（由应用级状态流聚合，供侧栏展示旁路运行态）。 */
+  hasRunningSideChat?: boolean;
   runStatus?: SessionVO['runStatus'];
   lastOutcome?: SessionVO['lastOutcome'];
   hasMoreMessages?: boolean;         // 游标分页：是否还有更多消息
@@ -408,6 +410,8 @@ export interface SubSessionVO extends Omit<SessionVO, 'isRead' | 'version' | 're
   isRead?: boolean;
   version?: string;
   renderStatus?: SessionVO['renderStatus'];
+  /** 是否存在正在运行的依附侧栏会话（由应用级状态流聚合）。 */
+  hasRunningSideChat?: boolean;
   // 前端补充的展示数据，不属于后端会话元数据。
   agentName?: string;
   agentDescription?: string;

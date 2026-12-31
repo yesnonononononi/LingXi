@@ -99,6 +99,22 @@ export function useApplicationSessionState(
         (owner.subSessions ??= []).push({...state});
       }
     }
+    // 聚合正在运行的侧栏会话（source=SIDE）：按 sideSourceSessionId 标记到来源会话（根或子），
+    // 不把侧栏本身混入主列表。
+    const runningSideSources = new Set<string>();
+    for (const state of application.states.values()) {
+      if (state.source !== 'SIDE' || state.sideSourceSessionId == null) continue;
+      if (state.renderStatus === 'RUNNING' || state.runStatus === 'RUNNING') {
+        runningSideSources.add(String(state.sideSourceSessionId));
+      }
+    }
+    for (const session of sessions.value) {
+      session.hasRunningSideChat = runningSideSources.has(String(session.id));
+      if (!session.subSessions?.length) continue;
+      for (const sub of session.subSessions) {
+        sub.hasRunningSideChat = runningSideSources.has(String(sub.id));
+      }
+    }
   }, { immediate: true, deep: true });
 
   async function readSession(session: ChatSession | SubSessionVO | undefined): Promise<void> {

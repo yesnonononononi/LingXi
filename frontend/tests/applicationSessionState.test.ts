@@ -244,7 +244,7 @@ test('实际侧栏的亮暗主题、工作区与历史列表均隐藏当前会�
         branchedMenuItems: [{ label: '历史对话', children: [...sessions.map(session => ({ label: session.title, value: session.id, raw: session })), { label: '展开显示', value: 'more' }] }],
         branchedOpenIndices: [0], editingSessionId: null, editingTitle: ref(''), activeMenuWorkspaceId: null,
         activeSessionId, isDark, limitSessions: (_key: string, items: unknown[]) => items,
-        isFullyExpanded: () => true, toggleFullyExpanded() {}, toggleWorkspaceExpand() {}, isWorkspaceActive: () => false,
+        isFullyExpanded: () => true, toggleFullyExpanded() {}, isSectionOpen: () => true, toggleWorkspaceExpand() {}, isWorkspaceActive: () => false,
         handleSelectWorkspace() {}, handleNewSessionInProject() {}, toggleProjectMenu() {}, handleDeleteProject() {},
         startEdit() {}, saveEdit() {}, handleBranchedSelect() {}, handleBranchedToggle() {}, actions: {},
         workspacesLoading: false, isBatchMode: false, batchWorkspaceId: null, batchSelectedIds: [],
@@ -286,7 +286,7 @@ test('实际侧栏在子会话重跑时显示根会话运行图标，亮暗主�
                 branchedOpenIndices: [0], editingSessionId: null, editingTitle: ref(''), activeMenuWorkspaceId: null,
                 activeSessionId, activeSubSessionId, isDark,
                 limitSessions: (_key: string, items: unknown[]) => items,
-                isFullyExpanded: () => true, toggleFullyExpanded() {}, toggleWorkspaceExpand() {}, isWorkspaceActive: () => false,
+                isFullyExpanded: () => true, toggleFullyExpanded() {}, isSectionOpen: () => true, toggleWorkspaceExpand() {}, isWorkspaceActive: () => false,
                 handleSelectWorkspace() {}, handleNewSessionInProject() {}, toggleProjectMenu() {}, handleDeleteProject() {},
                 startEdit() {}, saveEdit() {}, handleBranchedSelect() {}, handleBranchedToggle() {}, actions: {},
                 workspacesLoading: false, isBatchMode: false, batchWorkspaceId: null, batchSelectedIds: [],
@@ -442,5 +442,129 @@ test('仅可见子会话确认已读，兄弟隔离，后台新版本保留未�
     scope.stop();
     assert.equal(listeners.size, 0);
     (globalThis as any).document = originalDocument;
+  }
+});
+
+test('存在正在运行的侧栏会话时返回 SIDE_RUNNING（选中态与已读态均可见），主运行态优先', () => {
+  // 空闲/已完成且已读的会话，即使当前选中，也显示侧栏运行态。
+  for (const active of [false, true]) {
+    assert.equal(resolveSessionIndicator({ isRead: true, renderStatus: 'COMPLETED', hasRunningSideChat: true }, active), 'SIDE_RUNNING');
+    assert.equal(resolveSessionIndicator({ isRead: false, renderStatus: 'FAILED', hasRunningSideChat: true }, active), 'SIDE_RUNNING');
+  }
+  // 未选中时主会话自身正在运行或待确认，优先展示主会话状态；选中后主会话自身隐藏，露出侧栏运行态。
+  assert.equal(resolveSessionIndicator({ isRead: true, renderStatus: 'RUNNING', hasRunningSideChat: true }, false), 'RUNNING');
+  assert.equal(resolveSessionIndicator({ isRead: true, renderStatus: 'WAITING', hasRunningSideChat: true }, false), 'WAITING');
+  assert.equal(resolveSessionIndicator({ isRead: true, renderStatus: 'RUNNING', hasRunningSideChat: true }, true), 'SIDE_RUNNING');
+  // 子会话挂着的侧栏正在运行，根会话同样展示 SIDE_RUNNING；子会话自身 RUNNING 时仍优先 RUNNING。
+  const rootWithSubSide: Pick<ChatSession, 'isRead' | 'renderStatus' | 'subSessions' | 'hasRunningSideChat'> = {
+    isRead: true,
+    renderStatus: 'COMPLETED',
+    subSessions: [{ ...metadata(1, true), id: 'sub-1', hasRunningSideChat: true }],
+  };
+  assert.equal(resolveSessionIndicator(rootWithSubSide, true), 'SIDE_RUNNING');
+  assert.equal(resolveSessionIndicator(rootWithSubSide, false), 'SIDE_RUNNING');
+  rootWithSubSide.subSessions![0]!.renderStatus = 'RUNNING';
+  assert.equal(resolveSessionIndicator(rootWithSubSide, true), 'RUNNING');
+});
+
+test('应用状态流把运行中的侧栏会话聚合到来源根/子会话，不混入主列表并在结束后自动清除', async () => {
+  const { useApplicationSessionStore } = await import('../src/stores/applicationSessionStore');
+  const { useApplicationSessionState } = await import('../src/views/chat/useApplicationSessionState');
+  setActivePinia(createPinia());
+  const application = useApplicationSessionStore();
+  const rootId = String(metadata(1).id);
+  const subId = '2107364703088017420';
+  const rootSideId = '2107364703088017421';
+  const subSideId = '2107364703088017422';
+
+  application.accept({ ...metadata(1, true), id: rootId });
+  application.accept({ ...metadata(1, true), id: subId, rootSessionId: rootId, name: '子代理' });
+  application.accept({
+    ...metadata(1, false),
+    id: rootSideId,
+    rootSessionId: '0',
+    source: 'SIDE',
+    sideSourceSessionId: rootId,
+    runStatus: 'RUNNING',
+    renderStatus: 'RUNNING',
+  });
+  application.accept({
+    ...metadata(1, false),
+    id: subSideId,
+    rootSessionId: '0',
+    source: 'SIDE',
+    sideSourceSessionId: subId,
+    runStatus: 'RUNNING',
+    renderStatus: 'RUNNING',
+  });
+
+  const sessions = ref<ChatSession[]>([]);
+  const scope = effectScope();
+  try {
+    scope.run(() => useApplicationSessionState(sessions, ref(rootId)));
+    await nextTick();
+    assert.equal(sessions.value.length, 1, '侧栏会话不能被合成进主会话列表');
+    assert.equal(sessions.value[0]?.hasRunningSideChat, true);
+    assert.equal(sessions.value[0]?.subSessions?.[0]?.hasRunningSideChat, true);
+
+    // 侧栏会话结束后，状态标记同步清除。
+    application.accept({
+      ...metadata(2, true),
+      id: rootSideId,
+      rootSessionId: '0',
+      source: 'SIDE',
+      sideSourceSessionId: rootId,
+      runStatus: 'IDLE',
+      renderStatus: 'COMPLETED',
+    });
+    await nextTick();
+    assert.equal(sessions.value[0]?.hasRunningSideChat, false);
+    assert.equal(sessions.value[0]?.subSessions?.[0]?.hasRunningSideChat, true);
+
+    application.forget(subSideId);
+    await nextTick();
+    assert.equal(sessions.value[0]?.subSessions?.[0]?.hasRunningSideChat, false);
+  } finally {
+    scope.stop();
+  }
+});
+
+test('实际侧栏在存在运行中侧栏会话时渲染差异化 SIDE_RUNNING 环形图标且隐藏时间标签', async () => {
+  const server = await createServer({ root: new URL('..', import.meta.url).pathname.replace(/^\/(\w:)/, '$1'), optimizeDeps: { noDiscovery: true, include: [], entries: [] }, server: { middlewareMode: true, hmr: false }, appType: 'custom' });
+  try {
+    const { default: Tree } = await server.ssrLoadModule('/src/components/chat/SidebarWorkspaceTree.vue');
+    const session = {
+      id: 'side-owner',
+      title: '带运行中侧栏的会话',
+      isRead: true,
+      renderStatus: 'COMPLETED',
+      hasRunningSideChat: true,
+      lastActivityAt: Date.now() - 600_000,
+    };
+    for (const isDark of [false, true]) {
+      for (const grouped of [false, true]) {
+        for (const activeSessionId of [null, 'side-owner']) {
+          const html = await renderToString(createSSRApp(Tree, {
+            projectGroups: grouped ? [{ workspace: { id: 'workspace', name: '工作区' }, sessions: [session] }] : [],
+            unassignedSessions: grouped ? [] : [session], expandedWorkspaces: { workspace: true },
+            branchedMenuItems: [{ label: '历史对话', children: [{ label: session.title, value: session.id, raw: session }] }],
+            branchedOpenIndices: [0], editingSessionId: null, editingTitle: ref(''), activeMenuWorkspaceId: null,
+            activeSessionId, isDark, limitSessions: (_key: string, items: unknown[]) => items,
+            isFullyExpanded: () => true, toggleFullyExpanded() {}, isSectionOpen: () => true, toggleWorkspaceExpand() {}, isWorkspaceActive: () => false,
+            handleSelectWorkspace() {}, handleNewSessionInProject() {}, toggleProjectMenu() {}, handleDeleteProject() {},
+            startEdit() {}, saveEdit() {}, handleBranchedSelect() {}, handleBranchedToggle() {}, actions: {},
+            workspacesLoading: false, isBatchMode: false, batchWorkspaceId: null, batchSelectedIds: [],
+            isBatchInScope: () => false, isBatchSelected: () => false, toggleBatchMode() {}, toggleBatchSelect() {},
+            toggleBatchSelectAll() {}, submitBatchDelete() {},
+          }));
+          assert.ok(html.includes('data-state="SIDE_RUNNING"'), `dark=${isDark}, grouped=${grouped}, active=${activeSessionId}`);
+          assert.ok(html.includes('session-side-running-ring'), `应渲染差异化环形 loading: dark=${isDark}`);
+          assert.ok(!html.includes('session-running-bars'), `不应渲染主会话三柱 loading: dark=${isDark}`);
+          assert.ok(!html.includes('data-testid="session-age-badge"'), `显示侧栏 loading 时应隐藏时间标签: dark=${isDark}`);
+        }
+      }
+    }
+  } finally {
+    await server.close();
   }
 });

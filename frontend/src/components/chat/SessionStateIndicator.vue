@@ -5,16 +5,17 @@ import {resolveSessionIndicator} from '../../utils/sessionIndicator';
 import {t} from '../../i18n';
 
 /**
- * 侧栏会话行的状态标记：状态用彩色圆点表达（运行中保留三根柱图标）。
+ * 侧栏会话行的状态标记：状态用彩色圆点表达（主运行中用三根律动柱，旁路侧栏运行中用轻量旋转细环）。
  * 状态判据唯一源是 {@link resolveSessionIndicator}，与「多久没动过」标签互斥。
  */
-const props = defineProps<{ session: Pick<ChatSession, 'isRead' | 'renderStatus' | 'subSessions'>; active?: boolean }>();
+const props = defineProps<{ session: Pick<ChatSession, 'isRead' | 'renderStatus' | 'subSessions' | 'hasRunningSideChat'>; active?: boolean }>();
 const state = computed(() => resolveSessionIndicator(props.session, props.active));
 const labels = computed<Record<string, string>>(() => ({
   WAITING: t('chat.sidebar.stateWaiting'),
   COMPLETED: t('chat.sidebar.stateCompleted'),
   FAILED: t('chat.sidebar.stateFailed'),
   RUNNING: t('chat.sidebar.stateRunning'),
+  SIDE_RUNNING: t('chat.sidebar.stateSideRunning'),
 }));
 const label = computed(() => (state.value ? labels.value[state.value] : ''));
 </script>
@@ -29,6 +30,7 @@ const label = computed(() => (state.value ? labels.value[state.value] : ''));
     :aria-label="label"
   >
     <span v-if="state === 'RUNNING'" class="session-running-bars" aria-hidden="true"><i /><i /><i /></span>
+    <span v-else-if="state === 'SIDE_RUNNING'" class="session-side-running-ring" aria-hidden="true" />
     <span v-else class="session-state-dot" aria-hidden="true" />
   </span>
 </template>
@@ -43,5 +45,44 @@ const label = computed(() => (state.value ? labels.value[state.value] : ''));
 .session-running-bars i:nth-child(2) { height: 13px; opacity: .65; animation-delay: -.65s; }
 .session-running-bars i:nth-child(3) { height: 7px; opacity: .35; animation-delay: -.3s; }
 @keyframes session-running { 0%, 100% { transform: scaleY(.5); } 50% { transform: scaleY(1); } }
-@media (prefers-reduced-motion: reduce) { .session-running-bars i { animation: none; } }
+/* 侧栏对话运行中：与主会话实心三柱同色系但更轻盈的旋转细环，纯合成层 rotate 动画。 */
+.session-side-running-ring {
+  --side-ring-thickness: 1.75px;
+  --side-ring-color: color-mix(in srgb, var(--lx-accent) 76%, var(--lx-text-muted));
+  --side-ring-track: color-mix(in srgb, var(--lx-accent) 16%, transparent);
+  --side-ring-duration: 1.1s;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, var(--side-ring-color) 0deg 135deg, transparent 135deg) var(--side-ring-track);
+  animation: session-side-running var(--side-ring-duration) linear infinite;
+}
+@supports (background-clip: border-area) {
+  .session-side-running-ring {
+    background-clip: border-area;
+    border: var(--side-ring-thickness) solid transparent;
+    background-origin: border-box;
+  }
+}
+@supports not (background-clip: border-area) {
+  .session-side-running-ring {
+    --side-ring-cut: calc(100% - var(--side-ring-thickness));
+    mask-image: radial-gradient(farthest-side, transparent var(--side-ring-cut), black var(--side-ring-cut));
+    -webkit-mask-image: radial-gradient(farthest-side, transparent var(--side-ring-cut), black var(--side-ring-cut));
+  }
+}
+@keyframes session-side-running {
+  to { rotate: 1turn; }
+}
+@media (forced-colors: active) {
+  .session-side-running-ring {
+    forced-color-adjust: none;
+    --side-ring-color: CanvasText;
+    --side-ring-track: Canvas;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .session-running-bars i { animation: none; }
+  .session-side-running-ring { --side-ring-duration: 6s; }
+}
 </style>
