@@ -83,6 +83,8 @@ export const useUserConfigStore = defineStore('userConfig', () => {
   const dataDir = ref<string>('');
   /** 技能根目录（同上）；空表示未启用 Skill。 */
   const skillDir = ref<string>('');
+  /** 是否把全局技能清单（~/.agents/skills）一并当技能根；后端缺省开启。 */
+  const loadGlobalSkills = ref<boolean>(true);
   /** 团队最大成员数（同上）。 */
   const teamSize = ref<number | null>(null);
   /**
@@ -235,6 +237,7 @@ export const useUserConfigStore = defineStore('userConfig', () => {
     renderTheme.value = String(config?.renderTheme).toUpperCase() === 'DARK' ? 'DARK' : 'LIGHT';
     dataDir.value = config?.dataDir ?? '';
     skillDir.value = config?.skillDir ?? '';
+    loadGlobalSkills.value = config?.loadGlobalSkills !== false;
     teamSize.value = config?.teamSize ?? null;
     subAgentMode.value = config?.subAgentMode === true;
     browserUaSanitization.value = config?.browserUaSanitization === true;
@@ -367,6 +370,7 @@ export const useUserConfigStore = defineStore('userConfig', () => {
     | 'renderTheme'
     | 'dataDir'
     | 'skillDir'
+    | 'loadGlobalSkills'
     | 'teamSize'
     | 'subAgentMode'
     | 'browserUaSanitization'
@@ -410,6 +414,7 @@ export const useUserConfigStore = defineStore('userConfig', () => {
       case 'renderTheme': return renderTheme.value;
       case 'dataDir': return dataDir.value;
       case 'skillDir': return skillDir.value;
+      case 'loadGlobalSkills': return loadGlobalSkills.value;
       case 'teamSize': return teamSize.value;
       case 'subAgentMode': return subAgentMode.value;
       case 'browserUaSanitization': return browserUaSanitization.value;
@@ -455,6 +460,7 @@ export const useUserConfigStore = defineStore('userConfig', () => {
       case 'renderTheme': renderTheme.value = value as 'LIGHT' | 'DARK'; break;
       case 'dataDir': dataDir.value = value as string; break;
       case 'skillDir': skillDir.value = value as string; break;
+      case 'loadGlobalSkills': loadGlobalSkills.value = value as boolean; break;
       case 'teamSize': teamSize.value = value as number | null; break;
       case 'subAgentMode': subAgentMode.value = value as boolean; break;
       case 'browserUaSanitization':
@@ -785,6 +791,7 @@ export const useUserConfigStore = defineStore('userConfig', () => {
     renderTheme,
     dataDir,
     skillDir,
+    loadGlobalSkills,
     teamSize,
     subAgentMode,
     browserUaSanitization,

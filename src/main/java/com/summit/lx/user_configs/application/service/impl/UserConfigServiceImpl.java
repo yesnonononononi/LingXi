@@ -238,6 +238,8 @@ public class UserConfigServiceImpl implements UserConfigService {
         if (command.streamChatPresent()) model.changeStreamChat(command.streamChat());
         // 委派开关只需要「改/不改」两态：显式传值即改，不传保持原值。
         if (command.subAgentMode() != null) model.changeSubAgentMode(command.subAgentMode());
+        // 全局技能清单开关同委派开关：显式布尔才改，不传保持原值。
+        if (command.loadGlobalSkills() != null) model.changeLoadGlobalSkills(command.loadGlobalSkills());
         if (command.browserUaSanitization() != null) model.changeBrowserUaSanitization(command.browserUaSanitization());
         // 桌面宿主行为：显式布尔才改，不传保持原值。
         if (command.keepAwake() != null) model.changeKeepAwake(command.keepAwake());
@@ -362,6 +364,7 @@ public class UserConfigServiceImpl implements UserConfigService {
                 .contextWindow(model.resolveContextWindow().getValue())
                 .dataDir(dataDir)
                 .skillDir(settings == null ? null : settings.skillDir())
+                .loadGlobalSkills(model.resolveLoadGlobalSkills())
                 .teamSize(settings == null ? null : settings.teamSize())
                 .wikiMaxEntries(settings == null ? null : settings.wikiMaxEntries())
                 .wikiMaxTokens(settings == null ? null : settings.wikiMaxTokens())

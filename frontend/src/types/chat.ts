@@ -1033,6 +1033,8 @@ export interface UserConfigVO {
   dataDir?: string;
   /** 技能根目录（同上，已是生效值）；空表示未启用 Skill */
   skillDir?: string;
+  /** 是否把全局技能清单（~/.agents/skills）一并当技能根；未设置时后端已归一为 true */
+  loadGlobalSkills?: boolean;
   /** Git 工作树根目录（同上，已是生效值）；新建工作树落在该目录下 */
   gitWorktreePath?: string;
   /** 团队最大成员数（同上，已是生效值） */

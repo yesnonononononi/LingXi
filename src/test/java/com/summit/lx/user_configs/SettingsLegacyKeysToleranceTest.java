@@ -63,7 +63,7 @@ class SettingsLegacyKeysToleranceTest {
                   "plan":{"maxReminders":10},
                   "memory":{"wikiMaxEntries":30,"wikiMaxTokens":6000},
                   "ui":{"theme":"LIGHT","fontScale":"LARGE"},
-                  "storage":{"dataDir":"D:/data","skillDir":"D:/skill"},
+                  "storage":{"dataDir":"D:/data","skillDir":"D:/skill","loadGlobalSkills":false},
                   "plugin":{"prefsJson":"{\\"active\\":{}}"}}]
                 """);
         UserConfig loaded = new UserConfigRepositoryImpl(settingsFile().toString()).findSingleton().orElseThrow();
@@ -93,6 +93,7 @@ class SettingsLegacyKeysToleranceTest {
         assertEquals(UserConfig.FontScale.LARGE, loaded.resolveFontScale());
         assertEquals("D:/data", loaded.getDataDir());
         assertEquals("D:/skill", loaded.getSkillDir());
+        assertFalse(loaded.resolveLoadGlobalSkills(), "关掉全局技能清单开关必须原样读出");
         assertEquals("{\"active\":{}}", loaded.getPluginPrefsJson());
     }
 
@@ -117,6 +118,7 @@ class SettingsLegacyKeysToleranceTest {
                 [{"id":1,"agentId":"987654321","status":1,
                   "security":{"permissionMode":"DELEGATED_APPROVAL"},
                   "model":{"id":"2120720297891090434","reasoningEffort":"medium"},
+                  "storage":{"loadGlobalSkills":false},
                   "team":{"maxSize":15}}]
                 """);
         UserConfigRepositoryImpl users = new UserConfigRepositoryImpl(settingsFile().toString());
@@ -131,6 +133,8 @@ class SettingsLegacyKeysToleranceTest {
                 "19 位模型标识必须原样保留（不得被精度截断）");
         assertFalse(record.has("security"), "权限档位已收敛到 Agent 记录，这个旧分组随重写消失");
         assertEquals("medium", record.path("model").path("reasoningEffort").asText(), "思考强度必须原样保留");
+        assertFalse(record.path("storage").path("loadGlobalSkills").asBoolean(true),
+                "全局技能清单开关必须原样写回（丢了就会在下次读取静默回到开启）");
         assertEquals(15, record.path("team").path("maxSize").asInt(), "其它设置必须原样保留");
         assertFalse(record.has("modelId"), "顶层不再平铺旧扁平键");
         assertFalse(record.has("teamSize"), "顶层不再平铺旧扁平键");

@@ -72,7 +72,9 @@ public record SettingsView(
         /* 浏览器与自动化偏好；已在投影时归一，不会为 null。 */
         BrowserSettings browserSettings,
         /* Git 工作树根目录的生效值（设置行 git.worktreePath 或 yaml 缺省）；不会为 null。 */
-        String gitWorktreePath
+        String gitWorktreePath,
+        /* 是否把全局技能清单（~/.agents/skills）一并当技能根；未设置时已归一为开启，不会为 null。 */
+        Boolean loadGlobalSkills
 ) {
     public SettingsView {
         if (bypass == null) {
@@ -93,6 +95,9 @@ public record SettingsView(
         }
         if (transcriptionMode == null) {
             transcriptionMode = TranscriptionMode.DEFAULT;
+        }
+        if (loadGlobalSkills == null) {
+            loadGlobalSkills = UserConfig.DEFAULT_LOAD_GLOBAL_SKILLS;
         }
     }
 }

@@ -138,6 +138,7 @@ lingxi:
   # 框架递归查找其下的 SKILL.md，把 name/description/入口路径渲染进系统提示词，
   # 模型再用 read_skill 读取正文与引用资源。启动时目录不存在会被自动创建。
   # 第三方技能目录（agents-dir，npx skills / ego 挂载都在 ~/.agents/skills）存在时排在用户目录之后；
+  # 设置页「技能」页签的「自动加载全局技能清单」开关（settings.json 的 storage.loadGlobalSkills）可关掉它；
   # 随包内置技能目录（安装目录 resources/skills，开发态仓库 skills/）自动排在最后，
   # 同名技能由靠前的根胜出；置空（skill.dir: ""）即关闭 Skill 能力，其余两棵也一并不生效。
   skill:

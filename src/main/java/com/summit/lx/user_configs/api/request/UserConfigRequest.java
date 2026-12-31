@@ -42,6 +42,8 @@ public class UserConfigRequest {
     private String dataDir;
     /** 技能根目录；空值表示保持原值 */
     private String skillDir;
+    /** 是否自动加载全局技能清单（~/.agents/skills，空表示保持原值；显式布尔才是设置项） */
+    private Boolean loadGlobalSkills;
     /** 团队最大成员数；空值表示沿用配置项缺省 */
     private Integer teamSize;
 

@@ -43,6 +43,7 @@ public class UserConfigController {
                 .renderTheme(request.getRenderTheme())
                 .dataDir(request.getDataDir())
                 .skillDir(request.getSkillDir())
+                .loadGlobalSkills(request.getLoadGlobalSkills())
                 .teamSize(request.getTeamSize())
                 .bypassModelId(request.getBypassModelId())
                 .bypassModelIdPresent(request.isBypassModelIdPresent())

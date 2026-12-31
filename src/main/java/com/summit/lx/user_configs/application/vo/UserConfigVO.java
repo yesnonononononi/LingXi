@@ -35,6 +35,8 @@ public class UserConfigVO {
     private String dataDir;
     /** 技能根目录；同样是生效值。 */
     private String skillDir;
+    /** 是否把全局技能清单（~/.agents/skills）一并当技能根；未设置已归一为 true（加载）。 */
+    private Boolean loadGlobalSkills;
     /** 团队最大成员数；空值表示沿用配置项缺省。 */
     private Integer teamSize;
     /** 项目 wiki 篇数上限；已是「设置行覆盖配置项」后的生效值。 */

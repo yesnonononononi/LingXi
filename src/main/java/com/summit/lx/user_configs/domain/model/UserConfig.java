@@ -78,6 +78,8 @@ public class UserConfig {
     public static final boolean DEFAULT_HIDE_ON_CLOSE = true;
     /** 未设置时的执行后自动沉淀记忆开关：默认关闭，避免未配专用压缩模型时静默发起旁路请求。 */
     public static final boolean DEFAULT_AUTO_MEMORY_DISTILL = false;
+    /** 未设置时的「自动加载全局技能清单」开关：默认开启，与引入该开关前的行为一致。 */
+    public static final boolean DEFAULT_LOAD_GLOBAL_SKILLS = true;
     /** 未设置时的旁路功能开关：默认关闭，与「配好了才生效」的既有观感一致。 */
     public static final boolean DEFAULT_BYPASS_SWITCH = false;
     /** 未设置时的重试次数：与框架 RetryConfig 缺省一致，升级不改变现有重试行为。 */
@@ -167,6 +169,14 @@ public class UserConfig {
      * skills存放目录
      */
     private String skillDir;
+
+    /**
+     * 是否把全局技能清单（{@code ~/.agents/skills}）一并当技能根。
+     *
+     * <p>空值表示未设置，读取时归一到 {@link #DEFAULT_LOAD_GLOBAL_SKILLS}（开启）。关掉后第三方工具装的
+     * 技能不进清单也不进上下文，用户自己的技能目录与随包内置技能照常工作。</p>
+     */
+    private Boolean loadGlobalSkills;
 
     /**
      * 文本旁路模型（关联 model_config.id）：上下文压缩、指令预测、会话命名、记忆沉淀共用同一个。
@@ -727,6 +737,17 @@ public class UserConfig {
     public void changeSkillDir(@NonNull String skillDir) {
         this.skillDir = requireDirectory(skillDir);
         update();
+    }
+
+    /** 切换自动加载全局技能清单开关；{@code null} 表示回到默认（开启），由读取侧归一。 */
+    public void changeLoadGlobalSkills(Boolean loadGlobalSkills) {
+        this.loadGlobalSkills = loadGlobalSkills;
+        update();
+    }
+
+    /** 读取侧归一：未设置按 {@link #DEFAULT_LOAD_GLOBAL_SKILLS} 输出。 */
+    public boolean resolveLoadGlobalSkills() {
+        return this.loadGlobalSkills == null ? DEFAULT_LOAD_GLOBAL_SKILLS : this.loadGlobalSkills;
     }
 
     public void changeTeamSize(@NonNull Integer teamSize) {

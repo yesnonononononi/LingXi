@@ -304,6 +304,8 @@ public class UserConfigPO {
         private String dataDir;
         /** 技能根目录（递归查找 SKILL.md 的根；空则由配置项 lingxi.skill.dir 兜底）。 */
         private String skillDir;
+        /** 是否把全局技能清单（~/.agents/skills）一并当技能根（空则由缺省兜底）。 */
+        private Boolean loadGlobalSkills;
     }
 
     /** 插件启停与 single 槽位仲裁偏好。 */

@@ -2178,6 +2178,10 @@ export const messages: MessageSchema = {
         revealFile: '定位文件',
         errRevealFile: '定位技能文件失败',
         copyPath: '复制路径',
+        globalSkillsTitle: '自动加载全局技能清单',
+        globalSkillsDesc: '开启后，第三方工具安装在 ~/.agents/skills 下的技能会一并进入清单与对话上下文；关闭后只加载技能目录与随包内置的技能。',
+        globalSkillsToggleLabel: '切换自动加载全局技能清单',
+        errGlobalSkillsSave: '自动加载开关保存失败，请稍后重试',
       },
       browser: {
         automationSectionTitle: '自动化操控',
@@ -5460,6 +5464,10 @@ export const messages: MessageSchema = {
         revealFile: 'Show file',
         errRevealFile: 'Failed to reveal the skill file',
         copyPath: 'Copy path',
+        globalSkillsTitle: 'Auto-load global skill catalogue',
+        globalSkillsDesc: 'When enabled, skills that third-party tools install under ~/.agents/skills enter the list and the conversation context. When disabled, only the skills folder and the bundled skills are loaded.',
+        globalSkillsToggleLabel: 'Toggle auto-loading the global skill catalogue',
+        errGlobalSkillsSave: 'Failed to save the auto-load setting. Please try again later.',
       },
       browser: {
         automationSectionTitle: 'Automation behavior',

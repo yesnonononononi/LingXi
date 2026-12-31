@@ -24,6 +24,8 @@ public record UserConfigCommand(
         String renderTheme,
         String dataDir,
         String skillDir,
+        /** 是否自动加载全局技能清单（~/.agents/skills）；null 表示保持原值。 */
+        Boolean loadGlobalSkills,
         Integer teamSize,
         /** 文本旁路模型；显式传 null 才清除，靠 {@link #bypassModelIdPresent} 区分「没传」。 */
         Long bypassModelId,

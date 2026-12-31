@@ -83,6 +83,7 @@ public class DefaultSettingsProvider implements SettingsProvider {
                 .contextWindowTokens(config.resolveContextWindow().getTokens())
                 .reasoningEffort(config.getReasoningEffort())
                 .skillDir(effectiveSkillDir(config.getSkillDir()))
+                .loadGlobalSkills(config.resolveLoadGlobalSkills())
                 .teamSize(config.getTeamSize() == null ? defaultTeamSize : config.getTeamSize())
                 .wikiMaxEntries(config.getWikiMaxEntries() == null
                         ? defaultWikiMaxEntries : config.getWikiMaxEntries())
@@ -128,6 +129,7 @@ public class DefaultSettingsProvider implements SettingsProvider {
                 .contextWindowTokens(UserConfig.DEFAULT_CONTEXT_WINDOW.getTokens())
                 .reasoningEffort(ReasoningEffortPreset.LOW.value())
                 .skillDir(effectiveSkillDir(null))
+                .loadGlobalSkills(UserConfig.DEFAULT_LOAD_GLOBAL_SKILLS)
                 .teamSize(defaultTeamSize)
                 .wikiMaxEntries(defaultWikiMaxEntries)
                 .wikiMaxTokens(defaultWikiMaxTokens)

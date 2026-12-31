@@ -205,16 +205,40 @@ class SkillRootResolverTest {
 
         Files.delete(agents);
         assertEquals(List.of(user.toAbsolutePath().normalize()), resolver.roots(),
-                "目录被删后不能再交出去，否则框架加载器直接抦错");
+                "目录被删后不能再交出去，否则框架加载器直接抛错");
+    }
+
+    @Test
+    @DisplayName("全局技能清单开关关闭：第三方目录不当根，打开后下一轮就恢复")
+    void globalSkillCatalogueSwitchGovernsTheAgentsDirectory() throws Exception {
+        Path user = tempDir.resolve("user-skill");
+        Path agents = Files.createDirectories(tempDir.resolve(".agents/skills"));
+        SettingsProvider settings = settingsWith(user.toString(), false);
+        SkillRootResolver resolver = new SkillRootResolver(new SkillProperties(user.toString(), agents.toString()), null, settings);
+
+        assertEquals(List.of(user.toAbsolutePath().normalize()), resolver.roots(),
+                "关掉开关就是不看那棵目录：用户自己的技能目录照常生效");
+
+        when(settings.current()).thenReturn(Optional.of(view(user.toString(), true)));
+        assertEquals(List.of(user.toAbsolutePath().normalize(), agents.toAbsolutePath().normalize()), resolver.roots(),
+                "打开后不需要重启，下一轮就把第三方目录加回来");
     }
 
     private static SettingsProvider settingsWith(String skillDir) {
+        return settingsWith(skillDir, true);
+    }
+
+    private static SettingsProvider settingsWith(String skillDir, boolean loadGlobalSkills) {
         SettingsProvider settings = mock(SettingsProvider.class);
-        when(settings.current()).thenReturn(Optional.of(view(skillDir)));
+        when(settings.current()).thenReturn(Optional.of(view(skillDir, loadGlobalSkills)));
         return settings;
     }
 
     private static SettingsView view(String skillDir) {
-        return SettingsView.builder().skillDir(skillDir).teamSize(10).build();
+        return view(skillDir, true);
+    }
+
+    private static SettingsView view(String skillDir, boolean loadGlobalSkills) {
+        return SettingsView.builder().skillDir(skillDir).loadGlobalSkills(loadGlobalSkills).teamSize(10).build();
     }
 }

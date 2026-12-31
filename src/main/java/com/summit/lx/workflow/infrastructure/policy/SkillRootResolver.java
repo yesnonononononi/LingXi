@@ -15,6 +15,7 @@ import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * Skill 根目录的解析与就绪：用户目录排在前面（设置页 {@code skillDir} 优先，yaml 项 {@code lingxi.skill.dir}
@@ -36,8 +37,12 @@ import java.util.List;
  * <p>目录不可用时降级为「本次运行不提供 Skill」：Skill 是可选能力，不能因为一个目录建不出来，
  * 就让每一次执行都在装配系统提示词时抛错。</p>
  *
- * <p><b>每次调用都重解析</b>：设置页改目录后要立刻生效（无需重启），因此 {@link #roots()} 每次
- * 比对当前配置串，只在变化时重建 —— 既不会每轮请求都去建目录/刷日志，也不会用到陈旧目录。</p>
+ * <p><b>第三方目录受设置页开关管控</b>：设置页「自动加载全局技能清单」关掉后，第三方目录不进根清单，
+ * 连存在性都不去看；用户自己的目录与随包内置目录照常工作。</p>
+ *
+ * <p><b>每次调用都重解析</b>：设置页改目录或拧开关后要立刻生效（无需重启），因此 {@link #roots()} 每次
+ * 比对输入（用户目录 + 第三方目录是否参与且当前是否存在），变了才重建 —— 既不会每轮请求都去建目录/刷日志，
+ * 也不会用到陈旧结果。</p>
  */
 @Slf4j
 @Component
@@ -58,11 +63,11 @@ public class SkillRootResolver implements SkillDirectoryProvider {
     /** 随包内置技能目录；{@code null} 表示这台机器上没这棵目录（拿不到安装位置，或安装包没带）。 */
     private final Path builtinRoot;
 
-    /** 上一次解析用的配置串（用户目录 + 第三方目录当前是否在，null 归一为 ""），用于判断是否需要重建。 */
-    private volatile String appliedKey = "";
+    /** 第三方技能目录的绝对路径，构造时解析一次；{@code null} 表示配置为空或非法（非法只告警一次）。 */
+    private final Path configuredAgentsRoot;
 
-    /** 上一次解析出的根目录清单，顺序即优先级；空清单表示本次运行不加载 Skill。 */
-    private volatile List<Path> appliedRoots = List.of();
+    /** 上一次解析结果；整份快照一次发布，读侧不会看到「新键配旧清单」。 */
+    private volatile Snapshot applied;
 
     /** 显式指定目录：测试与「本次运行固定用一个目录」的场景，不读设置行，也没有随包内置与第三方目录。 */
     public SkillRootResolver(String configuredDir) {
@@ -81,31 +86,46 @@ public class SkillRootResolver implements SkillDirectoryProvider {
         this.properties = properties;
         this.settingsProvider = settingsProvider;
         this.builtinRoot = resolveBuiltinRoot(applicationDirectory);
+        this.configuredAgentsRoot = parseConfiguredPath(properties == null ? null : properties.agentsDir());
     }
 
     /** Skill 根目录清单；空清单表示未启用。调用方据此决定是否下发 skillConfig 与 read_skill。 */
     @Override
     public List<Path> roots() {
         String configured = currentConfiguredDir();
-        String agents = currentAgentsDir();
-        // 第三方目录的“当前是否存在”算进键里：装完工具才出现、或者被删掉，下一次解析就跟着变，
-        // 不会把已经不在的目录交给框架（那会让每次请求抛错）也不会永远看不到新装的。
-        String key = configured + "\n" + agents + "\n" + agentsRoot(agents);
-        if (key.equals(appliedKey)) {
-            return appliedRoots;
+        // 用户目录置空即整体关闭，此时第三方目录不参与；开关关掉时同理，连存在性都不必看。
+        Path agents = configured.isEmpty() || !globalSkillsLoadEnabled() ? null : existingDirectory(configuredAgentsRoot);
+        Snapshot current = this.applied;
+        if (current != null && current.sameInputs(configured, agents)) {
+            return current.roots();
         }
-        return rebuild(key, configured, agents);
+        return rebuild(configured, agents);
     }
 
-    /** 并发下只让一个线程重建；期间的重复调用直接复用结果。 */
-    private synchronized List<Path> rebuild(String key, String configured, String agents) {
-        if (key.equals(appliedKey)) {
-            return appliedRoots;
+    /** 并发下只让一个线程重建；等锁期间别人已经发布同一份输入，就直接复用。 */
+    private synchronized List<Path> rebuild(String configured, Path agents) {
+        Snapshot current = this.applied;
+        if (current != null && current.sameInputs(configured, agents)) {
+            return current.roots();
         }
-        List<Path> resolved = prepare(configured, agents);
-        appliedKey = key;
-        appliedRoots = resolved;
-        return resolved;
+        Snapshot next = prepare(configured, agents);
+        // 快照整体替换：只发「输入」而晚一步发「清单」，并发调用会读到新输入配旧清单。
+        this.applied = next;
+        return next.roots();
+    }
+
+    /**
+     * 一次解析的完整结果。
+     *
+     * @param configured 生效的用户技能目录（空串表示未启用）
+     * @param agentsRoot 参与本次解析的第三方目录；开关关闭或目录不存在时为 {@code null}
+     * @param roots      解析出的根目录清单，顺序即优先级；空清单表示本次运行不加载 Skill
+     */
+    private record Snapshot(String configured, Path agentsRoot, List<Path> roots) {
+
+        boolean sameInputs(String configured, Path agentsRoot) {
+            return this.configured.equals(configured) && Objects.equals(this.agentsRoot, agentsRoot);
+        }
     }
 
     /** 生效的配置串：设置行的 skillDir 优先，未配置才回落到 yaml 缺省。空串统一成 ""。 */
@@ -122,16 +142,19 @@ public class SkillRootResolver implements SkillDirectoryProvider {
         return fallback == null ? "" : fallback.trim();
     }
 
-    private String currentAgentsDir() {
-        String configured = properties == null ? null : properties.agentsDir();
-        return configured == null ? "" : configured.trim();
+    /** 生效的全局技能清单开关：设置页开关优先，缺省开启（与引入该开关前的行为一致）。 */
+    private boolean globalSkillsLoadEnabled() {
+        if (settingsProvider == null) {
+            return true;
+        }
+        return settingsProvider.current().map(SettingsView::loadGlobalSkills).orElse(true);
     }
 
-    private List<Path> prepare(String configured, String agents) {
+    private Snapshot prepare(String configured, Path agents) {
         // 置空即关闭：给部署方一个不改代码就能摘掉该能力的开关，随包内置与第三方目录也跟着不生效。
         if (configured == null || configured.isBlank()) {
             log.info("未配置 Skill 根目录，本次运行不加载 Skill");
-            return List.of();
+            return new Snapshot("", null, List.of());
         }
         Path userRoot;
         try {
@@ -140,24 +163,24 @@ public class SkillRootResolver implements SkillDirectoryProvider {
             log.info("Skill 根目录已就绪: path={}", userRoot);
         } catch (InvalidPathException | IOException e) {
             log.error("Skill 根目录不可用，本次运行不加载 Skill: path={}", configured, e);
-            return List.of();
+            return new Snapshot(configured, agents, List.of());
         }
         // 用户目录排前：同名技能先命中用户的，所以内置那几条能被逐条覆盖。
         // 两处指到同一棵目录时不重复列，否则框架会把同一批技能扫两遍。
         List<Path> roots = new ArrayList<>();
         addDistinct(roots, userRoot);
-        addDistinct(roots, agentsRoot(agents));
+        addDistinct(roots, agents);
         addDistinct(roots, builtinRoot);
-        return List.copyOf(roots);
+        return new Snapshot(configured, agents, List.copyOf(roots));
     }
 
-    /** 第三方技能目录：只判存在 —— 没装过这类工具就完全不参与，也不替它建目录。 */
-    private Path agentsRoot(String configured) {
-        Path root = parsePath(configured);
-        return root != null && Files.isDirectory(root) ? root : null;
+    /** 目录存在才交出去：第三方目录归 {@code npx skills} / {@code ego} 这类工具管，没装过就完全不参与。 */
+    private static Path existingDirectory(Path candidate) {
+        return candidate != null && Files.isDirectory(candidate) ? candidate : null;
     }
 
-    private static Path parsePath(String configured) {
+    /** 解析配置里的第三方目录：非法路径只在这里告警一次（配置在进程运行期不变），调用侧只判存在性。 */
+    private static Path parseConfiguredPath(String configured) {
         if (configured == null || configured.isBlank()) {
             return null;
         }

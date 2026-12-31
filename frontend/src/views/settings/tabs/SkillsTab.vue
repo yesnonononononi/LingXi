@@ -3,6 +3,7 @@ import {computed, inject, onMounted, onUnmounted, ref, watch} from 'vue';
 import {SETTINGS_SUBVIEW_ACTIVE_KEY} from '../settingsNav';
 import LxInput from '../../../components/common/LxInput.vue';
 import LxSkeleton from '../../../components/common/LxSkeleton.vue';
+import LxSwitch from '../../../components/common/LxSwitch.vue';
 import MarkdownRenderer from '../../../components/chat/MarkdownRenderer.vue';
 import {t} from '../../../i18n';
 import {useToast} from '../../../composables/useToast';
@@ -36,6 +37,19 @@ const viewMode = ref<'preview' | 'raw'>('preview');
 
 /** 技能目录取自设置真源（含 yaml 缺省），与 SkillRootResolver 读的是同一个值。 */
 const skillDir = computed(() => store.skillDir);
+
+/** 全局技能清单开关：未载入完成或正在保存时不可交互，避开在未知真值上操作。 */
+const globalSkillsPending = computed(() => !store.loaded || store.savingKeys.has('loadGlobalSkills'));
+
+/** 切换全局技能清单：它直接改变根清单，保存成功后重拉一次，否则列表与开关会对不上。 */
+const toggleGlobalSkills = async (next: boolean): Promise<void> => {
+  const ok = await store.patch('loadGlobalSkills', next, {loadGlobalSkills: next});
+  if (!ok) {
+    toast(t('settings.skills.errGlobalSkillsSave'), 'danger');
+    return;
+  }
+  await refresh();
+};
 
 /** 预览模式下剥离顶部 YAML frontmatter，避免与标题和描述重复展示。 */
 const previewContent = computed(() => {
@@ -209,6 +223,25 @@ onUnmounted(() => {
             {{ t('settings.skills.openDir') }}
           </button>
         </div>
+      </div>
+
+      <!-- 全局技能清单开关：真源在设置行，关掉后第三方目录不进根清单，清单与对话上下文都随之变化 -->
+      <div
+        class="flex shrink-0 items-center justify-between gap-4 rounded-xl border border-lx-border-subtle bg-lx-surface-card px-4 py-3"
+      >
+        <div class="min-w-0">
+          <h5 class="text-xs font-medium text-lx-primary">{{ t('settings.skills.globalSkillsTitle') }}</h5>
+          <p class="mt-0.5 text-lx-fs-sm leading-relaxed text-lx-muted">
+            {{ t('settings.skills.globalSkillsDesc') }}
+          </p>
+        </div>
+        <LxSwitch
+          data-testid="global-skills-switch"
+          :model-value="store.loadGlobalSkills"
+          :label="t('settings.skills.globalSkillsToggleLabel')"
+          :disabled="globalSkillsPending"
+          @update:model-value="toggleGlobalSkills($event)"
+        />
       </div>
 
       <LxSkeleton
