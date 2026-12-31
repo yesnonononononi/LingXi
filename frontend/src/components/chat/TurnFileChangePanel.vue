@@ -119,6 +119,13 @@ const canCommitStagedOnly = computed<boolean>(() => {
   return git.stagedRows.value.length > 0;
 });
 
+/** 可推送：本地存在领先上游的提交，且不处于分离头或写操作中。 */
+const canPush = computed<boolean>(() => {
+  const s = git.status.value;
+  if (!s?.isRepo || s.detached || git.busy.value || git.pushing.value) return false;
+  return Boolean(s.upstream) && s.ahead > 0;
+});
+
 const defaultCommitMode = computed<BranchCommitMode>(() =>
   git.stagedRows.value.length > 0 ? 'staged' : 'all'
 );
@@ -142,6 +149,14 @@ const aheadTooltip = computed<string>(() => {
   return upstream
     ? t('chat.changeList.aheadOfUpstream', {upstream, count: String(ahead)})
     : t('chat.changeList.aheadNoUpstream', {count: String(ahead)});
+});
+
+/** 推送按钮悬停文案：超行时说明未推送提交数，无上游时说明不可推送原因。 */
+const pushTitle = computed<string>(() => {
+  if (aheadTooltip.value) return aheadTooltip.value;
+  const s = git.status.value;
+  if (s?.isRepo && !s.detached && !s.upstream) return t('chat.changeList.pushNoUpstream');
+  return t('chat.changeList.pushTitle');
 });
 
 const formatRelativeTime = (value: unknown): string => {
@@ -334,6 +349,11 @@ const openFetchTab = (): void => {
 
 const handleFetch = async (): Promise<void> => {
   await git.fetchRemote({remote: selectedRemote.value || null, prune: pruneRemote.value});
+};
+
+const handlePush = async (): Promise<void> => {
+  if (!canPush.value) return;
+  await git.push();
 };
 
 const handleDocumentPointerDown = (event: PointerEvent): void => {
@@ -772,79 +792,95 @@ watch(
               />
               <span>{{ t('chat.changeList.amendLast') }}</span>
             </label>
-            <div ref="commitMenuRef" class="relative inline-flex">
-              <div
-                :class="[
-                  'inline-flex items-stretch overflow-hidden rounded-lg bg-lx-accent text-lx-on-accent',
-                  !canCommit && !canStageOnly ? 'opacity-40' : '',
-                ]"
+            <div class="flex items-center gap-1.5">
+              <button
+                type="button"
+                data-testid="change-list-push-btn"
+                :disabled="!canPush"
+                :title="pushTitle"
+                class="inline-flex min-h-[26px] cursor-pointer items-center justify-center gap-1 rounded-lg border border-lx-border bg-lx-surface-elevated px-2 text-lx-fs-xs font-medium text-lx-secondary transition hover:bg-lx-surface-hover hover:text-lx-primary disabled:cursor-not-allowed disabled:opacity-40"
+                @click="handlePush"
               >
-                <button
-                  type="button"
-                  data-testid="change-list-commit-btn"
-                  :disabled="!canCommit"
-                  class="inline-flex min-h-[26px] cursor-pointer items-center justify-center gap-1 pl-2.5 pr-2 text-lx-fs-xs font-semibold transition hover:bg-lx-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
-                  @click="handleCommit()"
+                <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 19V5" />
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M5 12l7-7 7 7" />
+                </svg>
+                <span>{{ git.pushing.value ? t('chat.changeList.pushingBtn') : t('chat.changeList.pushBtn') }}</span>
+              </button>
+              <div ref="commitMenuRef" class="relative inline-flex">
+                <div
+                  :class="[
+                    'inline-flex items-stretch overflow-hidden rounded-lg bg-lx-accent text-lx-on-accent',
+                    !canCommit && !canStageOnly ? 'opacity-40' : '',
+                  ]"
                 >
-                  <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
-                  </svg>
-                  <span>{{ commitButtonLabel }}</span>
-                </button>
-                <span class="my-1 w-px bg-lx-on-accent/25" aria-hidden="true" />
-                <button
-                  type="button"
-                  data-testid="change-list-commit-menu-trigger"
-                  :disabled="git.busy.value || (!canCommit && !canStageOnly)"
-                  :aria-expanded="commitMenuOpen"
-                  aria-haspopup="menu"
-                  :title="t('chat.changeList.commitMenuAria')"
-                  :aria-label="t('chat.changeList.commitMenuAria')"
-                  class="inline-flex min-h-[26px] w-[24px] cursor-pointer items-center justify-center transition hover:bg-lx-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
-                  @click="commitMenuOpen = !commitMenuOpen"
-                >
-                  <svg
-                    :class="['h-3 w-3 transition-transform', commitMenuOpen ? 'rotate-180' : '']"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2.2"
-                    aria-hidden="true"
+                  <button
+                    type="button"
+                    data-testid="change-list-commit-btn"
+                    :disabled="!canCommit"
+                    class="inline-flex min-h-[26px] cursor-pointer items-center justify-center gap-1 pl-2.5 pr-2 text-lx-fs-xs font-semibold transition hover:bg-lx-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
+                    @click="handleCommit()"
                   >
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 9l6 6 6-6" />
-                  </svg>
-                </button>
-              </div>
+                    <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                    </svg>
+                    <span>{{ commitButtonLabel }}</span>
+                  </button>
+                  <span class="my-1 w-px bg-lx-on-accent/25" aria-hidden="true" />
+                  <button
+                    type="button"
+                    data-testid="change-list-commit-menu-trigger"
+                    :disabled="git.busy.value || (!canCommit && !canStageOnly)"
+                    :aria-expanded="commitMenuOpen"
+                    aria-haspopup="menu"
+                    :title="t('chat.changeList.commitMenuAria')"
+                    :aria-label="t('chat.changeList.commitMenuAria')"
+                    class="inline-flex min-h-[26px] w-[24px] cursor-pointer items-center justify-center transition hover:bg-lx-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
+                    @click="commitMenuOpen = !commitMenuOpen"
+                  >
+                    <svg
+                      :class="['h-3 w-3 transition-transform', commitMenuOpen ? 'rotate-180' : '']"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2.2"
+                      aria-hidden="true"
+                    >
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M6 9l6 6 6-6" />
+                    </svg>
+                  </button>
+                </div>
 
-              <!-- 上拉动作菜单：在提交页签内向上展开，避免被底部边界裁切 -->
-              <div
-                v-if="commitMenuOpen"
-                role="menu"
-                data-testid="change-list-commit-menu"
-                class="absolute right-0 bottom-full z-40 mb-1.5 min-w-[164px] rounded-lx-md border border-lx-border lx-material-popover p-1"
-              >
-                <button
-                  type="button"
-                  role="menuitem"
-                  data-testid="change-list-menu-stage-only"
-                  :disabled="!canStageOnly"
-                  class="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-lx-fs-sm text-lx-primary transition hover:bg-lx-surface-hover disabled:cursor-not-allowed disabled:opacity-40"
-                  @click="handleStageOnly"
+                <!-- 上拉动作菜单：在提交页签内向上展开，避免被底部边界裁切 -->
+                <div
+                  v-if="commitMenuOpen"
+                  role="menu"
+                  data-testid="change-list-commit-menu"
+                  class="absolute right-0 bottom-full z-40 mb-1.5 min-w-[164px] rounded-lx-md border border-lx-border lx-material-popover p-1"
                 >
-                  <span>{{ t('chat.changeList.menuStageOnly') }}</span>
-                  <span class="font-mono text-lx-fs-xs text-lx-muted tabular-nums">{{ git.unstagedRows.value.length }}</span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  data-testid="change-list-menu-commit-staged"
-                  :disabled="!canCommitStagedOnly"
-                  class="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-lx-fs-sm text-lx-primary transition hover:bg-lx-surface-hover disabled:cursor-not-allowed disabled:opacity-40"
-                  @click="handleCommit('staged')"
-                >
-                  <span>{{ t('chat.changeList.menuCommitStaged') }}</span>
-                  <span class="font-mono text-lx-fs-xs text-lx-muted tabular-nums">{{ git.stagedRows.value.length }}</span>
-                </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    data-testid="change-list-menu-stage-only"
+                    :disabled="!canStageOnly"
+                    class="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-lx-fs-sm text-lx-primary transition hover:bg-lx-surface-hover disabled:cursor-not-allowed disabled:opacity-40"
+                    @click="handleStageOnly"
+                  >
+                    <span>{{ t('chat.changeList.menuStageOnly') }}</span>
+                    <span class="font-mono text-lx-fs-xs text-lx-muted tabular-nums">{{ git.unstagedRows.value.length }}</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    data-testid="change-list-menu-commit-staged"
+                    :disabled="!canCommitStagedOnly"
+                    class="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-lx-fs-sm text-lx-primary transition hover:bg-lx-surface-hover disabled:cursor-not-allowed disabled:opacity-40"
+                    @click="handleCommit('staged')"
+                  >
+                    <span>{{ t('chat.changeList.menuCommitStaged') }}</span>
+                    <span class="font-mono text-lx-fs-xs text-lx-muted tabular-nums">{{ git.stagedRows.value.length }}</span>
+                  </button>
+                </div>
               </div>
             </div>
           </div>

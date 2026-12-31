@@ -1,5 +1,5 @@
 /**
- * 当前分支 Git 改动清单状态与操作：读取工作区状态与增删统计、暂存/取消暂存、丢弃更改与提交。
+ * 当前分支 Git 改动清单状态与操作：读取工作区状态与增删统计、暂存/取消暂存、丢弃更改、提交与推送。
  *
  * <p>与「本轮改动」的边界：本 composable 只关心当前工作区所在 Git 仓库的分支状态，
  * 所有写操作都复用后端 {@code GitRepositoryService} 返回的最新 {@link GitStatus}，
@@ -120,6 +120,7 @@ export function useBranchGitChanges(workspaceDir: Ref<string | null | undefined>
   const fetching = ref(false);
   const fetchOutput = ref('');
   const fetchError = ref('');
+  const pushing = ref(false);
   const lastFetchedAt = ref<number | null>(null);
   const errorMessage = ref('');
   const activeTab = ref<BranchChangeTab>('unstaged');
@@ -198,6 +199,7 @@ export function useBranchGitChanges(workspaceDir: Ref<string | null | undefined>
     fetching.value = false;
     fetchOutput.value = '';
     fetchError.value = '';
+    pushing.value = false;
     lastFetchedAt.value = null;
     errorMessage.value = '';
     compareRef.value = 'HEAD';
@@ -428,6 +430,28 @@ export function useBranchGitChanges(workspaceDir: Ref<string | null | undefined>
     }
   };
 
+  /** 推送当前分支到其上游；失败原因直接透出。 */
+  const push = async (): Promise<boolean> => {
+    const cwd = workspaceDir.value?.trim();
+    if (!cwd || pushing.value) return false;
+    pushing.value = true;
+    try {
+      const res = await GitAPI.push({cwd});
+      if (!isOk(res?.code) || !res.data) {
+        toast(res?.errMsg || t('chat.changeList.pushFailed'), 'danger');
+        return false;
+      }
+      toast(t('chat.changeList.pushSuccess'), 'success');
+      await refresh();
+      return true;
+    } catch (error) {
+      toast(extractError(error, t('chat.changeList.pushFailed')), 'danger');
+      return false;
+    } finally {
+      pushing.value = false;
+    }
+  };
+
   /** 将当前列表投影为右侧预览面板的 review 切换列表。 */
   const toGitReviewFiles = (rows: BranchGitFileRow[]): FilePreviewReviewFile[] => {
     const cwd = workspaceDir.value?.trim();
@@ -464,6 +488,7 @@ export function useBranchGitChanges(workspaceDir: Ref<string | null | undefined>
     fetching,
     fetchOutput,
     fetchError,
+    pushing,
     lastFetchedAt,
     errorMessage,
     activeTab,
@@ -483,6 +508,7 @@ export function useBranchGitChanges(workspaceDir: Ref<string | null | undefined>
     setCompareRef,
     loadRemotes,
     fetchRemote,
+    push,
     stageFile,
     unstageFile,
     stageAll,
