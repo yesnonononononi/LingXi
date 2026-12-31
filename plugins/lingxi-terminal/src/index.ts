@@ -3,7 +3,6 @@ import {markRaw} from 'vue';
 import type {Disposable, PluginCtx} from './contract';
 import {bindHostContext, releaseHostContext, TERMINAL_ICON} from './host';
 import {t} from './i18n';
-import NewTabCard from './NewTabCard.vue';
 import TerminalLayer from './TerminalLayer.vue';
 import TerminalSettingsTab from './TerminalSettingsTab.vue';
 import {createTerminal, dispatchTerminalCommand, openTerminal} from './terminals';
@@ -14,8 +13,8 @@ export {createTerminal, openTerminal} from './terminals';
  * 终端插件入口。
  *
  * <p>终端是**可选插件**：不启用就没有 node 进程、没有原生模块，也不想用就别装。
- * 启用后它做三件事：在预览面板注册一层常驻终端、在新标签页放一张入口卡片、
- * 注册一条「终端」命令（输入框里 `/终端` 或命令面板都能开）。</p>
+ * 启用后它做两件事：在预览面板注册一层常驻终端、注册一条「终端」命令
+ * （输入框里 `/终端` 或命令面板都能开）。</p>
  *
  * <p>shell 选择在终端面板头部（那颗状态点旁边），不占一个设置页：设置页里只有一个下拉，
  * 用户要先翻设置才能换 shell，比直接在终端上换更远。</p>
@@ -40,12 +39,6 @@ export function activate(ctx: PluginCtx): Disposable {
       priority: 10,
       component: markRaw(TerminalLayer),
     }),
-    // 卡片按优先级升序排，终端属于「顺手要用」的那类入口
-    ctx.slots.contribute('preview.newTab.cards', {
-      key: 'terminal-card',
-      priority: 20,
-      component: markRaw(NewTabCard),
-    }),
     ctx.commands.register({
       key: 'lingxi-terminal.open',
       name: 'terminal',
@@ -58,7 +51,6 @@ export function activate(ctx: PluginCtx): Disposable {
     }),
     // 打开/切换终端：键位只是默认值，改键权在用户（设置 → 个性设置 → 快捷键 → terminal 分组）。
     // 走 openTerminal 而不是新建：已有终端标签时只做激活，连按不会叠出一串 pty。
-    // 要多开就点到新标签页里的「终端」卡片 —— 那一路走 createTerminal。
     ctx.registerShortcut({
       id: 'open',
       label: t('terminalPlugin.shortcutToggle', undefined, '打开/切换终端'),

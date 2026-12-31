@@ -1136,7 +1136,7 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
               <path stroke-linecap="round" stroke-linejoin="round" d="M6 8.5v9M13 6h3.5A1.5 1.5 0 0 1 18 7.5v8" />
               <path stroke-linecap="round" stroke-linejoin="round" d="m15 4-2 2 2 2" />
             </svg>
-            <svg v-else-if="tab.kind === 'file'" class="unified-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+            <svg v-else-if="tab.kind === 'file' || tab.kind === 'new'" class="unified-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
               <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h5" />
             </svg>
             <svg v-else-if="tab.kind === 'plan'" class="unified-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
@@ -1191,18 +1191,19 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
             <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h10M4 18h7" />
           </svg>
         </button>
-        <!-- 树的展开入口放在面板顶栏：页面/设计/计划模式没有文件工具栏，只有这里在任何标签下都能找到 -->
+        <!-- 目录树开关常驻顶栏：收起后仍在原位，任何标签下都能一键再展开 -->
         <button
-          v-if="!treeVisible"
           type="button"
           class="topbar-icon-btn"
           data-testid="file-preview-tree-toggle"
-          :title="t('fileBrowser.showTree')"
-          :aria-label="t('fileBrowser.showTree')"
+          :title="treeVisible ? t('fileBrowser.hideTree') : t('fileBrowser.showTree')"
+          :aria-label="treeVisible ? t('fileBrowser.hideTree') : t('fileBrowser.showTree')"
+          :aria-pressed="treeVisible"
           @click="emit('toggleTree')"
         >
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l1.5 2h8A1.5 1.5 0 0 1 20 9.5v8A1.5 1.5 0 0 1 18.5 19H5a1.5 1.5 0 0 1-1.5-1.5z" />
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+            <rect x="3" y="3" width="18" height="18" rx="2.5" stroke-width="1.8" />
+            <line x1="9" y1="3" x2="9" y2="21" stroke-width="1.8" />
           </svg>
         </button>
         <button
@@ -1498,13 +1499,10 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
       :hideWhileSliding="hidePageWhileSliding"
       :slideInsetLeft="pageSlideInsetLeft"
       :hideTabBar="true"
-      :fileTabs="tabs"
       :planTabs="planTabs ?? []"
       :isDark="isDark"
       class="page-preview-frame"
       @openFiles="emit('newTabAction', { type: 'files', tabId: '' })"
-      @openReview="emit('newTabAction', { type: 'review', tabId: '' })"
-      @activateFile="emit('activateTab', `file:${$event}`)"
       @activatePlan="emit('activateTab', `plan:${$event}`)"
     />
     <PlanPreviewView
@@ -1531,16 +1529,10 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
     />
     <NewPreviewTabView
       v-if="isNewMode"
-      :fileTabs="tabs"
       :planTabs="planTabs ?? []"
       :isDark="isDark"
-      :tabId="activeTargetId"
       class="new-tab-frame"
-      @openUrl="emit('newTabAction', { type: 'url', tabId: activeTargetId, url: $event })"
-      @openPage="emit('newTabAction', { type: 'page', tabId: activeTargetId })"
       @openFiles="emit('newTabAction', { type: 'files', tabId: activeTargetId })"
-      @openReview="emit('newTabAction', { type: 'review', tabId: activeTargetId })"
-      @activateFile="emit('activateTab', `file:${$event}`)"
       @activatePlan="emit('activateTab', `plan:${$event}`)"
     />
       </SlotOutlet>

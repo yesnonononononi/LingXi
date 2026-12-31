@@ -319,7 +319,7 @@ const dispose = ctx.mcp.publish({
 
 <!-- slot-table:begin 由 npm run plugins:docs 生成，勿手改 -->
 
-共 **70** 个槽位，下表由脚本读 `src/extensions/points/*.ts` 与 `src/types/*Slots.ts` 生成：
+共 **69** 个槽位，下表由脚本读 `src/extensions/points/*.ts` 与 `src/types/*Slots.ts` 生成：
 
 **对话主链路**（`chatDomainSlots.ts`，9 个）
 
@@ -375,7 +375,7 @@ const dispose = ctx.mcp.publish({
 | `taskProgress.pendingQueuePanel` | single | `pendingQueue: PendingChatQueueState`、`isDark?: boolean`、`onEdit?: (entry: PendingTaskEntry) => void`、`onRestore?: (entry: PendingTaskEntry) => void` | 待发送队列（pendingChat）面板插槽统一 props |
 | `conversation.chat.node` | chain | `item: ImageProcessItem`、`ctx: RendererContext` | — |
 
-**预览面板**（`previewPanelSlots.ts`，7 个）
+**预览面板**（`previewPanelSlots.ts`，6 个）
 
 | 槽位 | kind | owner props | 说明 |
 | --- | --- | --- | --- |
@@ -385,7 +385,6 @@ const dispose = ctx.mcp.publish({
 | `preview.panel.fileActions` | list | `PreviewPanelFileActionsOwner` | 文件工具栏扩展动作（list） |
 | `preview.tab.contextMenu` | list | `PreviewPanelTabMenuOwner` | 标签右键菜单扩展行（list）：排在宿主内置四项之后 |
 | `preview.panel.overlay` | list | `PreviewPanelOverlayOwner` | 面板常驻层（list）：内容区之外始终挂载的一层，插件用它保住跨标签的编辑态 |
-| `preview.newTab.cards` | list | `PreviewNewTabCardOwner` | 新标签页卡片（list）：插件在这里放自己的入口卡片 |
 
 **设置与模型**（`settingsAndModelSlots.ts`，20 个）
 
@@ -466,7 +465,7 @@ const dispose = ctx.mcp.publish({
 | `composer/keydown` | bail | `{event: KeyboardEvent, ctx: SlashCommandContext}` | 输入框按键；返回 `true` 表示已消费，宿主不再处理 |
 | `app/shortcut` | bail | `KeyboardEvent` | 全局按键，分发器未命中注册表动作时才走这里 |
 | `composer/before-send` | waterfall | `BeforeSendContext`（`text`/`setText`/`cancel`） | 发送前改写或取消；**必须调 `next()` 放行**，忘了就等于静默吞消息 |
-| `preview/new-tab` | bail | `{type: 'url'\|'page'\|'files', tabId, url?}` | 卡片被点下；返回 `true` 表示自己接管开哪个标签 |
+| `preview/new-tab` | bail | `{type: 'url'\|'page'\|'files', tabId, url?}` | 空白页入口卡片被点下；返回 `true` 表示自己接管开哪个标签 |
 | `turn/finished` | emit | `{sessionId}` | 一轮刚结束 |
 | `session/changed` | emit | `{sessionId, previousSessionId}` | 会话切换完成 |
 
@@ -574,9 +573,9 @@ const dispose = ctx.mcp.publish({
   主题/壁纸这类可外部迭代的插件（`claude-code-theme`、`liquid-glass-theme`、`wallpaper-engine`）**不入库**，
   在 `.gitignore` 里逐目录排除，按 §11 的 zip 机制单独分发与安装；本地若留了目录，开发态照旧能看到。
 
-### 11.2 新标签页卡片接管（`preview/new-tab`）
+### 11.2 空白页入口接管（`preview/new-tab`）
 
-新标签页的「https / 浏览器 / 文件」卡片由宿主渲染，但**开哪个标签**可以由插件决定：
+文件预览空白页只有一张宿主渲染的「文件」卡片，但**开哪个标签**可以由插件决定：
 
 ```ts
 ctx.events.on('preview/new-tab', payload => {
@@ -586,7 +585,7 @@ ctx.events.on('preview/new-tab', payload => {
 });
 ```
 
-`replaceKey` 用卡片自带的 `payload.tabId` 拼 `new:<id>`，那张空白新标签页会被原地顶掉。
+`replaceKey` 用卡片自带的 `payload.tabId` 拼 `new:<id>`，那张空白页会被原地顶掉。
 
 `activate` 返回的函数会在停用/卸载时调用，**所有贡献都要进这个清理函数**。
 宿主另外还会按 pluginId 强制清扫样式节点和槽位条目兜底，但别指望兜底。

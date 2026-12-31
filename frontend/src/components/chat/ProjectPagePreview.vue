@@ -7,7 +7,6 @@ import {useBrowserBookmarks} from '../../composables/useBrowserBookmarks';
 import {useProjectPagePreview} from '../../composables/useProjectPagePreview';
 import type {ProjectPageTab} from '../../types/projectPagePreview';
 import {PROJECT_PAGE_PREVIEW_KEY} from '../../types/projectPagePreview';
-import type {FilePreviewTab} from '../../types/filePreview';
 import type {PlanPreviewTab} from '../../types/previewPanel';
 import NewPreviewTabView from './NewPreviewTabView.vue';
 import LxInput from '../common/LxInput.vue';
@@ -18,15 +17,12 @@ const props = withDefaults(defineProps<{
   hideWhileSliding?: boolean;
   slideInsetLeft?: number;
   hideTabBar?: boolean;
-  fileTabs?: FilePreviewTab[];
   planTabs?: PlanPreviewTab[];
   isDark?: boolean;
 }>(), {active: true, sliding: false, hideWhileSliding: true, slideInsetLeft: 0, hideTabBar: false});
 
 const emit = defineEmits<{
   (e: 'openFiles'): void;
-  (e: 'openReview'): void;
-  (e: 'activateFile', id: string): void;
   (e: 'activatePlan', id: string): void;
 }>();
 const preview = inject(PROJECT_PAGE_PREVIEW_KEY, null) ?? useProjectPagePreview();
@@ -568,13 +564,9 @@ onBeforeUnmount(() => {
       <div v-if="!nativeAvailable" class="frame-placeholder">{{ t('projectPagePreview.desktopRequired') }}</div>
       <div v-else-if="!committedUrl" class="frame-launcher">
         <NewPreviewTabView
-          :fileTabs="fileTabs ?? []"
           :planTabs="planTabs ?? []"
           :isDark="isDark"
-          :embedded="true"
           @openFiles="emit('openFiles')"
-          @openReview="emit('openReview')"
-          @activateFile="emit('activateFile', $event)"
           @activatePlan="emit('activatePlan', $event)"
         />
       </div>

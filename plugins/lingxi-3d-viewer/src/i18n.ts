@@ -14,9 +14,6 @@ export const FALLBACK_MESSAGES: Readonly<Record<string, string>> = {
   'model3dPlugin.description': '在预览面板中交互查看与轻量编辑 3D 模型（GLB / GLTF / FBX / OBJ / STL）。',
   'model3dPlugin.commandDesc': '在预览面板中打开 3D 模型查看与轻量编辑器',
   'model3dPlugin.defaultTabTitle': '3D 模型',
-  'model3dPlugin.newTabCardTitle': '3D 模型',
-  'model3dPlugin.newTabCardTooltip': '3D 模型：交互查看与轻量编辑 GLB / GLTF / FBX / OBJ / STL',
-  'model3dPlugin.newTabCardDesc': '查看与轻量编辑 GLB / GLTF / FBX / OBJ / STL',
 
   'model3dPlugin.viewer.open': '打开',
   'model3dPlugin.viewer.openTitle': '打开本地 3D 模型',

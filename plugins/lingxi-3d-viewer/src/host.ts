@@ -46,18 +46,11 @@ export function is3DModelPath(path?: string | null): boolean {
 }
 
 /** 在预览面板新建一页 3D 查看/编辑标签。 */
-export function createModelTab(
-  ctx: PluginCtx,
-  options?: {readonly replaceKey?: string; readonly title?: string; readonly filePath?: string},
-): string {
+export function createModelTab(ctx: PluginCtx): string {
   tabSequence += 1;
-  const id = `scene-${tabSequence}`;
-  const title = options?.title || (options?.filePath ? getFileName(options.filePath) : t('model3dPlugin.defaultTabTitle'));
   return ctx.previewTabs.open({
-    id,
-    title,
+    id: `scene-${tabSequence}`,
+    title: t('model3dPlugin.defaultTabTitle'),
     iconPath: MODEL_3D_ICON,
-    data: options?.filePath ? {filePath: options.filePath} : undefined,
-    replaceKey: options?.replaceKey,
   });
 }

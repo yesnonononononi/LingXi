@@ -82,11 +82,6 @@ export interface PreviewPanelContentOwner {
   readonly actions?: PreviewPanelActions;
 }
 
-export interface PreviewNewTabCardOwner {
-  readonly isDark: boolean;
-  readonly tabId: string;
-}
-
 export interface PluginPreviewTabSpec {
   readonly id: string;
   readonly title: string;

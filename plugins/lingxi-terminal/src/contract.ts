@@ -89,12 +89,6 @@ export interface PreviewPanelOverlayOwner {
   readonly actions?: PreviewPanelActions;
 }
 
-/** 新标签页卡片的 owner：只告诉插件「是哪一页」和主题，开标签由插件自己发起。 */
-export interface PreviewNewTabCardOwner {
-  readonly isDark: boolean;
-  readonly tabId: string;
-}
-
 export interface TerminalShellInfo {
   readonly kind: string;
   readonly label: string;
@@ -140,10 +134,6 @@ export interface PluginCtx {
     readonly contribute: {
       (
         name: 'preview.panel.overlay',
-        item: {readonly key: string; readonly priority?: number; readonly component: unknown},
-      ): Disposable;
-      (
-        name: 'preview.newTab.cards',
         item: {readonly key: string; readonly priority?: number; readonly component: unknown},
       ): Disposable;
     };

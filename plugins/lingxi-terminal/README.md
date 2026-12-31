@@ -20,7 +20,7 @@
 | 位置 | 干什么 |
 | --- | --- |
 | `manifest.json` | 声明 `terminal` / `storage` / `slots` / `settings` 权限，无 `runtime` 与 `dependencies` |
-| `src/index.ts` | 注册 `preview.panel.overlay` 常驻层、新标签页入口卡片、命令、快捷键与设置页 |
+| `src/index.ts` | 注册 `preview.panel.overlay` 常驻层、命令、快捷键与设置页 |
 | `src/terminals.ts` | 终端标签的唯一口径（新建 / 幂等打开 / 注销 / 代码块命令派发） |
 | `src/TerminalLayer.vue` | 面板常驻层：按标签渲染多个 `TerminalPane` 并按激活标签 `v-show` |
 | `src/TerminalPane.vue` | xterm + FitAddon + ResizeObserver，通过 `ctx.terminal`（`listShells` / `connect`）与后端 `pty4j` 会话交互，并基于 `xterm.write` 回调回报信用流控 `ack` |

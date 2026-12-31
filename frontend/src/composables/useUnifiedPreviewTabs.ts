@@ -91,8 +91,7 @@ export function useUnifiedPreviewTabs(options: UseUnifiedPreviewTabsOptions) {
   /**
    * 空白页判定：插件的入口卡片要把「当前这一页」顶掉，前提是它还没承载任何内容。
    *
-   * <p>`new:` 是宿主的空白新标签页；`page:` 只有在 URL 还没输时才算空白 —— 本项目「新建标签页」
-   * 走的是主进程建页（`createNewTab` → `openPageFromNewTab('')`），卡片点下去时当前页几乎总是后者。
+   * <p>`new:` 是宿主的空白「文件预览」页；`page:` 只有 URL 还没输时才算空白（主进程建的空白页）。
    * 已导航的页面不算空白，不能因为插件要开标签就吞掉用户正在看的页面。</p>
    */
   const isBlankTabKey = (key: string): boolean => {
@@ -278,13 +277,15 @@ export function useUnifiedPreviewTabs(options: UseUnifiedPreviewTabsOptions) {
     return result;
   });
 
+  /**
+   * 新建标签页：一律建宿主的「文件预览」空白页。
+   *
+   * <p>空白页里只有一个「文件」入口，没有地址栏：浏览页面标签只由插件 / Agent 打开，
+   * 不再把主进程的一张空网页当作新标签。</p>
+   */
   const createNewTab = (): void => {
-    if (typeof window !== 'undefined' && typeof window.desktopAPI?.projectPage?.command === 'function') {
-      openPageFromNewTab('');
-      return;
-    }
     const id = `new-${++newTabSeq}`;
-    newTabs.value.push({ id, title: t('filePreview.newTab') });
+    newTabs.value.push({ id, title: t('filePreview.newTabTitle') });
     const key = `new:${id}`;
     ensureInOrder(key);
     activeTabKey.value = key;
