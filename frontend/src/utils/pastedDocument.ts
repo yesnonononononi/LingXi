@@ -86,12 +86,27 @@ export function createPastedDocument(
   };
 }
 
+/** 为文档内容选择不会与正文反引号冲突的最短代码围栏（至少 3 个反引号）。 */
+function fenceFor(content: string): string {
+  let maxRun = 0;
+  let currentRun = 0;
+  for (let i = 0; i < content.length; i++) {
+    if (content[i] === '`') {
+      currentRun++;
+      if (currentRun > maxRun) maxRun = currentRun;
+    } else {
+      currentRun = 0;
+    }
+  }
+  return '`'.repeat(Math.max(3, maxRun + 1));
+}
+
 /**
  * 将用户在输入框键入的提示词与文档卡片正文拼装为本轮发送给模型的完整 prompt。
  *
  * <p>排版规则：
  * 1. 存在用户 prompt 时置于顶部，下方以空行分隔各文档块。
- * 2. 文档使用带标题与代码栅格（若文档含 ``` 则自动升档为 ```` 避免解析截断）。
+ * 2. 文档使用带标题与代码栅格（若文档含连续反引号则自动升档为更长围栏避免解析截断）。
  * 3. 仅有文档而无提示词时直接返回文档代码块。</p>
  */
 export function composeMessageWithDocuments(inputText: string, documents: PastedDocument[]): string {
@@ -99,7 +114,7 @@ export function composeMessageWithDocuments(inputText: string, documents: Pasted
   if (documents.length === 0) return trimmed;
 
   const docBlocks = documents.map(doc => {
-    const fence = doc.content.includes('```') ? '````' : '```';
+    const fence = fenceFor(doc.content);
     const header = doc.title ? `[文档: ${doc.title}]\n` : '';
     return `${header}${fence}\n${doc.content}\n${fence}`;
   }).join('\n\n');

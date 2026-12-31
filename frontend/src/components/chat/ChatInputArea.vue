@@ -115,8 +115,8 @@ const props = defineProps<{
    * 暂停态恢复动作（继续 / 发送 / 入队）：会话挂起且无待审批卡片时由宿主注入，缺省不展示。
    *
    * <p>动作条挂在发送按钮上方，鼠标进入按钮才淡入 —— 暂停态不占消息区版面。
-   * 「发送」把输入框正文作为补充要求随恢复提交，受理成功才清掉这段正文；
-   * 图片与附件没随补充提交，仍留在输入框里。</p>
+   * 「发送」把输入框正文与粘贴的大文本文档卡片一起作为补充要求随恢复提交，受理成功才清掉已提交内容；
+   * 图片与文件附件没随补充提交，仍留在输入框里。</p>
    */
   pausedActions?: { resuming: boolean; resume: (input?: string) => Promise<boolean> } | null;
   /**
@@ -1965,27 +1965,38 @@ const sendButtonSlotProps = computed<ChatInputSendButtonSlotProps>(() => ({
   onSend: onSendClick
 }));
 
-/** 输入框正文非空：「发送」动作只在有字时出现（附件与图片进不了补充请求）。 */
-const hasDraftText = computed(() => inputText.value.trim().length > 0);
+/** 输入框存在可随补充提交的文本内容（正文或粘贴文档卡片）：图片与文件附件进不了补充请求。 */
+const hasDraftText = computed(() => inputText.value.trim().length > 0 || pastedDocuments.value.length > 0);
 
 /**
- * 暂停态动作条的「继续」与「发送」：差别只在要不要把输入框正文作为补充要求一起交出去。
+ * 暂停态动作条的「继续」与「发送」：差别只在要不要把输入框正文与粘贴文档作为补充要求一起交出去。
  *
- * <p>只清已提交的那段正文 —— 图片、文档、文件引用没随补充提交，必须留在输入框里，
- * 否则用户为下一轮准备的内容会被惄惄吃掉。</p>
+ * <p>粘贴大文本在输入区折成了文档卡片，但落到消息正文里仍是纯文本 `[文档: 标题]` 围栏，
+ * 与普通发送共用 {@link composeMessageWithDocuments}，不得在补充链路中丢弃。
+ * 受理成功只清本次已提交的正文与文档卡片 —— 在途新敲的字或新贴的文档保留，
+ * 图片与文件附件没随补充提交，也留在输入框里；点「继续」不提交补充时什么都不清。</p>
  */
 const resumeFromActions = (withText: boolean): void => {
   const actions = props.pausedActions;
   if (!actions || actions.resuming) return;
   const original = inputText.value;
-  const text = withText ? original.trim() : '';
+  const submittedDocs = withText ? [...pastedDocuments.value] : [];
+  const text = withText ? composeMessageWithDocuments(original, submittedDocs) : '';
   if (withText && !text) return;
+  const submittedDocIds = new Set(submittedDocs.map(doc => doc.id));
   void actions.resume(text).then(accepted => {
-    if (accepted && inputText.value === original) {
+    if (!accepted || !withText) return;
+    if (inputText.value === original) {
       writeInputText('');
-      // 补充正文已提交：同步把清空后的快照（保留未提交图片）写回服务端草稿，避免旧补充残留。
-      if (withText) emit('inputBlur');
     }
+    if (submittedDocIds.size > 0) {
+      pastedDocuments.value = pastedDocuments.value.filter(doc => !submittedDocIds.has(doc.id));
+      if (previewingDocument.value && submittedDocIds.has(previewingDocument.value.id)) {
+        closeDocumentPreview();
+      }
+    }
+    // 补充正文已提交：同步把清空后的快照（保留未提交图片）写回服务端草稿，避免旧补充残留。
+    emit('inputBlur');
   });
 };
 

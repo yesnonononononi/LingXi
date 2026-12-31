@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
+import {h, nextTick} from 'vue';
 import {
     composeMessageWithDocuments,
     createPastedDocument,
@@ -27,6 +28,7 @@ interface MemoryNode {
   props: Record<string, unknown>;
   listeners: Record<string, Array<(event: unknown) => void>>;
   children: MemoryNode[];
+  __vm?: Record<string, (...args: never[]) => unknown>;
 }
 
 test('isLargePastedText 判定规则', () => {
@@ -110,6 +112,14 @@ test('composeMessageWithDocuments 组装发送文本', () => {
   const markdownDoc = createPastedDocument('示例：\n```ts\nconst x = 1;\n```', { title: 'guide.md', id: 'd2' });
   const composedBackticks = composeMessageWithDocuments('', [markdownDoc]);
   assert.ok(composedBackticks.includes('````\n示例：\n```ts\nconst x = 1;\n```\n````'));
+
+  // 5. 文档内含 ```` 时继续升档为 5 个反引号，确保往返解析不截断
+  const nestedDoc = createPastedDocument('外层：\n````markdown\n```ts\n1\n```\n````', { title: 'nested.md', id: 'd3' });
+  const composedNested = composeMessageWithDocuments('参考如下', [nestedDoc]);
+  const parsedNested = parseMessageDocuments(composedNested);
+  assert.equal(parsedNested.text, '参考如下');
+  assert.equal(parsedNested.documents.length, 1);
+  assert.equal(parsedNested.documents[0]?.content, nestedDoc.content);
 });
 
 test('PastedDocumentCard 组件渲染与交互事件', t => {
@@ -319,4 +329,221 @@ test('ChatMessageItem 将用户大文本消息渲染为逻辑文档卡片并支�
   );
   const shortText = harness.find(shortRoot, n => n.props['data-testid'] === 'user-message-text');
   assert.ok(shortText && harness.text(shortText).includes('你好，帮我看下报错'));
+});
+
+function installDomStubs(): () => void {
+  type DomStubScope = {
+    document?: unknown;
+    URL?: unknown;
+    localStorage?: unknown;
+    Document?: unknown;
+    ShadowRoot?: unknown;
+  };
+  const scope = globalThis as unknown as DomStubScope;
+  const previous: DomStubScope = {
+    document: scope.document,
+    URL: scope.URL,
+    localStorage: scope.localStorage,
+    Document: scope.Document,
+    ShadowRoot: scope.ShadowRoot,
+  };
+  scope.document = { addEventListener() {}, removeEventListener() {} };
+  scope.URL = { createObjectURL: () => 'blob:stub', revokeObjectURL() {} };
+  scope.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+  scope.Document = class DocumentStub {};
+  scope.ShadowRoot = class ShadowRootStub {};
+  return () => {
+    for (const key of Object.keys(previous) as Array<keyof DomStubScope>) {
+      if (previous[key] === undefined) delete scope[key];
+      else scope[key] = previous[key];
+    }
+  };
+}
+
+function mountPausedInputArea(
+  t: { after: (fn: () => void) => void },
+  props: Record<string, unknown>,
+): MemoryNode {
+  const restoreDom = installDomStubs();
+  try {
+    const component = harness.componentFromSrc('components/chat/ChatInputArea.vue', {
+      compileId: 'pasted-doc-paused-resume',
+      extraStubs: [/ChatInputModelSelector\.vue$/, /ChatInputContextUsage\.vue$/],
+      moduleStubs: [
+        {
+          test: /ChatInputSendButton\.vue$/,
+          exports: {
+            __esModule: true,
+            default: {
+              props: ['isSending', 'armed', 'isDark', 'colors', 'onSend'],
+              setup: () => () => h('button', { type: 'button', 'data-testid': 'chat-send-button' }),
+            },
+          },
+        },
+        {
+          test: /services[/\\](interceptor|team|agent|skill)$/,
+          exports: {
+            default: { get: async () => ({ code: 0, errMsg: 'stub' }), post: async () => ({ code: 0, errMsg: 'stub' }) },
+            TeamAPI: { list: async () => ({ code: 0, errMsg: 'stub' }) },
+            AgentAPI: { list: async () => ({ code: 0, errMsg: 'stub' }), chatLimits: async () => ({ code: 0, errMsg: 'stub' }) },
+            SkillAPI: { list: async () => ({ code: 1, data: [] }) },
+          },
+        },
+        {
+          test: /SparkTrail\.vue$/,
+          exports: {
+            __esModule: true,
+            default: {
+              setup: (_props: unknown, context: { expose: (api: object) => void }) => {
+                context.expose({ ping() {} });
+                return () => null;
+              },
+            },
+          },
+        },
+      ],
+    });
+    const root = harness.mountComponent(t, component, { isDark: false, hasActiveSession: true, ...props });
+    // 必须在 mountComponent 注册 unmount 之后再挂恢复钩子，保证 onBeforeUnmount 时 document 仍有效。
+    t.after(restoreDom);
+    return root;
+  } catch (error) {
+    restoreDom();
+    throw error;
+  }
+}
+
+function clickNode(node: MemoryNode | undefined, label: string): void {
+  assert.ok(node, `未找到目标节点：${label}`);
+  const handler = node.props.onClick as ((event: unknown) => void) | undefined;
+  assert.ok(typeof handler === 'function', `节点缺少点击处理器：${label}`);
+  handler.call(node, { stopPropagation() {}, preventDefault() {} });
+}
+
+test('暂停态仅粘贴文档卡片时显示发送入口，补充提交包含文档围栏，受理后清空且失败保留', async t => {
+  const received: string[] = [];
+  let accept = false;
+  let blurCount = 0;
+  const root = mountPausedInputArea(t, {
+    pausedActions: {
+      resuming: false,
+      resume: async (input?: string) => {
+        received.push(input ?? '');
+        return accept;
+      },
+    },
+    onInputBlur: () => {
+      blurCount += 1;
+    },
+  });
+  await nextTick();
+
+  assert.equal(
+    harness.find(root, n => n.props['data-testid'] === 'paused-action-send'),
+    undefined,
+    '无正文也无粘贴文档时不显示发送动作'
+  );
+
+  const largeContent = '把第二点拆成两层改，代码量不大\n' + 'x'.repeat(600);
+  (root.__vm!.addPastedDocument as (text: string, options?: { title?: string }) => void)(largeContent);
+  await nextTick();
+
+  const sendBtn = harness.find(root, n => n.props['data-testid'] === 'paused-action-send');
+  assert.ok(sendBtn, '仅粘贴大文本文档卡片时必须展示「发送」补充入口');
+
+  // 1. 受理失败：补充载荷必须包含文档围栏，且卡片保留供重试
+  clickNode(sendBtn, 'paused-action-send');
+  await nextTick();
+  await Promise.resolve();
+  assert.equal(received.length, 1);
+  const parsed = parseMessageDocuments(received[0]!);
+  assert.equal(parsed.text, '');
+  assert.equal(parsed.documents.length, 1, '补充正文必须保留 [文档: ...] 围栏');
+  assert.equal(parsed.documents[0]?.content, largeContent);
+  assert.equal(
+    harness.findAll(root, n => n.props['data-testid'] === 'pasted-document-card').length,
+    1,
+    '受理失败时粘贴文档卡片必须保留'
+  );
+  assert.equal(blurCount, 0);
+
+  // 2. 受理成功：清空已提交的粘贴文档卡片并同步草稿
+  accept = true;
+  clickNode(sendBtn, 'paused-action-send');
+  await nextTick();
+  await Promise.resolve();
+  await nextTick();
+  assert.equal(received.length, 2);
+  assert.equal(
+    harness.findAll(root, n => n.props['data-testid'] === 'pasted-document-card').length,
+    0,
+    '受理成功后已提交的文档卡片必须清空'
+  );
+  assert.equal(blurCount, 1);
+});
+
+test('暂停态正文与粘贴文档一起作为补充提交，在途新输入保留；点击继续不清空未提交内容', async t => {
+  const received: string[] = [];
+  let release!: (accepted: boolean) => void;
+  const root = mountPausedInputArea(t, {
+    pausedActions: {
+      resuming: false,
+      resume: (input?: string) => {
+        received.push(input ?? '');
+        return new Promise<boolean>(resolve => {
+          release = resolve;
+        });
+      },
+    },
+  });
+  await nextTick();
+
+  const setInputText = root.__vm!.setInputText as (text: string) => void;
+  const getInputText = root.__vm!.getInputText as () => string;
+  const addPastedDocument = root.__vm!.addPastedDocument as (text: string, options?: { title?: string }) => void;
+
+  const doc1 = '第一份方案内容\n' + 'a'.repeat(550);
+  const doc2 = '请求在途新粘贴的文档\n' + 'b'.repeat(550);
+
+  setInputText('按下面说明调整');
+  addPastedDocument(doc1, { title: '方案一' });
+  await nextTick();
+
+  clickNode(harness.find(root, n => n.props['data-testid'] === 'paused-action-send'), 'paused-action-send');
+  await nextTick();
+  assert.equal(received.length, 1);
+  const parsed = parseMessageDocuments(received[0]!);
+  assert.equal(parsed.text, '按下面说明调整');
+  assert.equal(parsed.documents.length, 1);
+  assert.equal(parsed.documents[0]?.title, '方案一');
+  assert.equal(parsed.documents[0]?.content, doc1);
+
+  // 在途期间用户写了下一轮草稿并新贴了一份文档：受理完成后只清已提交的那一份
+  setInputText('下一轮再处理的问题');
+  addPastedDocument(doc2, { title: '方案二' });
+  await nextTick();
+
+  release(true);
+  await Promise.resolve();
+  await nextTick();
+
+  assert.equal(getInputText(), '下一轮再处理的问题', '在途新敲的字不得被吞掉');
+  const remainingCards = harness.findAll(root, n => n.props['data-testid'] === 'pasted-document-card');
+  assert.equal(remainingCards.length, 1, '已提交文档清除，在途新贴的文档必须保留');
+  assert.ok(harness.text(remainingCards[0]!).includes('方案二'));
+
+  // 点击「继续」（不带补充）必须传空串且保留输入框里的正文与文档卡片
+  clickNode(harness.find(root, n => n.props['data-testid'] === 'paused-action-resume'), 'paused-action-resume');
+  await nextTick();
+  release(true);
+  await Promise.resolve();
+  await nextTick();
+
+  assert.equal(received.at(-1), '');
+  assert.equal(getInputText(), '下一轮再处理的问题', '点继续不带补充时不得清空正文');
+  assert.equal(
+    harness.findAll(root, n => n.props['data-testid'] === 'pasted-document-card').length,
+    1,
+    '点继续不带补充时不得清空文档卡片'
+  );
 });
