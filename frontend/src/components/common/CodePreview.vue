@@ -891,7 +891,7 @@ const runGoToDefinition = async (pos: number, coords?: { x: number; y: number })
   const fromLine = view.state.doc.lineAt(pos).number;
   const label = target.kind === 'import' ? target.rawPath : target.symbol;
   const importHints = target.kind === 'symbol'
-    ? extractImportHints(docContent.value, target.symbol, fileName.value, target.receiver)
+    ? extractImportHints(docContent.value, target.symbol, target.receiver)
     : [];
   const anchor = coords ?? (() => {
     const c = view.coordsAtPos(pos);
@@ -965,6 +965,7 @@ const runGoToDefinition = async (pos: number, coords?: { x: number; y: number })
   };
   for (const hit of remoteItems) pushUnique(hit);
   for (const hit of localHits) pushUnique(hit);
+  merged.sort((a, b) => b.score - a.score || a.relativePath.localeCompare(b.relativePath) || a.line - b.line);
 
   if (merged.length === 0) {
     toast(t('filePreview.definitionNotFound', {symbol: label}), 'info');

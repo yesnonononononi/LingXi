@@ -20,7 +20,7 @@ const MAX_SCAN_FILE_BYTES: u64 = 512 * 1024;
 const MAX_DEFINITION_HITS: usize = 20;
 const DEFINITION_SCAN_BUDGET: Duration = Duration::from_millis(350);
 
-/// 互相关联的源码后缀分组表（数据驱动，无语言分支）。
+/// 互相关联的源码后缀分组表（唯一真源，数据驱动，无语言分支）。
 /// 未出现在表中的后缀自动收敛为「仅匹配自身后缀」。
 const EXT_GROUPS: &[&[&str]] = &[
     &[
@@ -39,11 +39,8 @@ const EXT_GROUPS: &[&[&str]] = &[
     &["css", "scss", "sass", "less"],
 ];
 
-const ALL_CODE_EXTS: &[&str] = &[
-    "ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs", "vue", "svelte", "astro", "java", "kt",
-    "kts", "py", "pyi", "rs", "go", "c", "h", "cc", "cpp", "cxx", "hpp", "hh", "cs", "rb", "php",
-    "swift", "dart", "css", "scss", "less", "html", "htm", "json", "sql",
-];
+/// 非分组源码但空后缀兜底时允许扫描的文本格式，与 `EXT_GROUPS` 合并构成全量白名单。
+const EXTRA_CODE_EXTS: &[&str] = &["html", "htm", "json", "sql"];
 
 const INDEX_ENTRY_NAMES: &[&str] = &[
     "index.ts",
@@ -55,6 +52,22 @@ const INDEX_ENTRY_NAMES: &[&str] = &[
     "lib.rs",
     "__init__.py",
 ];
+
+const TYPE_DECL_KEYWORDS: &[&str] = &[
+    "class",
+    "interface",
+    "type",
+    "enum",
+    "record",
+    "struct",
+    "trait",
+    "mod",
+    "object",
+    "protocol",
+    "namespace",
+];
+const FN_DECL_KEYWORDS: &[&str] = &["function", "fn", "def", "func", "sub"];
+const VAR_DECL_KEYWORDS: &[&str] = &["const", "let", "var", "val", "static"];
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -147,7 +160,7 @@ pub fn resolve_definitions_in_workspace(query: &DefinitionQuery<'_>) -> CodeDefi
         };
     }
 
-    // 2. 优先按当前文件的 import / package / mod / 接收者类型提示定向查目标文件
+    // 2. 优先按当前文件的 import / package / mod / 接收者类型提示定向查目标文件（按优先级命中即停）
     let mut hint_hits = Vec::new();
     let mut visited_files: HashSet<String> = HashSet::new();
     for hint in query.import_hints {
@@ -178,6 +191,9 @@ pub fn resolve_definitions_in_workspace(query: &DefinitionQuery<'_>) -> CodeDefi
                 hint_hits.push(make_hit(&normalized_root, &target, line, preview, 130));
             }
         }
+        if !hint_hits.is_empty() {
+            break;
+        }
     }
 
     if !hint_hits.is_empty() {
@@ -197,14 +213,14 @@ pub fn resolve_definitions_in_workspace(query: &DefinitionQuery<'_>) -> CodeDefi
     let mut hits: Vec<CodeDefinitionHit> = Vec::new();
     let mut partial = false;
     let mut truncated = false;
-    let mut prev_ring: Option<PathBuf> = None;
+    let mut prev_ring_key: Option<String> = None;
 
     for ring_dir in rings {
         if started.elapsed() >= DEFINITION_SCAN_BUDGET {
             partial = true;
             break;
         }
-        let skip_child = prev_ring.clone();
+        let skip_key = prev_ring_key.clone();
         let walker = WalkBuilder::new(&ring_dir)
             .hidden(false)
             .git_ignore(true)
@@ -213,8 +229,8 @@ pub fn resolve_definitions_in_workspace(query: &DefinitionQuery<'_>) -> CodeDefi
                 if IGNORED_DIRS.contains(&name.as_ref()) {
                     return false;
                 }
-                if let Some(ref done) = skip_child {
-                    if normalize_lexical_path(e.path()) == *done {
+                if let Some(ref done_key) = skip_key {
+                    if path_identity_key(e.path()) == *done_key {
                         return false;
                     }
                 }
@@ -310,7 +326,7 @@ pub fn resolve_definitions_in_workspace(query: &DefinitionQuery<'_>) -> CodeDefi
         if partial || truncated {
             break;
         }
-        prev_ring = Some(ring_dir);
+        prev_ring_key = Some(path_identity_key(&ring_dir));
     }
 
     dedup_and_sort(&mut hits);
@@ -347,23 +363,24 @@ pub fn infer_project_root(current_file: &Path) -> PathBuf {
     start_dir.to_path_buf()
 }
 
-/// 构建从 `current_dir` 逐级向 `workspace_root` 外扩的祖先目录链。
+/// 构建从 `current_dir` 逐级向 `workspace_root` 外扩的祖先目录链（与 `path_identity_key` 同口径）。
 fn build_expanding_rings(current_dir: &Path, workspace_root: &Path) -> Vec<PathBuf> {
-    if !current_dir.starts_with(workspace_root) {
+    if !is_path_within(current_dir, workspace_root) {
         return vec![workspace_root.to_path_buf()];
     }
+    let root_key = path_identity_key(workspace_root);
     let mut rings = Vec::new();
     let mut cur = current_dir.to_path_buf();
     loop {
         rings.push(cur.clone());
-        if cur == workspace_root {
+        if path_identity_key(&cur) == root_key {
             break;
         }
         let Some(parent) = cur.parent() else {
             break;
         };
         let next = parent.to_path_buf();
-        if !next.starts_with(workspace_root) {
+        if !is_path_within(&next, workspace_root) {
             rings.push(workspace_root.to_path_buf());
             break;
         }
@@ -388,11 +405,50 @@ fn normalize_lexical_path(path: &Path) -> PathBuf {
     out
 }
 
+/// 跨平台路径去重键：Windows 按大小写不敏感归一，类 Unix 保留原始大小写避免把 `Foo.ts`/`foo.ts` 混成同文件。
 fn path_identity_key(path: &Path) -> String {
-    normalize_lexical_path(path)
+    let s = normalize_lexical_path(path)
+        .to_string_lossy()
+        .replace('\\', "/");
+    #[cfg(windows)]
+    {
+        s.to_ascii_lowercase()
+    }
+    #[cfg(not(windows))]
+    {
+        s
+    }
+}
+
+fn is_path_within(child: &Path, root: &Path) -> bool {
+    let child_key = path_identity_key(child);
+    let root_key = path_identity_key(root).trim_end_matches('/').to_string();
+    if child_key == root_key {
+        return true;
+    }
+    child_key
+        .strip_prefix(&root_key)
+        .map(|rest| rest.starts_with('/'))
+        .unwrap_or(false)
+}
+
+fn strip_root_relative(path: &Path, normalized_root: &Path) -> Option<String> {
+    if let Ok(rel) = path.strip_prefix(normalized_root) {
+        return Some(rel.to_string_lossy().replace('\\', "/"));
+    }
+    if !is_path_within(path, normalized_root) {
+        return None;
+    }
+    let path_str = path.to_string_lossy().replace('\\', "/");
+    let root_len = normalized_root
         .to_string_lossy()
         .replace('\\', "/")
-        .to_ascii_lowercase()
+        .trim_end_matches('/')
+        .len();
+    path_str
+        .get(root_len..)
+        .map(|s| s.trim_start_matches('/').to_string())
+        .filter(|s| !s.is_empty())
 }
 
 fn make_hit(
@@ -403,16 +459,12 @@ fn make_hit(
     score: i32,
 ) -> CodeDefinitionHit {
     let normalized_path = normalize_lexical_path(path);
-    let relative_path = normalized_path
-        .strip_prefix(normalized_root)
-        .ok()
-        .map(|p| p.to_string_lossy().replace('\\', "/"))
-        .unwrap_or_else(|| {
-            normalized_path
-                .file_name()
-                .map(|s| s.to_string_lossy().into_owned())
-                .unwrap_or_else(|| normalized_path.to_string_lossy().replace('\\', "/"))
-        });
+    let relative_path = strip_root_relative(&normalized_path, normalized_root).unwrap_or_else(|| {
+        normalized_path
+            .file_name()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_else(|| normalized_path.to_string_lossy().replace('\\', "/"))
+    });
     CodeDefinitionHit {
         path: normalized_path.to_string_lossy().replace('\\', "/"),
         relative_path,
@@ -431,7 +483,7 @@ fn dedup_and_sort(hits: &mut Vec<CodeDefinitionHit>) {
     });
     let mut seen: HashMap<(String, usize), bool> = HashMap::new();
     hits.retain(|item| {
-        let key = (item.path.to_ascii_lowercase(), item.line);
+        let key = (path_identity_key(Path::new(&item.path)), item.line);
         seen.insert(key, true).is_none()
     });
 }
@@ -454,13 +506,17 @@ fn ext_group_for(ext: &str) -> Option<&'static [&'static str]> {
     EXT_GROUPS.iter().copied().find(|group| group.contains(&ext))
 }
 
+fn is_known_code_ext(ext: &str) -> bool {
+    ext_group_for(ext).is_some() || EXTRA_CODE_EXTS.contains(&ext)
+}
+
 /// 候选文件后缀是否与当前文件属于同一互通后缀组（未知后缀自动仅匹配自身后缀）。
 fn ext_matches_current(candidate_ext: &str, current_ext: &str) -> bool {
     if candidate_ext.is_empty() {
         return false;
     }
     if current_ext.is_empty() {
-        return ALL_CODE_EXTS.contains(&candidate_ext);
+        return is_known_code_ext(candidate_ext);
     }
     if let Some(group) = ext_group_for(current_ext) {
         group.contains(&candidate_ext)
@@ -471,19 +527,28 @@ fn ext_matches_current(candidate_ext: &str, current_ext: &str) -> bool {
 
 fn is_test_path(rel_path: &str) -> bool {
     let lower = rel_path.to_ascii_lowercase();
-    lower.contains("/test/")
+    if lower.contains("/test/")
         || lower.contains("/tests/")
         || lower.contains("/__tests__/")
         || lower.starts_with("test/")
         || lower.starts_with("tests/")
-        || lower.contains(".test.")
-        || lower.contains(".spec.")
-        || rel_path.contains("Test.")
-        || rel_path.contains("Tests.")
+    {
+        return true;
+    }
+    let file_name = rel_path.rsplit('/').next().unwrap_or(rel_path);
+    let lower_name = file_name.to_ascii_lowercase();
+    if lower_name.contains(".test.") || lower_name.contains(".spec.") {
+        return true;
+    }
+    let stem = Path::new(file_name)
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("");
+    stem.ends_with("Test") || stem.ends_with("Tests")
 }
 
 fn directory_proximity_bonus(a: &Path, b: &Path) -> i32 {
-    if a == b {
+    if path_identity_key(a) == path_identity_key(b) {
         return 24;
     }
     let a_comps: Vec<Component<'_>> = a.components().collect();
@@ -557,7 +622,7 @@ fn resolve_import_targets(
     let mut anc = Some(current_dir);
     while let Some(dir) = anc {
         candidate_roots.push(dir.to_path_buf());
-        if dir == workspace_root {
+        if path_identity_key(dir) == path_identity_key(workspace_root) {
             break;
         }
         anc = dir.parent();
@@ -677,7 +742,11 @@ fn push_resolved_candidates(base: &Path, current_ext: &str, out: &mut Vec<PathBu
             return;
         }
     } else {
-        for ext in ALL_CODE_EXTS {
+        for ext in EXT_GROUPS
+            .iter()
+            .flat_map(|g| g.iter())
+            .chain(EXTRA_CODE_EXTS.iter())
+        {
             let candidate = append_extension(base, ext);
             if candidate.is_file() {
                 out.push(candidate);
@@ -718,6 +787,7 @@ fn find_best_definition_in_file(
     if !content.contains(symbol) {
         return None;
     }
+    let early_exit = if is_call { 4 } else { 3 };
     let mut best: Option<(usize, String, i32)> = None;
     for (idx, line) in content.lines().enumerate() {
         let score = cross_file_definition_score(line, symbol, is_call);
@@ -725,7 +795,7 @@ fn find_best_definition_in_file(
             let replace = best.as_ref().map(|b| score > b.2).unwrap_or(true);
             if replace {
                 best = Some((idx + 1, trim_preview(line), score));
-                if score >= 4 {
+                if score >= early_exit {
                     break;
                 }
             }
@@ -790,8 +860,6 @@ fn find_word_positions(line: &str, symbol: &str) -> Vec<usize> {
     }
     positions
 }
-
-const VAR_DECL_KEYWORDS: &[&str] = &["const", "let", "var", "val", "static"];
 
 /// 判断一行是否为跨文件可见的 `symbol` 定义，结合调用形态（`is_call`）修正权重。
 ///
@@ -869,22 +937,6 @@ pub fn definition_line_score(line: &str, symbol: &str) -> i32 {
     if positions.is_empty() {
         return 0;
     }
-
-    // 显式声明关键字后紧跟 symbol（跨语言通用，最高权重 3）
-    const TYPE_DECL_KEYWORDS: &[&str] = &[
-        "class",
-        "interface",
-        "type",
-        "enum",
-        "record",
-        "struct",
-        "trait",
-        "mod",
-        "object",
-        "protocol",
-        "namespace",
-    ];
-    const FN_DECL_KEYWORDS: &[&str] = &["function", "fn", "def", "func", "sub"];
 
     for pos in positions {
         let before = trimmed[..pos].trim_end();
@@ -1015,9 +1067,54 @@ mod tests {
     }
 
     #[test]
-    fn isolates_extension_groups_and_expands_from_nearest_dir() {
+    fn resolves_dotted_package_hint_to_method_definition() {
         let root = make_temp_workspace();
-        // 模拟 monorepo：frontend 排在 src 前面，且含同名局部 const scan
+        let api = root.join("src/main/java/com/demo/acp/api");
+        let app = root.join("src/main/java/com/demo/acp/application");
+        fs::create_dir_all(&api).unwrap();
+        fs::create_dir_all(&app).unwrap();
+
+        let controller = api.join("AcpPeerController.java");
+        // 同目录故意放一个同名方法诱饵：若点分包路径解析失效退回兜底同心圆，会先命中 api/Decoy.java
+        let decoy = api.join("DecoyScanner.java");
+        let scanner = app.join("LocalAcpAgentScanner.java");
+        fs::write(
+            &controller,
+            "package com.demo.acp.api;\nimport com.demo.acp.application.LocalAcpAgentScanner;\nclass AcpPeerController {}\n",
+        )
+        .unwrap();
+        fs::write(
+            &decoy,
+            "package com.demo.acp.api;\npublic class DecoyScanner {\n    public void scan() {}\n}\n",
+        )
+        .unwrap();
+        fs::write(
+            &scanner,
+            "package com.demo.acp.application;\npublic class LocalAcpAgentScanner {\n    public List<Peer> scan() {\n        return List.of();\n    }\n}\n",
+        )
+        .unwrap();
+
+        let hints = ["com.demo.acp.application.LocalAcpAgentScanner".to_string()];
+        let res = resolve_definitions_in_workspace(&DefinitionQuery {
+            workspace_root: &root,
+            current_file: &controller,
+            symbol: "scan",
+            import_hints: &hints,
+            direct_import_path: None,
+            is_call: true,
+        });
+        assert_eq!(res.items.len(), 1);
+        assert_eq!(
+            res.items[0].relative_path,
+            "src/main/java/com/demo/acp/application/LocalAcpAgentScanner.java"
+        );
+        assert_eq!(res.items[0].line, 3);
+        fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn isolates_extension_groups_against_real_cross_file_definitions() {
+        let root = make_temp_workspace();
         let fe = root.join("frontend/src/views");
         let api = root.join("src/main/java/com/demo/acp/api");
         let app = root.join("src/main/java/com/demo/acp/application");
@@ -1025,18 +1122,22 @@ mod tests {
         fs::create_dir_all(&api).unwrap();
         fs::create_dir_all(&app).unwrap();
 
-        let ts_noise = fe.join("useBranch.ts");
+        // 放跨文件可见的真实前端导出函数：若关闭后缀组隔离，此文件必被命中导致 items.len()==2
+        let ts_real_def = fe.join("scan.ts");
         let controller = api.join("AcpPeerController.java");
         let scanner = app.join("LocalAcpAgentScanner.java");
-        fs::write(&ts_noise, "export function f() {\n  const scan = 1;\n}\n").unwrap();
-        fs::write(&controller, "package com.demo.acp.api;\nclass AcpPeerController {}\n").unwrap();
+        fs::write(&ts_real_def, "export function scan() {\n  return 1;\n}\n").unwrap();
+        fs::write(
+            &controller,
+            "package com.demo.acp.api;\nclass AcpPeerController {}\n",
+        )
+        .unwrap();
         fs::write(
             &scanner,
             "package com.demo.acp.application;\npublic class LocalAcpAgentScanner {\n    public List<Peer> scan() {\n        return List.of();\n    }\n}\n",
         )
         .unwrap();
 
-        // 不传 import_hints 时，兜底同心圆扫描也绝不污染前端文件且能命中最近模块里的 scan()
         let res = resolve_definitions_in_workspace(&DefinitionQuery {
             workspace_root: &root,
             current_file: &controller,
@@ -1055,17 +1156,39 @@ mod tests {
     }
 
     #[test]
+    fn unknown_extension_only_scans_same_extension() {
+        let root = make_temp_workspace();
+        let src = root.join("src");
+        fs::create_dir_all(&src).unwrap();
+        let current = src.join("main.zig");
+        let same_ext = src.join("math.zig");
+        let other_ext = src.join("math.ts");
+        fs::write(&current, "const x = compute(1);\n").unwrap();
+        fs::write(&same_ext, "pub fn compute(n: i32) i32 {\n    return n;\n}\n").unwrap();
+        fs::write(&other_ext, "export function compute(n: number) { return n; }\n").unwrap();
+
+        let res = resolve_definitions_in_workspace(&DefinitionQuery {
+            workspace_root: &root,
+            current_file: &current,
+            symbol: "compute",
+            import_hints: &[],
+            direct_import_path: None,
+            is_call: true,
+        });
+        assert_eq!(res.items.len(), 1);
+        assert_eq!(res.items[0].relative_path, "src/math.zig");
+        assert_eq!(res.items[0].line, 1);
+        fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
     fn filters_indented_local_const_in_cross_file_scan() {
         assert_eq!(
             cross_file_definition_score("  const scan = await fetch();", "scan", true),
             0
         );
-        assert!(
-            cross_file_definition_score("export const scan = () => {};", "scan", true) > 0
-        );
-        assert!(
-            cross_file_definition_score("const scan = () => {};", "scan", true) > 0
-        );
+        assert!(cross_file_definition_score("export const scan = () => {};", "scan", true) > 0);
+        assert!(cross_file_definition_score("const scan = () => {};", "scan", true) > 0);
     }
 
     /// 与渲染层 `codeNavigation.ts` 的 `scoreDefinitionLine` 共用同一组向量：两边必须逐条给出相同权重。

@@ -38,24 +38,24 @@ test('提取多语言符号与 import 路径提示（TS / Java / Python / Rust�
   if (tsTarget?.kind === 'symbol') {
     assert.equal(tsTarget.symbol, 'formatTitle');
     // 提示是全文扫描，与取词分开算：悬停时只取词，不承担全文代价
-    assert.deepEqual(extractImportHints(tsDoc, tsTarget.symbol, 'App.ts'), ['./utils/text']);
+    assert.deepEqual(extractImportHints(tsDoc, tsTarget.symbol), ['./utils/text']);
   }
 
   // export 语句不得把后面 import 的模块认成自己的提示
   const unrelated = "export const X = 1;\nimport { helper } from './helper';\n";
-  assert.deepEqual(extractImportHints(unrelated, 'X', 'a.ts'), []);
+  assert.deepEqual(extractImportHints(unrelated, 'X'), []);
 
   const javaDoc = 'package com.demo;\nimport com.demo.service.OrderService;\nclass A { OrderService s; }\n';
-  assert.deepEqual(extractImportHints(javaDoc, 'OrderService', 'A.java'), [
+  assert.deepEqual(extractImportHints(javaDoc, 'OrderService'), [
     'com.demo.service.OrderService',
     'com.demo.OrderService',
   ]);
 
   const pyDoc = 'from .helpers import build_plan\nbuild_plan()\n';
-  assert.deepEqual(extractImportHints(pyDoc, 'build_plan', 'main.py'), ['./helpers']);
+  assert.deepEqual(extractImportHints(pyDoc, 'build_plan'), ['./helpers']);
 
   const rsDoc = 'use crate::code_navigation::{CodeDefinitionRequest, resolve_definitions};\n';
-  assert.deepEqual(extractImportHints(rsDoc, 'CodeDefinitionRequest', 'file_preview.rs'), ['crate::code_navigation']);
+  assert.deepEqual(extractImportHints(rsDoc, 'CodeDefinitionRequest'), ['crate::code_navigation']);
 });
 
 test('跳过关键字并在当前文件内定位定义行（排除当前行）', () => {
@@ -115,17 +115,30 @@ test('成员调用识别接收者与调用形态，并按通用声明形态反�
     assert.equal(target.receiver, 'scanner');
     assert.equal(target.isCall, true);
     assert.deepEqual(inferReceiverTypes(javaDoc, 'scanner'), ['LocalAcpAgentScanner']);
-    const hints = extractImportHints(javaDoc, target.symbol, 'AcpPeerController.java', target.receiver);
-    assert.equal(hints[0], 'com.summit.lx.acp.application.LocalAcpAgentScanner');
+    const hints = extractImportHints(javaDoc, target.symbol, target.receiver);
+    // 只生成真实类型 hint（含同包类型），不为小写变量/方法名生成伪包路径（如 com.summit.lx.acp.api.scanner / .scan）
+    assert.deepEqual(hints, [
+      'com.summit.lx.acp.application.LocalAcpAgentScanner',
+      'com.summit.lx.acp.api.LocalAcpAgentScanner',
+    ]);
   }
 
   // 后置类型与构造赋值形态（TS / Rust / Python 等通用）
   const tsDoc = "import { OrderRepo } from './repo';\nfunction f(repo: OrderRepo) { return repo.save(); }\n";
   assert.deepEqual(inferReceiverTypes(tsDoc, 'repo'), ['OrderRepo']);
-  assert.deepEqual(extractImportHints(tsDoc, 'save', 'a.ts', 'repo'), ['./repo']);
+  assert.deepEqual(extractImportHints(tsDoc, 'save', 'repo'), ['./repo']);
 
   const ctorDoc = 'const svc = new BillingClient();\nsvc.charge();\n';
   assert.deepEqual(inferReceiverTypes(ctorDoc, 'svc'), ['BillingClient']);
+
+  // 泛型调用同样识别为调用形态
+  const genericCall = jumpAt('client.fetch<User>(id);', 9);
+  assert.equal(genericCall?.kind, 'symbol');
+  if (genericCall?.kind === 'symbol') {
+    assert.equal(genericCall.symbol, 'fetch');
+    assert.equal(genericCall.receiver, 'client');
+    assert.equal(genericCall.isCall, true);
+  }
 
   // this.scan() 不把 this 当作外部接收者
   const selfTarget = jumpAt('this.scan();', 6);

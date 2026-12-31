@@ -60,8 +60,6 @@ const KEYWORDS = new Set([
 
 const isIdentChar = (ch: string): boolean => /[A-Za-z0-9_$]/.test(ch);
 
-const SELF_RECEIVERS = new Set(['this', 'super', 'self', 'Self', 'cls']);
-
 const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
@@ -107,7 +105,7 @@ const matchImportStringAt = (
  * 3. 构造赋值：`receiver = new TypeName(` / `receiver = TypeName(`
  */
 export function inferReceiverTypes(docText: string, receiver: string): string[] {
-  if (!docText || !receiver || SELF_RECEIVERS.has(receiver)) return [];
+  if (!docText || !receiver || KEYWORDS.has(receiver)) return [];
   const escaped = escapeRegExp(receiver);
   const found: string[] = [];
   const seen = new Set<string>();
@@ -151,6 +149,8 @@ const collectImportHintsForName = (docText: string, name: string, add: (value: s
   }
 
   // 2. 点分包路径导入：`import a.b.Name;` / `import static a.b.Type.Name;` / `import a.b.*;` + 同包
+  // 同包与通配符只拼首字母大写的类型名，避免给小写变量/方法名（如 scanner/scan）生成伪包路径白跑后缀 walk
+  const isTypeLikeName = /^[A-Z]/.test(name);
   const wildcards: string[] = [];
   for (const line of docText.split('\n')) {
     const trimmed = line.trim();
@@ -163,13 +163,15 @@ const collectImportHintsForName = (docText: string, name: string, add: (value: s
         const parent = target.slice(0, target.lastIndexOf('.'));
         if (parent) add(parent);
       }
-    } else if (target.endsWith('.*')) {
+    } else if (isTypeLikeName && target.endsWith('.*')) {
       wildcards.push(`${target.slice(0, -1)}${name}`);
     }
   }
-  const pkgMatch = /^\s*package\s+([A-Za-z0-9_.]+)\s*;?/m.exec(docText);
-  if (pkgMatch?.[1]) add(`${pkgMatch[1]}.${name}`);
-  for (const wc of wildcards) add(wc);
+  if (isTypeLikeName) {
+    const pkgMatch = /^\s*package\s+([A-Za-z0-9_.]+)\s*;?/m.exec(docText);
+    if (pkgMatch?.[1]) add(`${pkgMatch[1]}.${name}`);
+    for (const wc of wildcards) add(wc);
+  }
 
   // 3. `from pkg.mod import Name` / `from .mod import Name`
   const fromImportRe = /^\s*from\s+(\.*[\w.]*)\s+import\s+([^\r\n#]+)/gm;
@@ -211,7 +213,6 @@ const collectImportHintsForName = (docText: string, name: string, add: (value: s
 export function extractImportHints(
   docText: string,
   symbol: string,
-  _fileName?: string,
   receiver?: string,
 ): string[] {
   if (!symbol || !docText) return [];
@@ -267,10 +268,11 @@ export function extractCodeJumpTarget(
   }
 
   // 识别成员调用左侧接收者（`receiver.symbol` / `receiver::symbol` / `receiver->symbol`）
+  // `this`/`super`/`self`/`Self`/`cls` 已在 KEYWORDS 表中，单一判据拦下避免双处重复
   let receiver: string | undefined;
   const beforeSym = lineText.slice(0, start).trimEnd();
   const memberMatch = /([A-Za-z_$][A-Za-z0-9_$]*)\s*(?:\.|::|->)$/.exec(beforeSym);
-  if (memberMatch?.[1] && !SELF_RECEIVERS.has(memberMatch[1]) && !KEYWORDS.has(memberMatch[1])) {
+  if (memberMatch?.[1] && !KEYWORDS.has(memberMatch[1])) {
     receiver = memberMatch[1];
   }
 
