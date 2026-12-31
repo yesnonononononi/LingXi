@@ -118,6 +118,47 @@ export function resolveCommandQuery(text: string, anchor: number): string {
   return text.slice(clampAnchor(text, anchor) + 1).trim().toLowerCase();
 }
 
+/** 指令菜单候选：名字与描述都参与匹配，名字命中优先。 */
+export interface CommandCandidate {
+  name: string;
+  desc: string;
+}
+
+/**
+ * 按关键词给指令菜单排序。
+ *
+ * <p>档次：名字完全相等 > 名字前缀 > 名字包含 > 描述包含，同档保持传入顺序（内置命令、插件命令、
+ * 技能）。只要有一个名字命中，描述命中的条目就不进结果 —— 技能描述多半是一句英文，
+ * 单个字母能把整屏塞满（输入 `e` 时每篇技能描述里都有 e），真正的名字命中反被顶到看不见的位置。</p>
+ *
+ * @param items 候选条目（按声明顺序）
+ * @param query 关键词（空串 = 未开始筛选，原样返回）
+ * @returns 按相关度排好序的候选
+ */
+export function rankCommandCandidates<T extends CommandCandidate>(items: readonly T[], query: string): T[] {
+  const q = query.trim().toLowerCase();
+  if (q === '') {
+    return [...items];
+  }
+  const matches: Array<{item: T; rank: number; index: number}> = [];
+  for (const [index, item] of items.entries()) {
+    const name = item.name.toLowerCase();
+    const rank = name === q ? 0
+      : name.startsWith(q) ? 1
+      : name.includes(q) ? 2
+      : item.desc.toLowerCase().includes(q) ? 3
+      : -1;
+    if (rank >= 0) {
+      matches.push({item, rank, index});
+    }
+  }
+  // 描述命中只是兜底：名字能对上时它们全是噪音。
+  const named = matches.filter(match => match.rank < 3);
+  return (named.length > 0 ? named : matches)
+    .sort((a, b) => a.rank - b.rank || a.index - b.index)
+    .map(match => match.item);
+}
+
 /**
  * 解析整段输入里的斜杠命令。
  *

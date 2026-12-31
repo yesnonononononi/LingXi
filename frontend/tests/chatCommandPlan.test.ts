@@ -82,6 +82,7 @@ interface ChatCommandModule {
   resolveChatSendDraft: (text: string, skillNames?: readonly string[]) => {text: string; plan: boolean; command: string | null; skill: string | null};
   isCommandTokenOnly: (text: string, anchor?: number) => boolean;
   resolveCommandQuery: (text: string, anchor: number) => string;
+  rankCommandCandidates: <T extends {name: string; desc: string}>(items: readonly T[], query: string) => T[];
   isCommandMenuTrigger: (probe: {inputType?: string; data?: string | null; isComposing?: boolean}) => boolean;
 }
 
@@ -149,6 +150,33 @@ test('筛选关键词以斜杠锚点为界，锚点之前的正文不参与过�
   assert.equal(resolveCommandQuery('帮我看看这个/', 6), '', '只敲了斜杠时关键词为空');
   assert.equal(resolveCommandQuery('帮我看看这个/plan 接着写', 6), 'plan 接着写',
     '斜杠之后再写正文时关键词跟着变长，菜单自己收起');
+});
+
+test('指令菜单匹配：名字命中优先于描述命中，描述只在名字落空时兜底', async () => {
+  const {rankCommandCandidates} = await loadParser();
+  const commands = [
+    {name: 'plan', desc: '只读规划，允许出计划'},
+    {name: 'export', desc: '导出 Markdown 文件'},
+    {name: 'ego-browser', desc: 'When you need a browser, read this Skill by default'},
+    {name: 'xlsx', desc: 'spreadsheet with ease'},
+    {name: 'algorithmic-art', desc: 'generative art'},
+  ];
+
+  // 输入 e：export / ego-browser 命中名字前缀；描述里带 e 的 xlsx 不得挤进来
+  assert.deepEqual(rankCommandCandidates(commands, 'e').map(c => c.name), ['export', 'ego-browser'],
+    '名字前缀命中排在前面，描述命中的条目不得混进来');
+  assert.deepEqual(rankCommandCandidates(commands, 'ALGORITHMIC').map(c => c.name), ['algorithmic-art'],
+    '关键词大小写不敏感');
+  assert.deepEqual(rankCommandCandidates(commands, 'art').map(c => c.name), ['algorithmic-art']);
+  // 名字前缀（algorithmic-art）排到名字包含（plan）之前
+  assert.deepEqual(rankCommandCandidates(commands, 'a').map(c => c.name), ['algorithmic-art', 'plan'],
+    '前缀命中要排在包含命中之前');
+  // 名字都没命中时才看描述
+  assert.deepEqual(rankCommandCandidates(commands, 'spreadsheet').map(c => c.name), ['xlsx'],
+    '名字落空时描述命中兜底');
+  // 空关键词原样返回（菜单初始态，顺序不变）；谁都不命中就是空列表，菜单自己收起
+  assert.deepEqual(rankCommandCandidates(commands, '').map(c => c.name), commands.map(c => c.name));
+  assert.deepEqual(rankCommandCandidates(commands, 'zzz'), []);
 });
 
 test('selectCommand 的清空逻辑收敛到单一判据，且 plan 菜单项不再自带清空', () => {

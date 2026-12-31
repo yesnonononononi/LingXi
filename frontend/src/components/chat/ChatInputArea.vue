@@ -95,6 +95,7 @@ import {
   BROWSER_CONTROL_SKILL_NAME,
   hasUnexpectedCommandBody,
   isCommandMenuTrigger,
+  rankCommandCandidates,
   resolveChatCommandDraft,
   resolveChatSendDraft,
   resolveCommandQuery,
@@ -1467,9 +1468,8 @@ const commandQuery = computed(() => {
 
 const filteredCommands = computed(() => {
   if (commandAnchor.value < 0) return [];
-  const q = commandQuery.value;
-  if (!q) return allCommands.value;
-  return allCommands.value.filter(c => c.name.toLowerCase().includes(q) || c.desc.toLowerCase().includes(q));
+  // 名字命中优先于描述命中，档内保持命令声明顺序（内置 → 插件 → 技能）。
+  return rankCommandCandidates(allCommands.value, commandQuery.value);
 });
 
 watch(
