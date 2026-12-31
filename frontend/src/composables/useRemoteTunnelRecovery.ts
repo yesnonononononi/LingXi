@@ -90,12 +90,9 @@ function announceGiveUp(reason: string): void {
   toast(t('settings.remote.tunnelRecoveryStopped', {reason}), 'danger');
 }
 
-/** 新隧道后面那台后端是不是台账里记录的那台：任一项对不上都不是。 */
+/** 新隧道后面那台后端是不是台账里记录的那台：身份字段缺失或任一项对不上都算不是。 */
 function identityMismatch(result: RemoteTunnelResult, entry: RemoteBackendEntry): boolean {
-  return (
-    (result.instanceId !== null && result.instanceId !== entry.instanceId) ||
-    (result.fingerprint !== null && result.fingerprint !== entry.fingerprint)
-  );
+  return result.instanceId !== entry.instanceId || result.fingerprint !== entry.fingerprint;
 }
 
 /**
@@ -135,6 +132,8 @@ export async function recoverRemoteTunnelOnBoot(
       if (attempt > 1 && (await deps.probeReady(origin))) return true;
       try {
         const result = await deps.openTunnel(request);
+        // 开隧道要几秒到三十秒：这期间用户可能自己切了后端、改了地址或卸载了页面
+        if (shouldStop() || isSwitchingBackend() || resolveBackendOrigin() !== origin) return false;
         if (result.failure !== null || !result.baseUrl) {
           reason = result.failure?.message || result.failure?.code || target;
           if (result.failure && PERMANENT_FAILURE_CODES.has(result.failure.code)) {
@@ -150,8 +149,9 @@ export async function recoverRemoteTunnelOnBoot(
           return false;
         }
         return await deps.switchBackend(result.baseUrl);
-      } catch {
+      } catch (error) {
         // 本机后端未就绪、开隧道超时这类失败按一次失败计，下一轮退避再试
+        reason = error instanceof Error && error.message ? error.message : target;
       }
     }
     announceGiveUp(reason || target);

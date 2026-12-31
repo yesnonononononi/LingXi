@@ -331,3 +331,31 @@ test('RT-13 重试途中用户改了后端地址：停止重试，不再动旧�
   assert.equal(await recoverRemoteTunnelOnBoot(deps), false);
   assert.equal(h.opened.length, 1, '地址已经换人，旧后端的隧道不该继续重开');
 });
+
+test('RT-14 开隧道期间用户改了后端地址：拿到结果也不再切换', async () => {
+  const entry = backend(TUNNEL_ORIGIN, 'u@host');
+  stubDesktop(TUNNEL_ORIGIN, [entry]);
+  const h = harness([entry], [false], [{kind: 'ok', baseUrl: NEW_ORIGIN}]);
+  const deps: TunnelRecoveryDeps = {
+    ...h.deps,
+    openTunnel: async () => {
+      (globalThis as unknown as {localStorage: {setItem: (key: string, value: string) => void}}).localStorage
+        .setItem('lingxi_api_base_url', LOCAL_ORIGIN);
+      return toTunnelResult({kind: 'ok', baseUrl: NEW_ORIGIN});
+    },
+  };
+
+  assert.equal(await recoverRemoteTunnelOnBoot(deps), false);
+  assert.deepEqual(h.switched, [], '开完隧道才发现的让路不能变成抢切地址');
+  assert.equal(h.closed, 0);
+});
+
+test('RT-15 身份字段缺失按不可信处理：不切地址、关掉隧道', async () => {
+  const entry = backend(TUNNEL_ORIGIN, 'u@host');
+  stubDesktop(TUNNEL_ORIGIN, [entry]);
+  const h = harness([entry], [false], [{kind: 'ok', baseUrl: NEW_ORIGIN, instanceId: null}]);
+
+  assert.equal(await recoverRemoteTunnelOnBoot(h.deps), false);
+  assert.deepEqual(h.switched, []);
+  assert.equal(h.closed, 1);
+});
