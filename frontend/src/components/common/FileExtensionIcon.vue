@@ -55,6 +55,7 @@ const colorVars = computed(() => ({
   width: 15px;
   height: 15px;
   flex-shrink: 0;
+  vertical-align: middle;
   color: var(--lx-fi-dark);
 }
 :global(html.light) .lx-file-ext-icon,

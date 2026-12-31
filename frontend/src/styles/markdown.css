@@ -299,8 +299,10 @@
 }
 .markdown-body .lx-local-file-icon {
   flex: none;
-  width: 0.95em;
-  height: 0.95em;
+  width: 1.05em;
+  height: 1.05em;
+  /* 中英混排在 inline-flex 几何中线略偏下，微调 0.06em 使图标视觉中心与文字基线齐平 */
+  transform: translateY(0.06em);
   color: var(--lx-fi-dark, currentColor);
 }
 html.light .markdown-body .lx-local-file-icon,
