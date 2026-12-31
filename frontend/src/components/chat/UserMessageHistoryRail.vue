@@ -344,7 +344,7 @@ onBeforeUnmount(() => {
       </div>
     </transition>
 
-    <!-- 右侧极简竖向刻度轨道 -->
+    <!-- 右侧极简竖向刻度轨道：固定宽度匹配最长刻度，避免刻度宽度过渡期间挤压左侧浮层菜单左右抖动 -->
     <button
       type="button"
       data-testid="user-history-rail"
@@ -352,7 +352,7 @@ onBeforeUnmount(() => {
       :aria-label="t('chat.userHistory.title')"
       :title="`${t('chat.userHistory.title')} (${total})`"
       :class="[
-        'pointer-events-auto shrink-0 group flex flex-col items-end gap-[5px] rounded-full border px-1.5 py-2.5 transition-all cursor-pointer',
+        'pointer-events-auto shrink-0 group flex w-7 flex-col items-end gap-[5px] rounded-full border px-1.5 py-2.5 transition-[background-color,border-color,box-shadow] cursor-pointer',
         isOpen
           ? 'border-lx-border-subtle bg-lx-panel-surface shadow-lx-2'
           : 'border-transparent bg-transparent hover:border-lx-border-subtle hover:bg-lx-panel-surface/90 hover:shadow-lx-1'
@@ -363,7 +363,7 @@ onBeforeUnmount(() => {
         v-for="tick in railTicks"
         :key="tick.key"
         :class="[
-          'block h-[2.5px] rounded-full transition-all',
+          'block h-[2.5px] rounded-full transition-[width,background-color,opacity] motion-reduce:transition-[background-color,opacity]',
           tick.active
             ? 'w-3.5 bg-lx-accent opacity-100'
             : tick.hasMedia
