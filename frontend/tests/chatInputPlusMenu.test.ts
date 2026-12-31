@@ -30,11 +30,6 @@ const harness = requireCjs('./support/chatProcessHarness.cjs') as {
 
 const text = (node: MemoryNode): string => node.text + node.children.map(text).join('');
 
-const SKILLS = Array.from({length: 12}, (_, index) => ({
-  name: `skill-${index}`,
-  description: `描述 ${index}`
-}));
-
 function mountMenu(t: unknown, overrides: Record<string, unknown> = {}) {
   const opened: string[] = [];
   const component = harness.componentFromSrc('components/chat/ChatInputPlusMenu.vue', {
@@ -44,9 +39,6 @@ function mountMenu(t: unknown, overrides: Record<string, unknown> = {}) {
   const root = harness.mountComponent(t, component, {
     isDark: false,
     teams: [],
-    skills: SKILLS,
-    skillsLoading: false,
-    skillsError: '',
     mcpServers: [{id: 1, name: 'chrome-devtools'}],
     mcpStates: [],
     mcpLoading: false,
@@ -74,45 +66,22 @@ test('点开分组必须把意图回传宿主：MCP 面板不能靠命令直达�
     'MCP 面板应使用宿主注入的服务清单');
 });
 
-test('技能分组：同样回传意图，并渲染宿主注入的技能行', async t => {
-  const {root, opened} = mountMenu(t);
-  (groupButton(root, '技能').props.onClick as () => void)();
-  await nextTick();
-  assert.deepEqual(opened, ['skills'], `点开技能分组必须 emit openGroup('skills')，实际 ${JSON.stringify(opened)}`);
-  assert.equal(harness.find(root, node => node.tag === 'button' && text(node).includes('skill-3')) != null, true,
-    '技能面板应渲染宿主注入的技能行');
+test('技能不再是「+」菜单的分组：技能改由输入区斜杠菜单的 `/技能名` 调起', async t => {
+  const {root} = mountMenu(t);
+  assert.equal(harness.find(root, node => node.tag === 'button' && text(node).includes('技能')), undefined,
+    '「+」菜单不得再出现技能分组（技能入口只留斜杠菜单一处）');
 });
 
-test('外部 ACP 智能体放开技能分组且普通技能可选，但禁选内置 browser-control 技能并保持 MCP 禁用', async t => {
-  const picked: string[] = [];
-  const {root, opened} = mountMenu(t, {
-    externalAgent: true,
-    skills: [
-      {name: 'code-review', description: '通用评审'},
-      {name: 'browser-control', description: '内置浏览器'}
-    ],
-    onSelectSkill: (skill: {name: string}) => { picked.push(skill.name); }
-  });
+test('外部 ACP 智能体：MCP 分组仍置灰禁点，菜单不再有可点的技能分组', async t => {
+  const {root, opened} = mountMenu(t, {externalAgent: true});
 
-  const skillsBtn = groupButton(root, '技能');
   const mcpBtn = groupButton(root, 'MCP');
-  assert.equal(skillsBtn.props.disabled, false, '外部 ACP 下技能分组必须可点');
   assert.equal(mcpBtn.props.disabled, true, '外部 ACP 下本地 MCP 分组仍应禁用');
-
-  (skillsBtn.props.onClick as () => void)();
+  (mcpBtn.props.onClick as () => void)();
   await nextTick();
-  assert.deepEqual(opened, ['skills']);
-
-  const generalBtn = harness.find(root, node => node.tag === 'button' && text(node).includes('code-review'));
-  const browserBtn = harness.find(root, node => node.tag === 'button' && text(node).includes('browser-control'));
-  assert.ok(generalBtn && browserBtn, '技能列表应展示普通技能与 browser-control');
-  assert.equal(generalBtn!.props.disabled, false, '普通技能在外部 ACP 下应可选');
-  assert.equal(browserBtn!.props.disabled, true, 'browser-control 在外部 ACP 下必须禁用');
-
-  (browserBtn!.props.onClick as () => void)();
-  (generalBtn!.props.onClick as () => void)();
-  await nextTick();
-  assert.deepEqual(picked, ['code-review'], '点击禁用的 browser-control 不得触发 selectSkill');
+  assert.deepEqual(opened, [], '禁用的分组不得展开也不得请求数据');
+  assert.equal(harness.find(root, node => node.tag === 'button' && text(node).includes('技能')), undefined,
+    '外部 ACP 下也没有技能分组：技能候选在斜杠菜单里按同一口径置灰');
 });
 
 test('「添加文件」是直动作条目：点下直接 emit uploadFile，不展开二级浮层', async t => {
@@ -145,11 +114,11 @@ test('不画展开箭头的只有直动作条目：判定靠 run 标记，不写
   // 展开箭头 = 分组行末尾描边 2.2 的 chevron（行内图标都是 1.7），按描边区分不依赖具体路径
   const chevron = (node: MemoryNode): boolean => node.tag === 'svg' && String(node.props['stroke-width'] ?? '') === '2.2';
   const rows = harness.findAll(root, node => node.tag === 'button' && text(node).length > 0
-    && ['添加文件', '协作', '技能', 'MCP', '插件'].some(label => text(node).includes(label)));
+    && ['添加文件', '协作', 'MCP', '插件'].some(label => text(node).includes(label)));
 
   const withArrow = rows.filter(row => harness.find(row, chevron) != null).map(row => text(row).trim());
-  assert.deepEqual(withArrow, ['协作', '技能', 'MCP', '插件'],
-    `展开箭头只应出现在四个可展开分组上，实际 ${JSON.stringify(withArrow)}`);
+  assert.deepEqual(withArrow, ['协作', 'MCP', '插件'],
+    `展开箭头只应出现在三个可展开分组上，实际 ${JSON.stringify(withArrow)}`);
 
   const directRows = harness.findAll(root, node => node.tag === 'button' && node.props['data-group-action'] === '');
   assert.equal(directRows.length, 1, `直动作条目应恰好一个（添加文件），实际 ${directRows.length}`);
@@ -169,10 +138,10 @@ test('再次点击同一分组只收起面板，不重复请求数据', async t 
 
 test('二级浮层顶对齐菜单顶、滚动区高度不超过菜单：靠 CSS 而不是脚本测量', async t => {
   const {root} = mountMenu(t);
-  (groupButton(root, '技能').props.onClick as () => void)();
+  (groupButton(root, 'MCP').props.onClick as () => void)();
   await nextTick();
   const scroller = harness.find(root, node => String(node.props.class ?? '').includes('overflow-y-auto'));
-  assert.ok(scroller, '技能面板必须有可滚动容器');
+  assert.ok(scroller, 'MCP 面板必须有可滚动容器');
   assert.match(String(scroller!.props.class), /max-h-32/,
     `滚动区上限应为 max-h-32（128px，与菜单高度相当），实际 class=${String(scroller!.props.class)}`);
 
@@ -196,15 +165,6 @@ test('菜单位置：底边锚在「+」按钮上沿，而不是输入卡片上�
   );
 });
 
-test('技能加载中只显示占位：不得先渲染列表再抽掉占位', async t => {
-  const {root} = mountMenu(t, {skillsLoading: true});
-  (groupButton(root, '技能').props.onClick as () => void)();
-  await nextTick();
-  assert.equal(harness.find(root, node => node.tag === 'button' && text(node).includes('skill-3')), undefined,
-    'skillsLoading 时不得渲染技能行：占位与列表并存，占位消失会把滚动框顶得一跳');
-  assert.match(text(root), /正在加载 Skill 清单/, '加载中必须给出占位');
-});
-
 test('MCP 加载中只显示占位：服务行不渲染、加载文案不复读', async t => {
   const {root} = mountMenu(t, {mcpLoading: true});
   (groupButton(root, 'MCP').props.onClick as () => void)();
@@ -215,16 +175,15 @@ test('MCP 加载中只显示占位：服务行不渲染、加载文案不复读'
     '加载文案只该出现一次（整块占位），不该每行右侧复读一遍');
 });
 
-test('宿主接线：ChatInputArea 绑 open-group 且三个分组各有加载落点', () => {
+test('宿主接线：ChatInputArea 绑 open-group 且各分组各有加载落点，技能不再走「+」菜单', () => {
   const source = harness.readSource('../src/components/chat/ChatInputArea.vue');
   assert.match(source, /@open-group="loadPlusGroup"/, 'ChatInputArea 必须监听 open-group');
   const handler = /const loadPlusGroup = async \(group: string\) => \{([\s\S]*?)\n\};/.exec(source);
   assert.ok(handler, '找不到 loadPlusGroup 实现');
   assert.match(handler![1], /group === 'mcp'[\s\S]*loadMcpServers/, 'mcp 分组必须触发 loadMcpServers');
-  assert.match(handler![1], /group === 'skills'[\s\S]*skillList\.load/, 'skills 分组必须触发 skillList.load');
-  assert.doesNotMatch(handler![1], /skillMenu/, 'skills 分组不得顺手打开旧技能浮层（会出现两个技能框同时展开）');
-  assert.doesNotMatch(source, /isSkillMenuOpen|useSkillMenu|skillSearchInputRef/,
-    '旧的 /skill 浮层已删除：残留任何一处都会让两个技能框同时展开');
+  assert.doesNotMatch(handler![1], /skills/, '技能不再由「+」菜单分组触发');
+  assert.match(source, /const openCommandMenu = [\s\S]*?skillList\.load\(\)/,
+    '技能清单改由斜杠菜单唤起时加载：它是技能候选唯一的入口');
   assert.match(handler![1], /group === 'teams'[\s\S]*fetchTeams/, 'teams 分组必须触发 fetchTeams');
 });
 
@@ -556,7 +515,7 @@ test('插件分组：没有已安装插件时给占位，不渲染空的滚动�
   const {root} = mountMenu(t);
   (groupButton(root, '插件').props.onClick as () => void)();
   await nextTick();
-  assert.match(text(root), /没有已安装的插件/, '空清单必须给占位文案');
+  assert.match(text(root), /暂无已安装的插件/, '空清单必须给占位文案');
   assert.equal(harness.findAll(root, item => String(item.props['data-testid'] ?? '').startsWith('plus-plugin-row-')).length, 0,
     '空清单不得渲染插件行');
 });

@@ -182,21 +182,36 @@ const setProps = (root: MemoryNode, patch: Record<string, unknown>): void => {
   setter!(patch);
 };
 
-async function pickSkillFromPlusMenu(root: MemoryNode, skillName: string): Promise<void> {
-  const plusBtn = harness.find(root, node => node.tag === 'button' && node.props['aria-label'] === '快捷指令 (/)');
-  assert.ok(plusBtn, '找不到 + 按钮');
-  click(plusBtn!);
+/** 在输入框敲一个 `/` 唤起快捷指令菜单：技能候选随菜单唤起一同加载，于是只在这一步之后才在。 */
+async function openCommandMenu(root: MemoryNode): Promise<MemoryNode> {
+  const textarea = harness.find(root, node => node.tag === 'textarea');
+  assert.ok(textarea, '找不到 textarea');
+  (textarea!.props['onUpdate:modelValue'] as (v: string) => void)('/');
   await nextTick();
-
-  const skillGroupBtn = harness.find(root, node => node.tag === 'button' && text(node).includes('技能'));
-  assert.ok(skillGroupBtn, '找不到「技能」分组按钮');
-  click(skillGroupBtn!);
+  (textarea!.props.onInput as (e: unknown) => void)({
+    inputType: 'insertText',
+    data: '/',
+    isComposing: false,
+    target: {value: '/', selectionStart: 1},
+  });
   await new Promise(resolve => setTimeout(resolve, 0));
   await nextTick();
+  const menu = byTestId(root, 'chat-command-menu');
+  assert.ok(menu, '输入 / 必须弹出快捷指令菜单');
+  return menu!;
+}
 
-  const skillBtn = harness.find(root, node => node.tag === 'button' && text(node).includes(skillName));
-  assert.ok(skillBtn, `找不到技能项 ${skillName}`);
-  click(skillBtn!);
+/** 命令菜单里按「名称完全相等」定位一行：描述里提到另一个命令名时，包含匹配会选错行。 */
+const commandRow = (menu: MemoryNode, name: string): MemoryNode | undefined =>
+  harness.find(menu, node => node.tag === 'button'
+    && node.children.some(child => child.tag === 'span' && text(child).trim() === name));
+
+/** 从斜杠菜单里选中一个技能（技能唯一的手选入口）。 */
+async function pickSkillFromCommandMenu(root: MemoryNode, skillName: string): Promise<void> {
+  const menu = await openCommandMenu(root);
+  const skillRow = commandRow(menu, skillName);
+  assert.ok(skillRow, `快捷指令菜单里找不到技能 ${skillName}`);
+  click(skillRow!);
   await nextTick();
 }
 
@@ -209,7 +224,7 @@ test('选中 Skill 后展示技能名称占位标签（蓝色字体、无背景�
   });
   await nextTick();
 
-  await pickSkillFromPlusMenu(root, 'algorithmic-art');
+  await pickSkillFromCommandMenu(root, 'algorithmic-art');
 
   const skillBadge = byTestId(root, 'chat-input-skill-badge');
   assert.ok(skillBadge, '选中 Skill 后必须出现占位标签');
@@ -254,7 +269,7 @@ test('只选 Skill 不写正文也可提交：正文为空，载荷带技能 Sch
   });
   await nextTick();
 
-  await pickSkillFromPlusMenu(root, 'algorithmic-art');
+  await pickSkillFromCommandMenu(root, 'algorithmic-art');
 
   const textarea = harness.find(root, node => node.tag === 'textarea');
   assert.ok(textarea, '找不到 textarea');
@@ -278,7 +293,7 @@ test('点击 Skill 标签本身可清除已选 Skill（无 × 按钮）', async 
   const root = mountInputArea(t);
   await nextTick();
 
-  await pickSkillFromPlusMenu(root, 'algorithmic-art');
+  await pickSkillFromCommandMenu(root, 'algorithmic-art');
 
   const skillBadge = byTestId(root, 'chat-input-skill-badge');
   assert.ok(skillBadge, 'Skill 标签没渲染出来');
@@ -296,7 +311,7 @@ test('切到外部 ACP 智能体：清掉已选的 browser-control，普通技�
   ]);
   await nextTick();
 
-  await pickSkillFromPlusMenu(root, 'browser-control');
+  await pickSkillFromCommandMenu(root, 'browser-control');
   assert.ok(byTestId(root, 'chat-input-skill-badge'), '本地驱动下应能选中 browser-control');
 
   setProps(root, {selectedAgentId: 9});
@@ -306,12 +321,60 @@ test('切到外部 ACP 智能体：清掉已选的 browser-control，普通技�
 
   setProps(root, {selectedAgentId: 5});
   await nextTick();
-  await pickSkillFromPlusMenu(root, 'algorithmic-art');
+  await pickSkillFromCommandMenu(root, 'algorithmic-art');
   setProps(root, {selectedAgentId: 9});
   await nextTick();
   const kept = byTestId(root, 'chat-input-skill-badge');
   assert.ok(kept, '切到外部 ACP 不得丢掉普通技能（本轮手选技能向外部开放）');
   assert.ok(text(kept!).includes('algorithmic-art'), `普通技能应继续带着，实际「${text(kept!)}」`);
+});
+
+test('/技能名 正文 直接提交：本轮携带该技能，技能名从正文里剔掉', async t => {
+  const sent: Array<{text: string; schemas: Array<{type: string; name?: string}>}> = [];
+  const root = mountInputArea(t, {
+    onSendMessage: (msg: string, _plan: boolean, _team: unknown, _agent: unknown, _images: unknown, _attachments: unknown, schemas: Array<{type: string; name?: string}>) => {
+      sent.push({text: msg, schemas: schemas ?? []});
+    },
+  });
+  await nextTick();
+
+  // 敲 `/` 才去取技能清单：没有清单时 `/algorithmic-art` 只是一段普通文本
+  await openCommandMenu(root);
+  const textarea = harness.find(root, node => node.tag === 'textarea');
+  assert.ok(textarea, '找不到 textarea');
+  (textarea!.props['onUpdate:modelValue'] as (v: string) => void)('/algorithmic-art 画一个分形树');
+  await nextTick();
+  (textarea!.props.onKeydown as (e: unknown) => void)({
+    key: 'Enter',
+    isComposing: false,
+    shiftKey: false,
+    ctrlKey: false,
+    metaKey: false,
+    altKey: false,
+    preventDefault() {},
+  });
+  await nextTick();
+
+  assert.equal(sent.length, 1, '应该发送一条消息');
+  assert.equal(sent[0]!.text.trim(), '画一个分形树', '技能名不进正文');
+  assert.deepEqual(sent[0]!.schemas, [{type: 'skill', name: 'algorithmic-art'}]);
+});
+
+test('挂载时已选中外部 ACP：斜杠菜单里的 browser-control 置灰，普通技能照旧可选', async t => {
+  // 挂载即带外部智能体：外部 ACP 那两个立即 watch 会在 setup 里就跑，
+  // 一旦它们读到后面才声明的 ref 就是暂时性死区报错（挂载直接抛）。
+  const root = mountInputArea(t, {agents: AGENTS, selectedAgentId: 9}, [
+    ...SKILLS,
+    {name: 'browser-control', description: '内置浏览器'}
+  ]);
+  await nextTick();
+
+  const menu = await openCommandMenu(root);
+  const browserRow = commandRow(menu, 'browser-control');
+  const generalRow = commandRow(menu, 'algorithmic-art');
+  assert.ok(browserRow && generalRow, '斜杠菜单应列出技能候选');
+  assert.equal(browserRow!.props.disabled, true, 'browser-control 强依赖本地 lingxi-browser MCP，外部 ACP 下必须禁用');
+  assert.equal(generalRow!.props.disabled, false, '普通技能向外部 ACP 开放');
 });
 
 test('会话目标徽标：有 activeGoal 才出现，与 /plan 同款样式，点击派发 clearGoal', async t => {

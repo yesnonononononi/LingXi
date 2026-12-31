@@ -52,8 +52,8 @@ const MUTATIONS: MutationTable = {
   },
   // 注回原始缺陷：提交时不解析命令，正文丢失且不标 /plan 轮次
   'send-ignore-plan': source => replaceExportedFunction(source, 'resolveChatSendDraft',
-    'export function resolveChatSendDraft(text: string): ChatSendDraft {\n'
-    + '  return { text: \'\', plan: false, command: null };\n'
+    'export function resolveChatSendDraft(text: string, skillNames: readonly string[] = []): ChatSendDraft {\n'
+    + '  return { text: \'\', plan: false, command: null, skill: null };\n'
     + '}\n'),
   // 注回「白名单与菜单漂移」：菜单项 id 改名而白名单没跟上
   'command-drift': source => {
@@ -79,7 +79,7 @@ const mutation = readMutationFlag();
 interface ChatCommandModule {
   resolveTextAfterCommandSelect: (text: string, anchor?: number) => string;
   resolveChatCommandInvocation: (text: string) => {name: string; body: string} | null;
-  resolveChatSendDraft: (text: string) => {text: string; plan: boolean; command: string | null};
+  resolveChatSendDraft: (text: string, skillNames?: readonly string[]) => {text: string; plan: boolean; command: string | null; skill: string | null};
   isCommandTokenOnly: (text: string, anchor?: number) => boolean;
   resolveCommandQuery: (text: string, anchor: number) => string;
   isCommandMenuTrigger: (probe: {inputType?: string; data?: string | null; isComposing?: boolean}) => boolean;
@@ -154,8 +154,8 @@ test('筛选关键词以斜杠锚点为界，锚点之前的正文不参与过�
 test('selectCommand 的清空逻辑收敛到单一判据，且 plan 菜单项不再自带清空', () => {
   const source = readMutantSource(INPUT_AREA, mutation, INPUT_AREA_MUTATIONS);
   const selectCommand = extractFunctionBody(source, 'const selectCommand = ');
-  assert.ok(selectCommand.includes('resolveTextAfterCommandSelect(inputText.value, commandAnchor.value)'),
-    '菜单选中的清空必须走统一判据，并以斜杠锚点界定待删区间');
+  assert.ok(selectCommand.includes('resolveTextAfterCommandSelect(inputText.value, commandAnchor.value, skillNames.value)'),
+    '菜单选中的清空必须走统一判据，并以斜杠锚点界定待删区间（技能名同属候选命令名）');
   assert.ok(!/inputText\.value\s*=\s*''/.test(selectCommand), 'selectCommand 不得再写一套无条件清空');
 
   const planAction = extractBlock(source, 'id: \'plan\',');
@@ -215,9 +215,9 @@ test('/plan 带正文提交：本轮标为 plan，正文原样保留', async () 
 
   // 没有命令前缀的文本一律不得被当成 /plan 轮次（单轮语义，没有任何持久模式）
   assert.deepEqual(resolveChatSendDraft('把这段重构成策略模式'),
-    {text: '把这段重构成策略模式', plan: false, command: null}, '普通文本不得被标成 plan 轮次');
+    {text: '把这段重构成策略模式', plan: false, command: null, skill: null}, '普通文本不得被标成 plan 轮次');
   assert.deepEqual(resolveChatSendDraft('普通提问'),
-    {text: '普通提问', plan: false, command: null}, '普通提问不得被标成 plan 轮次');
+    {text: '普通提问', plan: false, command: null, skill: null}, '普通提问不得被标成 plan 轮次');
   // 非 plan 命令不是消息：正文留给用户继续编辑，也不得标成 plan 轮次
   const agent = resolveChatSendDraft('/agent 用这个');
   assert.equal(agent.command, 'agent', '必须识别出 agent 命令');
@@ -242,8 +242,8 @@ test('submit 解析只认已知命令名，其它以 / 开头的文本照常发�
 test('handleSend 用同一套解析结果，且 sendMessage 第 2 参来自 draft.plan', () => {
   const source = readMutantSource(INPUT_AREA, mutation, INPUT_AREA_MUTATIONS);
   const handleSend = extractFunctionBody(source, 'const handleSend = ');
-  assert.ok(handleSend.includes('resolveChatSendDraft(inputText.value)'),
-    'submit 必须统一走 resolveChatSendDraft');
+  assert.ok(handleSend.includes('resolveChatSendDraft(inputText.value, skillNames.value)'),
+    'submit 必须统一走 resolveChatSendDraft（技能名也作为命令候选传入）');
   assert.ok(/\bdraft\.plan\b/.test(handleSend), '本轮 plan 标记必须来自解析结果');
   assert.ok(handleSend.includes("draft.command === 'plan'"), '/plan 纯命令必须单独处理，不发空消息');
   assert.ok(handleSend.includes('resolveTextAfterCommandSelect'), '纯命令 token 的清空同样走统一判据');

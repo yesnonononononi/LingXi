@@ -7,7 +7,7 @@
  * 这里不需要任何测量代码。</p>
  *
  * <p>本组件只做展示与交互，数据一律由宿主注入、动作一律 emit 回宿主：
- * 团队 / 技能 / MCP 的加载与写入都在宿主，菜单不自己发请求，避免两处状态各自为政。</p>
+ * 团队 / MCP 的加载与写入都在宿主，菜单不自己发请求，避免两处状态各自为政。</p>
  *
  * <p>一级条目分两类：带 `run` 的是**直动作**条目（点下立刻 emit，无浮层、无展开箭头），
  * 其余展开自己的二级浮层。只包一个按钮的浮层等于给同一个动作多加一次点击。</p>
@@ -16,18 +16,17 @@ import {computed, ref, watch} from 'vue';
 import {Tick02Icon} from '@hugeicons/core-free-icons';
 import {HugeiconsIcon, type IconArray} from '@hugeicons/vue';
 import SlotOutlet from '../../extensions/slots/SlotOutlet.vue';
-import type {McpConnectionStateVO, McpVO, SkillVO, TeamVO} from '../../types/chat';
+import type {McpConnectionStateVO, McpVO, TeamVO} from '../../types/chat';
 import type {AcpPeerView} from '../../services/acpPeers';
 import type {RegisteredPluginInfo} from '../../plugins/types';
 import {isImageAvatar} from '../../utils/avatar';
-import {BROWSER_CONTROL_SKILL_NAME} from '../../utils/chatCommand';
 import {MUTED} from '../../utils/promptBarStyles';
 import {t} from '../../i18n';
 import LxSkeleton from '../common/LxSkeleton.vue';
 import LxInput from '../common/LxInput.vue';
 
 /** 带二级浮层的分组：只有这些 key 会进入 `activeGroup`。 */
-type PlusPanelGroup = 'teams' | 'skills' | 'mcp' | 'plugins' | 'connections';
+type PlusPanelGroup = 'teams' | 'mcp' | 'plugins' | 'connections';
 
 /**
  * 一级条目。`run` 存在即直动作条目：点下立刻执行，不展开二级浮层、也不画展开箭头。
@@ -43,7 +42,7 @@ interface PlusGroupEntry {
   hintKey?: string;
 }
 
-const PANEL_GROUPS: readonly string[] = ['teams', 'skills', 'mcp', 'plugins', 'connections'];
+const PANEL_GROUPS: readonly string[] = ['teams', 'mcp', 'plugins', 'connections'];
 
 /** 单一判据：谁能展开二级浮层（也是 `activeGroup` 的类型守卫）。 */
 const isPanelGroup = (key: string): key is PlusPanelGroup => PANEL_GROUPS.includes(key);
@@ -63,9 +62,6 @@ const props = defineProps<{
   bindingLockedReason?: string;
   /** 本地正式会话禁止原地切换为外部 ACP 指挥者团队。 */
   externalTeamBlocked?: boolean;
-  skills: SkillVO[];
-  skillsLoading: boolean;
-  skillsError: string;
   mcpServers: McpVO[];
   mcpStates: McpConnectionStateVO[];
   mcpLoading: boolean;
@@ -104,7 +100,6 @@ const teamOptionTitle = (team: TeamVO): string | undefined => {
 const emit = defineEmits<{
   (e: 'uploadFile'): void;
   (e: 'selectTeam', teamId: string | number | null): void;
-  (e: 'selectSkill', skill: SkillVO): void;
   (e: 'openMcpSettings'): void;
   /** 行内启停 / 重连同样只报告意图：请求与状态写入都在宿主，菜单不自己发请求。 */
   (e: 'toggleMcp', server: McpVO): void;
@@ -121,7 +116,6 @@ const emit = defineEmits<{
 const GROUPS: PlusGroupEntry[] = [
   {key: 'files', labelKey: 'chat.input.plusFiles', run: () => emit('uploadFile'), hintKey: 'chat.input.plusPasteHint'},
   {key: 'teams', labelKey: 'chat.input.plusTeams'},
-  {key: 'skills', labelKey: 'chat.input.plusSkills'},
   {key: 'mcp', labelKey: 'chat.input.plusMcp'},
   {key: 'plugins', labelKey: 'chat.input.plusPlugins'},
   {key: 'connections', labelKey: 'chat.input.plusConnections'},
@@ -135,7 +129,6 @@ const PANEL_SHELL = 'absolute left-full top-0 ml-2 w-[280px] p-2 rounded-[14px] 
 
 const activeGroup = ref<PlusPanelGroup | null>(null);
 const teamQuery = ref('');
-const skillQuery = ref('');
 
 // 宿主每次打开菜单都可能指定默认分组，跟着 prop 走而不是只在初始化时读一次
 watch(
@@ -160,15 +153,6 @@ watch(
   },
 );
 
-/** 内置浏览器技能强依赖本地 lingxi-browser MCP，外部 ACP 下置灰禁选。 */
-const isSkillOptionDisabled = (skill: SkillVO): boolean =>
-  Boolean(props.externalAgent) && skill.name === BROWSER_CONTROL_SKILL_NAME;
-
-const skillOptionTitle = (skill: SkillVO): string =>
-  isSkillOptionDisabled(skill)
-    ? t('chat.input.externalUnsupportedBrowserSkill')
-    : t('chat.input.skillPickTip', {name: skill.name});
-
 const toggleGroup = (key: PlusPanelGroup): void => {
   if (disabledReasonFor(key)) return;
   const next = activeGroup.value === key ? null : key;
@@ -190,14 +174,6 @@ const filteredTeams = computed<TeamVO[]>(() => {
   const query = teamQuery.value.trim().toLowerCase();
   if (!query) return props.teams;
   return props.teams.filter(team => (team.name ?? '').toLowerCase().includes(query));
-});
-
-const filteredSkills = computed<SkillVO[]>(() => {
-  const query = skillQuery.value.trim().toLowerCase();
-  if (!query) return props.skills;
-  return props.skills.filter(skill =>
-    skill.name.toLowerCase().includes(query) || skill.description.toLowerCase().includes(query)
-  );
 });
 
 /** 行内动作按钮：浮层只有 280px 宽，按钮固定不换行、不参与 flex 收缩，状态文案先让位。 */
@@ -315,9 +291,6 @@ const runPluginToggle = (plugin: RegisteredPluginInfo): void => {
               <circle cx="9" cy="9" r="3.2" />
               <path stroke-linecap="round" d="M3.5 20a5.5 5.5 0 0111 0M16 6.5a3.2 3.2 0 010 6M17 20a5.2 5.2 0 00-1.6-3.7" />
             </svg>
-            <svg v-else-if="group.key === 'skills'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M6 19L18 5M8 5h10v10" />
-            </svg>
             <svg v-else-if="group.key === 'mcp'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
               <path stroke-linecap="round" d="M10 13a5 5 0 007 0l2-2a5 5 0 00-7-7l-1 1" />
               <path stroke-linecap="round" d="M14 11a5 5 0 00-7 0l-2 2a5 5 0 007 7l1-1" />
@@ -385,39 +358,6 @@ const runPluginToggle = (plugin: RegisteredPluginInfo): void => {
               <span class="flex-1 min-w-0 truncate text-lx-primary">{{ team.name }}</span>
               <HugeiconsIcon v-if="String(team.id) === String(selectedTeamId ?? '')" :icon="Tick02Icon as IconArray" :size="14" :stroke-width="2.5" class="shrink-0 text-lx-primary" />
             </button>
-          </div>
-        </div>
-
-        <!-- 技能 -->
-        <div
-          v-else-if="activeGroup === group.key && group.key === 'skills'"
-          :class="PANEL_SHELL"
-          data-slot="chat-input-plus-submenu"
-          role="menu"
-        >
-          <LxInput v-model="skillQuery" type="text" variant="plain" size="sm" class="w-full px-1.5 py-1 select-text" :placeholder="t('chat.input.searchSkill')" />
-            <div class="max-h-32 overflow-y-auto scrollbar-thin mt-1">
-            <!-- 加载中只留占位：占位和列表并存过一次，列表渲染后占位消失会把滚动框顶得一跳 -->
-            <LxSkeleton v-if="skillsLoading" variant="list" :rows="3" compact :label="t('chat.input.skillLoading')" />
-            <template v-else>
-              <p v-if="skillsError" class="px-2 py-2 text-xs text-center text-lx-danger">{{ t('chat.input.skillLoadFailed') }}</p>
-              <p v-else-if="!filteredSkills.length" class="px-2 py-2 text-xs text-center" :class="MUTED">
-                {{ skills.length ? t('chat.input.noMatchedSkill') : t('chat.input.skillEmpty') }}
-              </p>
-              <button
-                v-for="skill in filteredSkills"
-                :key="skill.name"
-                type="button"
-                :class="[ROW, isSkillOptionDisabled(skill) ? LOCKED_ROW : '']"
-                :disabled="isSkillOptionDisabled(skill)"
-                :aria-disabled="isSkillOptionDisabled(skill) ? 'true' : undefined"
-                :title="skillOptionTitle(skill)"
-                @click="!isSkillOptionDisabled(skill) && emit('selectSkill', skill)"
-              >
-                <span class="shrink-0 max-w-[45%] truncate font-medium text-lx-primary">{{ skill.name }}</span>
-                <span class="flex-1 min-w-0 truncate text-right" :class="MUTED">{{ skill.description }}</span>
-              </button>
-            </template>
           </div>
         </div>
 

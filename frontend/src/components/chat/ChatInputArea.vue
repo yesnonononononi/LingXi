@@ -937,23 +937,6 @@ const agentOptionTitle = (agent: AgentItem): string | undefined => {
   return undefined;
 };
 
-watch([isExternalAgentSelected, selectedExternalPeer], ([external, peer]) => {
-  emit('updateExternalForkSupported', external ? (peer?.supportsForkSession ?? null) : null);
-}, {immediate: true});
-
-watch(isExternalAgentSelected, (external) => {
-  emit('updateExternalAgent', external);
-  if (!external) return;
-  isAccessMenuOpen.value = false;
-  if (selectedSkillName.value === BROWSER_CONTROL_SKILL_NAME) {
-    selectedSkillName.value = null;
-  }
-  goalDraftMode.value = false;
-  if (acpPeers.value.length === 0 && !acpPeersLoading.value) {
-    void loadAcpPeers();
-  }
-}, {immediate: true});
-
 const localAgentItems = computed<AgentItem[]>(() => allAgentsList.value.filter(a => a.kind !== 'EXTERNAL'));
 const externalAgentItems = computed<AgentItem[]>(() => allAgentsList.value.filter(a => a.kind === 'EXTERNAL'));
 
@@ -1032,8 +1015,12 @@ const selectAgentItem = (agent: AgentItem) => {
   closeAgentMenu();
 };
 
-// ====== Skill 清单：`/skill` 与「+」菜单的技能分组共用这一份数据，只有一处渲染 ======
+// ====== Skill 清单：斜杠菜单的候选与 `/技能名` 调用共用这一份数据 ======
 const skillList = useSkillList();
+/** 技能名：既进斜杠菜单当候选，也是提交时判定 `/技能名` 算不算一次技能调用的名单。 */
+const skillNames = computed<string[]>(() => skillList.skills.value.map(skill => skill.name));
+/** 技能清单取不到的原因：菜单里的技能候选因此缺席，得明说而不是静静地什么都不显。 */
+const skillLoadError = computed(() => skillList.loadError.value);
 
 const selectedSkillName = ref<string | null>(null);
 const pageContext = ref<ChatInputPageContext | null>(null);
@@ -1045,14 +1032,6 @@ const clearSelectedSkill = () => {
 
 const clearPageContext = () => {
   pageContext.value = null;
-  focusInput();
-};
-
-/**
- * 点击清单项：把已选 Skill 作为行内标签挂在输入行左侧，不覆盖或污染用户已输入的正文。
- */
-const selectSkill = (skill: { name: string }) => {
-  selectedSkillName.value = skill.name;
   focusInput();
 };
 
@@ -1239,6 +1218,8 @@ const openCommandMenu = (anchor: number) => {
   commandAnchor.value = anchor;
   isCommandMenuOpen.value = true;
   activeCommandIndex.value = 0;
+  // 技能只在斜杠菜单里露面：每次唤起都重取一次清单，目录改了不用重开界面
+  void skillList.load();
 };
 
 /** 收起快捷指令菜单并清掉锚点（所有关闭点都走这里，别单独赋 false）。 */
@@ -1415,7 +1396,27 @@ const allCommands = computed<CommandItem[]>(() => {
       },
     });
   }
-  return [...builtinCommands.filter(command => !props.hiddenCommands?.includes(command.id)), ...mappedPluginCommands];
+  // 技能也是斜杠菜单的条目：输入 `/` 后按名称筛选，选中即本轮携带该技能
+  const skillCommands: CommandItem[] = skillList.skills.value.map(skill => {
+    const blocked = external && skill.name === BROWSER_CONTROL_SKILL_NAME;
+    return {
+      id: `skill:${skill.name}`,
+      name: skill.name,
+      desc: skill.description,
+      icon: CHAT_COMMAND_ICONS.skill,
+      disabled: blocked,
+      disabledReason: blocked ? t('chat.input.externalUnsupportedBrowserSkill') : undefined,
+      action: () => {
+        // 选中只把技能挂到输入行左侧，不覆盖也不污染用户已输入的正文。
+        selectedSkillName.value = skill.name;
+      },
+    };
+  });
+  return [
+    ...builtinCommands.filter(command => !props.hiddenCommands?.includes(command.id)),
+    ...mappedPluginCommands,
+    ...skillCommands,
+  ];
 });
 
 /** 目标徽标最长显示多少个字符：徽标是提示不是正文，长了会把输入行挤成两截。 */
@@ -1601,7 +1602,6 @@ const handleOpenConnectionsSettings = () => {
 };
 
 const loadPlusGroup = async (group: string) => {
-  if (group === 'skills') await skillList.load();
   if (group === 'mcp' && !mcpLoading.value) await loadMcpServers();
   if (group === 'teams' && !plusMenuTeams.value.length) await fetchTeams();
   if (group === 'connections' && !acpPeersLoading.value) await loadAcpPeers();
@@ -1623,11 +1623,6 @@ const handlePlusSelectTeam = (teamId: string | number | null) => {
   selectedTeam.value = teamId ?? '';
   closePlusMenu();
   focusInput();
-};
-
-const handlePlusSelectSkill = (skill: { name: string; description: string }) => {
-  closePlusMenu();
-  selectSkill(skill);
 };
 
 const handleOpenMcpSettings = () => {
@@ -1759,6 +1754,30 @@ const handleOpenSecurity = () => {
   emit('openSettingsTab', 'security');
 };
 
+/**
+ * 外部 ACP 状态投影：切到外部智能体时收掉只属于本地驱动的状态，并按需拉一次连接列表。
+ *
+ * <p>两个 watch 都带 immediate，setup 期就会执行，所以必须写在它们读到的
+ * `selectedSkillName` / `goalDraftMode` / `acpPeers` / `isAccessMenuOpen` 之后 ——
+ * 写到前面去会撞暂时性死区（挂载时已选中外部智能体就当场抛错）。</p>
+ */
+watch([isExternalAgentSelected, selectedExternalPeer], ([external, peer]) => {
+  emit('updateExternalForkSupported', external ? (peer?.supportsForkSession ?? null) : null);
+}, {immediate: true});
+
+watch(isExternalAgentSelected, (external) => {
+  emit('updateExternalAgent', external);
+  if (!external) return;
+  isAccessMenuOpen.value = false;
+  if (selectedSkillName.value === BROWSER_CONTROL_SKILL_NAME) {
+    selectedSkillName.value = null;
+  }
+  goalDraftMode.value = false;
+  if (acpPeers.value.length === 0 && !acpPeersLoading.value) {
+    void loadAcpPeers();
+  }
+}, {immediate: true});
+
 // ====== 当前分支上拉框（仅草稿会话可调整，否则置灰；与左上角项目选择同一判据） ======
 const isBranchMenuOpen = ref(false);
 const branchEditable = computed(() => props.canChangeBranch === true);
@@ -1832,7 +1851,7 @@ const handleToggleWorktree = () => {
  */
 const selectCommand = (cmd: CommandItem) => {
   if (cmd.disabled) return;
-  writeInputText(resolveTextAfterCommandSelect(inputText.value, commandAnchor.value));
+  writeInputText(resolveTextAfterCommandSelect(inputText.value, commandAnchor.value, skillNames.value));
   closeCommandMenu();
   cmd.action();
   nextTick(() => {
@@ -2460,7 +2479,18 @@ const handleSend = () => {
 
   // submit 是除「显式选中菜单项」之外**唯一**允许执行命令的时机。
   // 解析放在这一层，输入过程中的任何文本写入都不会再产生副作用。
-  const draft = resolveChatSendDraft(inputText.value);
+  const draft = resolveChatSendDraft(inputText.value, skillNames.value);
+
+  // `/技能名 正文`：命中当前技能清单就本轮携带该技能，技能名被剔掉、正文照常发送。
+  if (draft.skill !== null) {
+    if (isExternalAgentSelected.value && draft.skill === BROWSER_CONTROL_SKILL_NAME) {
+      closeCommandLayer();
+      void notice(t('chat.input.externalUnsupportedBrowserSkill'));
+      focusInput();
+      return;
+    }
+    selectedSkillName.value = draft.skill;
+  }
 
   // 宿主不支持的命令不进菜单，手打回车也不行：不能当作特殊命令吞掉用户正文，
   // 也不能默默无事后把正文留在框里让人以为已经执行了。
@@ -2762,6 +2792,14 @@ defineExpose({
             </span>
           </button>
         </div>
+        <p
+          v-if="skillLoadError"
+          data-testid="chat-command-skill-error"
+          class="px-3 pt-1 pb-0.5 text-xs text-lx-danger break-all"
+          :title="skillLoadError"
+        >
+          {{ t('chat.input.skillLoadFailed') }}
+        </p>
       </div>
       </SlotOutlet>
 
@@ -3113,7 +3151,7 @@ defineExpose({
            减负规则用容器查询（卡片是 `@container`，见 chat-input-card）：侧栏展开、面板夹紧
            都能把卡片压窄，但它们不改视口宽度，跟着断点走就会变成「窗口很大、卡片很坏」。 -->
       <div class="flex items-center justify-between pt-1 flex-wrap gap-x-2 gap-y-1.5 min-w-0">
-        <!-- 左侧工具组：+ 分组菜单（添加文件 / 模式 / 协作 / 技能 / MCP / 插件）、当前访问档位 -->
+        <!-- 左侧工具组：+ 分组菜单（添加文件 / 协作 / MCP / 插件 / 连接）、当前访问档位 -->
         <div class="flex items-center gap-1 flex-nowrap shrink min-w-0">
           <!-- + 按钮 -->
           <!-- 菜单锚在这个容器上：底边与「+」按钮上沿齐平，而不是贴输入卡片的上沿 -->
@@ -3131,7 +3169,7 @@ defineExpose({
               <HugeiconsIcon :icon="PlusSignIcon as IconArray" :size="16" :stroke-width="2" />
             </button>
 
-            <!-- 「+」分组菜单：添加文件 / 协作 / 技能 / MCP / 插件 / 外部连接；二级浮层由子组件贴合各自分组行 -->
+            <!-- 「+」分组菜单：添加文件 / 协作 / MCP / 插件 / 外部连接；二级浮层由子组件贴合各自分组行 -->
             <SlotOutlet
               v-if="isPlusMenuOpen"
               name="conversation.input.plusMenu"
@@ -3145,9 +3183,6 @@ defineExpose({
                 :binding-locked="effectiveBindingLocked"
                 :binding-locked-reason="effectiveBindingLockedReason"
                 :external-team-blocked="isPromotedSession && !isExternalAgentSelected"
-                :skills="skillList.skills.value"
-                :skills-loading="skillList.isLoading.value"
-                :skills-error="skillList.loadError.value"
                 :mcp-servers="mcpServers"
                 :mcp-states="mcpStates"
                 :mcp-loading="mcpLoading"
@@ -3163,7 +3198,6 @@ defineExpose({
                 :external-agent="isExternalAgentSelected"
                 @upload-file="triggerUpload"
                 @select-team="handlePlusSelectTeam"
-                @select-skill="handlePlusSelectSkill"
                 @open-mcp-settings="handleOpenMcpSettings"
                 @toggle-mcp="handlePlusToggleMcp"
                 @reconnect-mcp="handlePlusReconnectMcp"

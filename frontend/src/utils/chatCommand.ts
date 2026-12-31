@@ -45,11 +45,16 @@ export interface ChatCommandDraft {
   body: string;
 }
 
-/** 中文说明：只有「/命令名」后跟空白或直接结束，才算命令；「/plan把这段」这类连写不解释成命令。 */
-const COMMAND_PATTERN = /^\/([A-Za-z][A-Za-z0-9-]*)(\s[\s\S]*)?$/;
+/**
+ * 命令名形态：「/」后跟一串不含空白与「/」的字符，后面是空白或直接结束。
+ *
+ * <p>「/plan把这段」因此整串都算名字，落在白名单外，不会被当成命令；名字算不算命令一律由白名单
+ * （内置命令 + 技能名）判定，形态本身不重复设字符集 —— 技能名来自技能目录，未必是 ASCII。</p>
+ */
+const COMMAND_PATTERN = /^\/([^\s/]+)(\s[\s\S]*)?$/;
 
 /** 从命令锚点起到末尾「只是一个命令 token」（允许是命令名前缀，如 "/pl"）时使用的形态判据。 */
-const TOKEN_ONLY_PATTERN = /^\/([A-Za-z][A-Za-z0-9-]*)?\s*$/;
+const TOKEN_ONLY_PATTERN = /^\/([^\s/]*)\s*$/;
 
 /** 唤起快捷指令菜单的字符。 */
 const COMMAND_TRIGGER = '/';
@@ -157,9 +162,10 @@ export function isChatCommandName(name: string): boolean {
  *
  * @param text 输入框全文
  * @param anchor 命令锚点
+ * @param extraCommandNames 内置命令之外的合法命令名（技能名，随技能目录变化）
  * @returns true = 可以安全清空这一段
  */
-export function isCommandTokenOnly(text: string, anchor = 0): boolean {
+export function isCommandTokenOnly(text: string, anchor = 0, extraCommandNames: readonly string[] = []): boolean {
   if (typeof text !== 'string') {
     return false;
   }
@@ -172,7 +178,7 @@ export function isCommandTokenOnly(text: string, anchor = 0): boolean {
   if (token === '') {
     return true;
   }
-  return CHAT_COMMAND_NAMES.some(name => name.startsWith(token));
+  return [...CHAT_COMMAND_NAMES, ...extraCommandNames].some(name => name.toLowerCase().startsWith(token));
 }
 
 /**
@@ -182,10 +188,11 @@ export function isCommandTokenOnly(text: string, anchor = 0): boolean {
  *
  * @param text 选中命令前的输入框全文
  * @param anchor 命令锚点（默认 0 = 从行首算起，与提交路径同一口径）
+ * @param extraCommandNames 内置命令之外的合法命令名（技能名，随技能目录变化）
  * @returns 删掉命令 token 后的文本；token 后面还有正文时原样返回用户内容
  */
-export function resolveTextAfterCommandSelect(text: string, anchor = 0): string {
-  if (!isCommandTokenOnly(text, anchor)) {
+export function resolveTextAfterCommandSelect(text: string, anchor = 0, extraCommandNames: readonly string[] = []): string {
+  if (!isCommandTokenOnly(text, anchor, extraCommandNames)) {
     return text;
   }
   return text.slice(0, clampAnchor(text, anchor)).replace(/\s+$/, '');
@@ -195,7 +202,7 @@ export function resolveTextAfterCommandSelect(text: string, anchor = 0): string 
  * 解析 submit 时输入里的命令调用。
  *
  * @param text 输入框全文
- * @returns 已知命令的调用（含正文）；不是已知命令时返回 null
+ * @returns 已知内置命令的调用（含正文）；不是内置命令时返回 null
  */
 export function resolveChatCommandInvocation(text: string): ChatCommandDraft | null {
   const draft = resolveChatCommandDraft(text);
@@ -203,6 +210,25 @@ export function resolveChatCommandInvocation(text: string): ChatCommandDraft | n
     return null;
   }
   return { name: draft.name.toLowerCase(), body: draft.body };
+}
+
+/**
+ * 解析 submit 时输入里的技能调用（`/技能名 正文`）。
+ *
+ * <p>技能不是内置命令：名字来自技能目录、随清单变化，所以候选名单由调用方传入。
+ * 名字大小写不敏感，返回清单里的规范写法。</p>
+ *
+ * @param text 输入框全文
+ * @param skillNames 当前可选的技能名
+ * @returns 命中的技能调用；不是技能调用时返回 null
+ */
+export function resolveSkillInvocation(text: string, skillNames: readonly string[]): ChatCommandDraft | null {
+  const draft = resolveChatCommandDraft(text);
+  if (!draft) {
+    return null;
+  }
+  const matched = skillNames.find(name => name.toLowerCase() === draft.name.toLowerCase());
+  return matched ? { name: matched, body: draft.body } : null;
 }
 
 /**
@@ -240,6 +266,8 @@ export interface ChatSendDraft {
   plan: boolean;
   /** 提交时识别出的命令名；null = 普通文本。 */
   command: string | null;
+  /** 提交时识别出的技能名（`/技能名 正文`）；null = 本轮没有技能调用。 */
+  skill: string | null;
 }
 
 /**
@@ -250,16 +278,22 @@ export interface ChatSendDraft {
  * 这里不存在任何会话级 / 回合级的持久模式。</p>
  *
  * @param text 输入框全文
+ * @param skillNames 当前可选的技能名（`/技能名 正文` 调起技能）；内置命令同名时内置命令优先
  * @returns 发送草稿
  */
-export function resolveChatSendDraft(text: string): ChatSendDraft {
+export function resolveChatSendDraft(text: string, skillNames: readonly string[] = []): ChatSendDraft {
   const invocation = resolveChatCommandInvocation(text);
-  if (!invocation) {
-    return { text, plan: false, command: null };
+  if (invocation) {
+    return {
+      text: invocation.body,
+      plan: invocation.name === 'plan',
+      command: invocation.name,
+      skill: null,
+    };
   }
-  return {
-    text: invocation.body,
-    plan: invocation.name === 'plan',
-    command: invocation.name,
-  };
+  const skill = resolveSkillInvocation(text, skillNames);
+  if (skill) {
+    return { text: skill.body, plan: false, command: null, skill: skill.name };
+  }
+  return { text, plan: false, command: null, skill: null };
 }
