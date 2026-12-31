@@ -1,13 +1,13 @@
 package com.summit.lx.cli.infrastructure.runtime;
 
-import com.summit.core.runtime.ProcessCommand;
-import com.summit.core.runtime.ProcessRunner;
-import com.summit.core.runtime.workspace.WorkspaceCommands.CommandResult;
+import com.summit.lx.shared.host.HostProcessRequest;
+import com.summit.lx.shared.host.HostProcessResult;
+import com.summit.lx.shared.host.HostProcessRunner;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -27,6 +27,11 @@ public class HostNodeProbe {
     private static final Pattern VERSION_PATTERN = Pattern.compile("^v?(\\d+)\\.(\\d+)\\.(\\d+)");
 
     private final AtomicReference<CachedProbe> cache = new AtomicReference<>();
+    private final HostProcessRunner processRunner;
+
+    public HostNodeProbe(HostProcessRunner processRunner) {
+        this.processRunner = processRunner;
+    }
 
     /** 探测结果：{@code available} 为真时宿主 node 可直接充当 lx CLI 的运行时。 */
     public record HostNode(boolean available, String version, String reason) {
@@ -48,13 +53,9 @@ public class HostNodeProbe {
     }
 
     private HostNode detect() {
-        ProcessCommand command = ProcessCommand.builder("node", "--version")
-                .charset(StandardCharsets.UTF_8)
-                .timeout(PROBE_TIMEOUT)
-                .build();
-        CommandResult result;
+        HostProcessResult result;
         try {
-            result = ProcessRunner.run(command);
+            result = processRunner.run(HostProcessRequest.of(List.of("node", "--version"), PROBE_TIMEOUT));
         } catch (IOException notFound) {
             return new HostNode(false, null, "未检测到宿主 node（PATH 中没有 node）");
         } catch (InterruptedException interrupted) {

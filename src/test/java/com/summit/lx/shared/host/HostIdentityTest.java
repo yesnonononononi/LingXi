@@ -1,5 +1,6 @@
 package com.summit.lx.shared.host;
 
+import com.summit.lx.workflow.infrastructure.harness.FrameworkHostProcessRunner;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -41,7 +42,7 @@ class HostIdentityTest {
     @Test
     void producesStableShortFingerprintOnSupportedPlatform() {
         // 平台命令由固定输出注入：受限环境（如安全策略禁止 reg.exe）下也能验证完整解析与缓存链路。
-        HostIdentity identity = new HostIdentity(command -> platformOutput(), System.getProperty("os.name", ""));
+        HostIdentity identity = HostIdentity.withCommandRunner(command -> platformOutput(), System.getProperty("os.name", ""));
         String id = identity.id();
 
         assertNotNull(id, "本机取不到机器标识，同机判定会整体降级为云端模式");
@@ -71,7 +72,7 @@ class HostIdentityTest {
 
     @Test
     void readsPlatformUuidOnMac() {
-        HostIdentity identity = new HostIdentity(command -> IOREG_SAMPLE, "Mac OS X");
+        HostIdentity identity = HostIdentity.withCommandRunner(command -> IOREG_SAMPLE, "Mac OS X");
 
         assertEquals(HostIdentity.fingerprint(PLATFORM_UUID), identity.id(),
                 "macOS 必须取到真正的 IOPlatformUUID：取成键名与取值之间的 = 会让同机永远判不上");
@@ -79,7 +80,7 @@ class HostIdentityTest {
 
     @Test
     void yieldsNoPlatformUuidWhenIoregOutputLacksTheKey() {
-        HostIdentity identity = new HostIdentity(command -> "{\n  \"IOPlatformSerialNumber\" = \"C02\"\n}", "Mac OS X");
+        HostIdentity identity = HostIdentity.withCommandRunner(command -> "{\n  \"IOPlatformSerialNumber\" = \"C02\"\n}", "Mac OS X");
 
         assertNull(identity.id());
         assertNull(identity.id(), "取不到也要缓存，不能每轮重试系统命令");
@@ -87,8 +88,8 @@ class HostIdentityTest {
 
     @Test
     void yieldsNoIdentityWhenTheCommandIsUnavailable() {
-        assertNull(new HostIdentity(command -> null, "Mac OS X").id());
-        assertNull(new HostIdentity(command -> null, "Windows 11").id());
+        assertNull(HostIdentity.withCommandRunner(command -> null, "Mac OS X").id());
+        assertNull(HostIdentity.withCommandRunner(command -> null, "Windows 11").id());
     }
 
     @Test
@@ -114,7 +115,8 @@ class HostIdentityTest {
         assumeTrue(isWindows(), "用 cmd 的 ping 造一个必然超时的子进程，验证超时真的生效");
         long startedAt = System.nanoTime();
 
-        String output = HostIdentity.execute(new String[]{"cmd", "/c", "ping -n 10 127.0.0.1"}, 300);
+        String output = HostIdentity.execute(new FrameworkHostProcessRunner(),
+                new String[]{"cmd", "/c", "ping -n 10 127.0.0.1"}, 300);
         long elapsedMillis = (System.nanoTime() - startedAt) / 1_000_000;
 
         assertNull(output);
@@ -126,9 +128,10 @@ class HostIdentityTest {
     void returnsStdoutOnlyOnZeroExit() {
         assumeTrue(isWindows(), "命令行语法按 Windows 验证");
 
-        assertTrue(HostIdentity.execute(new String[]{"cmd", "/c", "echo 3f25"}, 5000).contains("3f25"));
-        assertNull(HostIdentity.execute(new String[]{"cmd", "/c", "exit 1"}, 5000), "非零退出不能当成功输出");
-        assertNull(HostIdentity.execute(new String[]{"lingxi-missing-binary"}, 5000), "命令不存在也回 null");
+        HostProcessRunner runner = new FrameworkHostProcessRunner();
+        assertTrue(HostIdentity.execute(runner, new String[]{"cmd", "/c", "echo 3f25"}, 5000).contains("3f25"));
+        assertNull(HostIdentity.execute(runner, new String[]{"cmd", "/c", "exit 1"}, 5000), "非零退出不能当成功输出");
+        assertNull(HostIdentity.execute(runner, new String[]{"lingxi-missing-binary"}, 5000), "命令不存在也回 null");
     }
 
     @Test

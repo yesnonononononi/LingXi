@@ -1,13 +1,13 @@
 package com.summit.lx.git.infrastructure.process;
 
-import com.summit.core.runtime.ProcessCommand;
-import com.summit.core.runtime.ProcessRunner;
-import com.summit.core.runtime.workspace.WorkspaceCommands.CommandResult;
+import com.summit.lx.shared.host.HostProcessRequest;
+import com.summit.lx.shared.host.HostProcessResult;
+import com.summit.lx.shared.host.HostProcessRunner;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -34,6 +34,11 @@ public class HostGitProbe {
     private static final Pattern VERSION_PATTERN = Pattern.compile("^git version (\\d+)\\.(\\d+)(\\S*)");
 
     private final AtomicReference<CachedProbe> cache = new AtomicReference<>();
+    private final HostProcessRunner processRunner;
+
+    public HostGitProbe(HostProcessRunner processRunner) {
+        this.processRunner = processRunner;
+    }
 
     /** 探测结果：{@code available} 为真时宿主 git 可直接承担版本控制能力。 */
     public record HostGit(boolean available, String version, String reason) {
@@ -55,13 +60,9 @@ public class HostGitProbe {
     }
 
     private HostGit detect() {
-        ProcessCommand command = ProcessCommand.builder("git", "--version")
-                .charset(StandardCharsets.UTF_8)
-                .timeout(PROBE_TIMEOUT)
-                .build();
-        CommandResult result;
+        HostProcessResult result;
         try {
-            result = ProcessRunner.run(command);
+            result = processRunner.run(HostProcessRequest.of(List.of("git", "--version"), PROBE_TIMEOUT));
         } catch (IOException notFound) {
             return new HostGit(false, null, "未检测到宿主 Git（PATH 中没有 git）");
         } catch (InterruptedException interrupted) {

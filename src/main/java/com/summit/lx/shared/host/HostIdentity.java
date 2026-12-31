@@ -1,8 +1,5 @@
 package com.summit.lx.shared.host;
 
-import com.summit.core.runtime.ProcessCommand;
-import com.summit.core.runtime.ProcessRunner;
-import com.summit.core.runtime.workspace.WorkspaceCommands.CommandResult;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
@@ -14,6 +11,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Locale;
 import java.util.function.Function;
 import java.util.regex.Matcher;
@@ -55,13 +53,18 @@ public class HostIdentity {
     private volatile String cached;
     private static final String UNKNOWN = "";
 
-    public HostIdentity() {
-        this(HostIdentity::execute, System.getProperty("os.name", ""));
+    public HostIdentity(HostProcessRunner processRunner) {
+        this(command -> execute(processRunner, command, COMMAND_TIMEOUT_MILLIS), System.getProperty("os.name", ""));
     }
 
-    HostIdentity(Function<String[], String> commandRunner, String osName) {
+    private HostIdentity(Function<String[], String> commandRunner, String osName) {
         this.commandRunner = commandRunner;
         this.osName = osName.toLowerCase(Locale.ROOT);
+    }
+
+    /** 测试入口：注入固定命令输出与平台名，绕开真实系统命令。 */
+    static HostIdentity withCommandRunner(Function<String[], String> commandRunner, String osName) {
+        return new HostIdentity(commandRunner, osName);
     }
 
     /**
@@ -170,29 +173,20 @@ public class HostIdentity {
     }
 
     /**
-     * 执行一条只读系统命令并取回 stdout；失败、超时或非零退出都返回 {@code null}。
-     */
-    private static String execute(String[] command) {
-        return execute(command, COMMAND_TIMEOUT_MILLIS);
-    }
-
-    /**
      * 带超时的命令执行（超时独立传入，好让超时行为本身可以被验证）。
      *
-     * <p>经框架进程层执行：输出由它流式读完（不会因子进程把管道填满而卡住），
+     * <p>经宿主进程端口执行：实现把命令交给框架进程层，输出流式读完（不会因子进程把管道填满而卡住），
      * 超时后连同子进程树一起停掉，两个流合并成一份文本。</p>
      *
+     * @param processRunner 宿主进程端口
      * @param command       命令与参数
      * @param timeoutMillis 等退出的时长
      * @return stdout 全文；超时、中断、启动失败或非零退出返回 {@code null}
      */
-    static String execute(String[] command, long timeoutMillis) {
-        ProcessCommand process = ProcessCommand.builder(command)
-                .charset(StandardCharsets.UTF_8)
-                .timeout(Duration.ofMillis(timeoutMillis))
-                .build();
+    static String execute(HostProcessRunner processRunner, String[] command, long timeoutMillis) {
+        HostProcessRequest request = HostProcessRequest.of(List.of(command), Duration.ofMillis(timeoutMillis));
         try {
-            CommandResult result = ProcessRunner.run(process);
+            HostProcessResult result = processRunner.run(request);
             if (result.timedOut()) {
                 log.debug("读取机器标识超时: {}", String.join(" ", command));
                 return null;

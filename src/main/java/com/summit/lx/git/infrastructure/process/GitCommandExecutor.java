@@ -1,14 +1,13 @@
 package com.summit.lx.git.infrastructure.process;
 
-import com.summit.core.runtime.ProcessCommand;
-import com.summit.core.runtime.ProcessRunner;
-import com.summit.core.runtime.workspace.WorkspaceCommands.CommandResult;
 import com.summit.lx.shared.exception.ClientException;
+import com.summit.lx.shared.host.HostProcessRequest;
+import com.summit.lx.shared.host.HostProcessResult;
+import com.summit.lx.shared.host.HostProcessRunner;
 import org.springframework.stereotype.Component;
 
 import java.io.File;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -16,7 +15,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 后端唯一的 git 子进程入口：解析可执行文件、装配固定参数与环境、落实超时，再交给框架进程层执行。
+ * 后端唯一的 git 子进程入口：解析可执行文件、装配固定参数与环境、落实超时，再交给宿主进程端口执行。
  *
  * <p>所有 git 调用都经这里，因此三条约束只在一处成立，调用方无法漏掉：</p>
  * <ul>
@@ -32,9 +31,11 @@ public class GitCommandExecutor {
     private static final long MAX_OUTPUT_CHARS = 4L * 1024 * 1024;
 
     private final GitExecutableResolver resolver;
+    private final HostProcessRunner processRunner;
 
-    public GitCommandExecutor(GitExecutableResolver resolver) {
+    public GitCommandExecutor(GitExecutableResolver resolver, HostProcessRunner processRunner) {
         this.resolver = resolver;
+        this.processRunner = processRunner;
     }
 
     /**
@@ -52,15 +53,10 @@ public class GitCommandExecutor {
         argv.add("core.quotepath=false");
         argv.addAll(command.args());
 
-        ProcessCommand process = ProcessCommand.builder(argv)
-                .workDir(command.workDir().toString())
-                .charset(StandardCharsets.UTF_8)
-                .timeout(command.timeout())
-                .maxOutputChars(MAX_OUTPUT_CHARS)
-                .environment(environment(git))
-                .build();
+        HostProcessRequest request = new HostProcessRequest(
+                argv, command.timeout(), command.workDir(), MAX_OUTPUT_CHARS, environment(git));
         try {
-            CommandResult result = ProcessRunner.run(process);
+            HostProcessResult result = processRunner.run(request);
             return new GitCommandResult(result.exitCode(), result.output(), result.truncated(), result.timedOut());
         } catch (IOException failure) {
             throw new ClientException("Git 命令无法启动: " + failure.getMessage(), failure);

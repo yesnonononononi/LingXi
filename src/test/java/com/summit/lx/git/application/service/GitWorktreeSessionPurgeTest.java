@@ -9,6 +9,7 @@ import com.summit.lx.git.application.command.GitWorktreeSessionsQuery;
 import com.summit.lx.git.application.vo.GitWorktreeSessionsVO;
 import com.summit.lx.git.infrastructure.process.GitCommand;
 import com.summit.lx.git.infrastructure.process.GitCommandExecutor;
+import com.summit.lx.workflow.infrastructure.harness.FrameworkHostProcessRunner;
 import com.summit.lx.git.infrastructure.process.GitExecutableResolver;
 import com.summit.lx.git.infrastructure.process.GitRepositoryLocator;
 import com.summit.lx.session.application.port.SessionExecutionGuard;
@@ -218,7 +219,7 @@ class GitWorktreeSessionPurgeTest {
                 .orElseThrow(() -> new IllegalStateException("本机没有可用的 git，无法验证工作树链路"));
         GitExecutableResolver resolver = mock(GitExecutableResolver.class);
         when(resolver.resolve()).thenReturn(new GitExecutableResolver.ResolvedGit(executable, List.of()));
-        return new GitCommandExecutor(resolver);
+        return new GitCommandExecutor(resolver, new FrameworkHostProcessRunner());
     }
 
     /** 用真 git 建一个工作树，返回它的真实路径（会话落库的 cwd 也是这个形态）。 */

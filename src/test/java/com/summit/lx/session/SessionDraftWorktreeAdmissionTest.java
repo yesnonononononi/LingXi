@@ -14,6 +14,7 @@ import com.summit.lx.git.application.service.GitWorktreePaths;
 import com.summit.lx.git.application.service.GitWorktreeService;
 import com.summit.lx.git.infrastructure.process.GitCommand;
 import com.summit.lx.git.infrastructure.process.GitCommandExecutor;
+import com.summit.lx.workflow.infrastructure.harness.FrameworkHostProcessRunner;
 import com.summit.lx.git.infrastructure.process.GitExecutableResolver;
 import com.summit.lx.git.infrastructure.process.GitRepositoryLocator;
 import com.summit.lx.session.application.port.SessionDraftStore;
@@ -232,7 +233,7 @@ class SessionDraftWorktreeAdmissionTest {
                 .orElseThrow(() -> new IllegalStateException("本机没有可用的 git，无法验证工作树链路"));
         GitExecutableResolver resolver = mock(GitExecutableResolver.class);
         when(resolver.resolve()).thenReturn(new GitExecutableResolver.ResolvedGit(executable, List.of()));
-        return new GitCommandExecutor(resolver);
+        return new GitCommandExecutor(resolver, new FrameworkHostProcessRunner());
     }
 
     /** 仓库要有一次提交才有 HEAD，否则 {@code worktree add -b} 无处分支。 */
