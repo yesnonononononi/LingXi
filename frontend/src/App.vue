@@ -16,6 +16,7 @@ import {useSettingsSync} from './composables/useSettingsSync'
 import {useProjectPagePreview} from './composables/useProjectPagePreview'
 import {syncBrowserMcpOnStartup} from './composables/useBrowserMcp'
 import {useBackendBootGate} from './composables/useBackendBootGate'
+import {useRemoteTunnelRecovery} from './composables/useRemoteTunnelRecovery'
 import BackendBootScreen from './components/common/BackendBootScreen.vue'
 import {PROJECT_PAGE_PREVIEW_KEY} from './types/projectPagePreview'
 import {runGlobalShortcutHooks} from './plugins/pluginHost'
@@ -29,6 +30,8 @@ const hasDesktopTitleBar = isDesktop() && window.desktopAPI?.customTitleBar === 
 const applicationSessions = useApplicationSessionStore()
 // 首屏门控：后端能接请求之前不挂载业务页面，否则会话/工作区/模型的首批请求全打进一个还没起来的端口。
 const {phase: bootPhase, failure: bootFailure, retry: retryBackend, enterAnyway} = useBackendBootGate()
+// 首屏门控看不到远端隧道：转发端口随 SSH 会话生灭，重载后要靠这里把隧道接回来。
+useRemoteTunnelRecovery()
 // 设置真源在服务端，多窗口各持一份镜像：挂载时接上「焦点回读 + 广播回读」。
 useSettingsSync()
 // 浏览器面板具有独立于会话与 ChatView 的应用级生命周期，避免切会话或切路由时销毁已打开的网页。

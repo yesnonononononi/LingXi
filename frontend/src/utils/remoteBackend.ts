@@ -120,12 +120,15 @@ export function resolveBackendDisplayName(
  *
  * <p>同一时刻只放行一次切换：认领要走一次跨进程往返，期间再点其它后端只会把刚认领好的地址
  * 又翻掉，因此并发判据在这里收口。</p>
+ *
+ * @returns 是否真的执行了切换；已有切换在途时返回 false
  */
-export async function switchRemoteBackend(baseUrl: string): Promise<void> {
-  if (switchingBackend) return;
+export async function switchRemoteBackend(baseUrl: string): Promise<boolean> {
+  if (switchingBackend) return false;
   switchingBackend = true;
   try {
     await applyBackendSwitch(baseUrl);
+    return true;
   } finally {
     switchingBackend = false;
   }
@@ -175,7 +178,8 @@ async function claimBackendOrigin(baseUrl: string): Promise<void> {
   await claim(baseUrl).catch(() => null);
 }
 
-async function isBackendReady(baseUrl: string): Promise<boolean> {
+/** 探一次后端的就绪端点；临时隧道的转发端口随会话生灭，不可当常量地址使。 */
+export async function isBackendReady(baseUrl: string): Promise<boolean> {
   try {
     const response = await fetch(`${normalizeBaseUrl(baseUrl)}/startup/ready`, {
       cache: 'no-store',
