@@ -230,10 +230,8 @@ const handleSubmit = () => {
                 :key="idx"
                 @click="selectChoice(idx)"
                 :class="[
-                  'flex items-start sm:items-center gap-2.5 p-2.5 rounded-xl border transition-all cursor-pointer select-none group',
-                  selectedIndex === idx
-                    ? (isDark ? 'bg-lx-surface-hover border-lx-border-subtle' : 'bg-lx-surface/[0.03] border-lx-border-strong ring-1 ring-lx-border-strong/10')
-                    : (isDark ? 'border-lx-border-subtle bg-lx-surface hover:bg-lx-surface-hover hover:border-lx-border-strong' : 'border-lx-border/75 bg-lx-surface hover:bg-lx-canvas-subtle/70 hover:border-lx-border-strong')
+                  'flex items-start sm:items-center gap-2.5 p-2.5 rounded-xl transition-all cursor-pointer select-none group',
+                  selectedIndex === idx ? 'bg-lx-surface-selected' : 'hover:bg-lx-surface-hover'
                 ]"
               >
                 <div
@@ -258,10 +256,8 @@ const handleSubmit = () => {
               <div
                 @click="selectCustom"
                 :class="[
-                  'flex items-center gap-3 p-2.5 rounded-xl border transition-all cursor-text',
-                  isCustomSelected
-                    ? (isDark ? 'bg-lx-surface-hover border-lx-border-subtle' : 'bg-lx-surface/[0.03] border-lx-border-strong ring-1 ring-lx-border-strong/10')
-                    : (isDark ? 'border-lx-border-subtle bg-lx-surface hover:bg-lx-surface-hover hover:border-lx-border-strong' : 'border-lx-border/75 bg-lx-surface hover:bg-lx-canvas-subtle/70 hover:border-lx-border-strong')
+                  'flex items-center gap-3 p-2.5 rounded-xl transition-all cursor-text',
+                  isCustomSelected ? 'bg-lx-surface-selected' : 'hover:bg-lx-surface-hover'
                 ]"
               >
                 <div

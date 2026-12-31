@@ -208,10 +208,8 @@ async function submit() {
         <div class="scrollbar-thin -mr-1 max-h-[200px] space-y-1.5 overflow-y-auto pr-1" role="radiogroup" :aria-label="active.title">
           <button v-for="(option, index) in active.options || []" :key="index" type="button" role="radio"
             :aria-checked="!draft.useCustom && draft.selected === index" :disabled="!editable"
-            class="group flex w-full items-center gap-3 rounded-xl border px-3 py-2 text-left text-sm transition disabled:opacity-60 cursor-pointer disabled:cursor-default"
-            :class="!draft.useCustom && draft.selected === index
-              ? (isDark ? 'border-lx-border-subtle bg-lx-surface-hover' : 'border-lx-border-strong bg-lx-surface/[0.03] ring-1 ring-lx-border-strong/10')
-              : (isDark ? 'border-lx-border-subtle bg-lx-surface hover:border-lx-border-strong hover:bg-lx-surface-hover' : 'border-lx-border/75 bg-lx-surface hover:border-lx-border-strong hover:bg-lx-canvas-subtle/70')"
+            class="group flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm transition disabled:opacity-60 cursor-pointer disabled:cursor-default"
+            :class="!draft.useCustom && draft.selected === index ? 'bg-lx-surface-selected' : 'hover:bg-lx-surface-hover'"
             :data-choice-option="index" @click="selectOption(index)">
             <span class="flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-lx-fs-sm font-semibold tabular-nums transition-colors"
               :class="!draft.useCustom && draft.selected === index
@@ -223,10 +221,8 @@ async function submit() {
               fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m9 5 7 7-7 7" /></svg>
           </button>
           <!-- 其他补充 = 与选项同形的整行输入：紧随最后一个选项下方，支持随内容自动及手动纵向扩展 -->
-          <div class="flex items-start gap-3 rounded-xl border px-3 py-2 transition"
-            :class="draft.useCustom
-              ? (isDark ? 'border-lx-border-subtle bg-lx-surface-hover' : 'border-lx-border-strong bg-lx-surface/[0.03] ring-1 ring-lx-border-strong/10')
-              : (isDark ? 'border-lx-border-subtle bg-lx-surface hover:border-lx-border-strong hover:bg-lx-surface-hover' : 'border-lx-border/75 bg-lx-surface hover:border-lx-border-strong hover:bg-lx-canvas-subtle/70')"
+          <div class="flex items-start gap-3 rounded-xl px-3 py-2 transition"
+            :class="draft.useCustom ? 'bg-lx-surface-selected' : 'hover:bg-lx-surface-hover'"
             role="presentation" data-testid="choice-custom-toggle" @click="activateCustom">
             <span class="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md transition-colors"
               :class="draft.useCustom ? ('bg-lx-surface text-lx-primary') : (isDark ? 'bg-lx-surface-hover text-lx-faint' : 'bg-lx-surface-sunken text-lx-muted')">
