@@ -15,7 +15,8 @@ import {
     LOCAL_IMAGE_FRAME_CLASS,
     type LocalFileLinkTarget,
     mentionsLine,
-    parseLocalFileLink
+    parseLocalFileLink,
+    resolveRelativePath
 } from './localFileLink';
 import {IMAGE_MENU_NAME_ATTR, IMAGE_MENU_TARGET_ATTR} from './contextMenu';
 
@@ -36,7 +37,22 @@ interface DiagramEnvironment {
   diagrams: MermaidDiagram[];
   lines: string[];
   streaming: boolean;
+  /** 当前文档的本机绝对路径；没有它就不解析相对地址（聊天正文等）。 */
+  basePath?: string;
 }
+
+/** 渲染上下文：只有落在盘上的文档（文件预览）才有，相对地址按它所在目录解析。 */
+export interface MarkdownRenderContext {
+  basePath?: string;
+}
+
+/**
+ * Markdown 语法产出的图片标记。
+ *
+ * <p>`MarkdownContent` 靠它区分「Markdown 图片」（走带外框、可点开的 `MessageImage`）与
+ * 原始 HTML 里的 `<img>`（保持标签原样，尺寸与对齐由属性决定）。</p>
+ */
+export const MARKDOWN_IMAGE_ATTR = 'data-lx-md-image';
 
 /**
  * 围栏代码块的 HTML。
@@ -375,7 +391,8 @@ const TASK_PREFIX = /^\[([ xX])\]\s+/;
 /**
  * 注册受控告警块（`> [!NOTE]` 等）与任务列表（`- [ ]` / `- [x]`）规则。
  *
- * <p>两者都在 core 阶段改写 token，保持 `html: false` 防 XSS 边界不变。</p>
+ * <p>两者都在 core 阶段改写 token；原始 HTML 的 XSS 边界统一在 `renderMarkdownDocument`
+ * 的 DOMPurify 白名单处收口。</p>
  */
 function registerCalloutAndTaskListRules(md: Md): void {
   md.core.ruler.after('inline', 'github_callouts', (state: any) => {
@@ -526,6 +543,60 @@ function registerMathRules(md: Md): void {
     `<span class="lx-math-inline">${renderLatexToMathml(tokens[idx].content, false)}</span>`;
 }
 
+/**
+ * 标题锚点：给每个 `#` 标题写 GitHub 口径的 `id`，文档里的 `#片段` 链接才跳得到。
+ *
+ * <p>口径与 GitHub 一致：小写、去掉标点、空白转 `-`，重名依次补 `-1`、`-2`。</p>
+ */
+function registerHeadingAnchorRule(md: Md): void {
+  md.core.ruler.after('inline', 'heading_anchor', (state: any) => {
+    const used = new Map<string, number>();
+    const tokens = state.tokens;
+    for (let i = 0; i < tokens.length - 1; i++) {
+      if (tokens[i].type !== 'heading_open') continue;
+      const inline = tokens[i + 1];
+      if (inline?.type !== 'inline') continue;
+      const slug = headingSlug(plainInlineText(inline));
+      if (!slug) continue;
+      const seen = used.get(slug) ?? 0;
+      used.set(slug, seen + 1);
+      tokens[i].attrSet('id', seen ? `${slug}-${seen}` : slug);
+    }
+  });
+}
+
+/** 标题文本（只取文字，丢弃强调、链接等标记）。 */
+function plainInlineText(token: Token): string {
+  let text = '';
+  for (const child of token.children ?? []) {
+    if (child.type === 'text' || child.type === 'code_inline') text += child.content;
+    else if (child.type === 'softbreak' || child.type === 'hardbreak') text += ' ';
+  }
+  return text;
+}
+
+/** GitHub 口径的标题锚点：小写、去标点、空白转 `-`。 */
+function headingSlug(text: string): string {
+  return text.trim().toLowerCase()
+    .replace(/[^\p{L}\p{N}\s_-]/gu, '')
+    .replace(/\s+/g, '-');
+}
+
+/**
+ * 链接 / 图片目的地的本机目标：绝对路径直接接管，相对路径按当前文档目录解析；其余返回 undefined。
+ *
+ * <p>两条路径共用 {@link parseLocalFileLink} 与 {@link resolveRelativePath} 两个判据，
+ * 不在渲染规则里重写一份路径识别。</p>
+ */
+function resolveLocalTarget(href: string | null | undefined, environment: unknown): LocalFileLinkTarget | undefined {
+  const absolute = parseLocalFileLink(href);
+  if (absolute) return absolute;
+  const basePath = (environment as DiagramEnvironment | undefined)?.basePath;
+  const relative = resolveRelativePath(basePath, href);
+  if (!relative) return undefined;
+  return relative.endsWith('/') ? {path: relative, isDir: true} : {path: relative};
+}
+
 function rendererOnce(isDark: boolean): Md {
   const cached = renderers.get(isDark);
   if (cached) return cached;
@@ -534,7 +605,8 @@ function rendererOnce(isDark: boolean): Md {
   // 再包一层 `<pre><code>`，代码块就变成 `pre>code>div.content-block>pre>code` —— 外层 pre 的
   // 内边距和内层外框叠在一起，整块看着又宽又偏。围栏一律由下面的 fence 规则自己产出完整结构。
   const md = new MarkdownIt({
-    html: false,
+    // 原始 HTML 与 GitHub 渲染保持一致，XSS 由 renderMarkdownDocument 的 DOMPurify 白名单兜底。
+    html: true,
     linkify: true,
     breaks: true,
     typographer: true
@@ -543,6 +615,7 @@ function rendererOnce(isDark: boolean): Md {
   registerLocalFileLinkRules(md);
   registerCalloutAndTaskListRules(md);
   registerMathRules(md);
+  registerHeadingAnchorRule(md);
 
   md.renderer.rules.fence = (tokens, index, _options, environment) => {
     const env = environment as DiagramEnvironment | undefined;
@@ -563,9 +636,12 @@ function rendererOnce(isDark: boolean): Md {
     return renderFence(md, token.content, token.info, isDark);
   };
 
-  md.renderer.rules.link_open = function (tokens: any[], idx: number, options: any) {
-    const localFile = parseLocalFileLink(tokens[idx].attrGet('href'));
+  md.renderer.rules.link_open = function (tokens: any[], idx: number, options: any, environment: any) {
+    const href = tokens[idx].attrGet('href');
+    const localFile = resolveLocalTarget(href, environment);
     if (localFile) return renderLocalFileLinkOpen(md, localFile, resolveLinkText(tokens, idx));
+    // 页内锚点（`#标题`）不新开窗口，该怎么滚动由 MarkdownRenderer 决定。
+    if (href?.startsWith('#')) return md.renderer.renderToken(tokens, idx, options);
 
     const aIndex = tokens[idx].attrIndex('target');
     if (aIndex < 0) {
@@ -583,19 +659,20 @@ function rendererOnce(isDark: boolean): Md {
   };
 
   /**
-   * 图片：本地绝对路径才接管，其余原样交回默认行为（外链图片行为完全不变）。
+   * 图片：本机绝对路径与相对路径都接管，其余原样交回默认行为（外链图片行为完全不变）。
    *
-   * <p>判定复用 {@link parseLocalFileLink}：`![x](D:/a.png)` 与 `[x](D:/a.png)` 走同一套
-   * 绝对路径口径，不给图片另写一条正则。</p>
+   * <p>路径识别复用 {@link resolveLocalTarget}：`![x](D:/a.png)` 与 `[x](D:/a.png)` 走同一套
+   * 口径，不给图片另写一条正则。</p>
    */
   md.renderer.rules.image = function (tokens: any[], idx: number, options: any, environment: any, self: any) {
     const token = tokens[idx];
-    const localImage = parseLocalFileLink(token.attrGet('src'));
+    const localImage = resolveLocalTarget(token.attrGet('src'), environment);
     const alt = self.renderInlineAsText(token.children ?? [], options, environment);
     if (localImage) return renderLocalImageFrame(md, localImage, alt, token.attrGet('title'));
 
     const altIndex = token.attrIndex('alt');
     if (altIndex >= 0) token.attrs[altIndex][1] = alt;
+    token.attrSet(MARKDOWN_IMAGE_ATTR, '');
     return self.renderToken(tokens, idx, options);
   };
 
@@ -609,12 +686,18 @@ function rendererOnce(isDark: boolean): Md {
  * <p>生产调用方一律走 {@link renderMarkdownDocument}；只有脱离浏览器的契约测试
  * （`tests/renderSyntaxSample.test.ts` 校提示词样例真能渲染成组件）会直接用这里。
  */
-export function renderMarkdownHtml(content: string, streaming: boolean, isDark: boolean): MarkdownDocument {
+export function renderMarkdownHtml(
+  content: string,
+  streaming: boolean,
+  isDark: boolean,
+  context?: MarkdownRenderContext
+): MarkdownDocument {
   const md = rendererOnce(isDark);
   const env: DiagramEnvironment = {
     diagrams: [],
     lines: content.replace(/\r\n?/g, '\n').split('\n'),
     streaming,
+    basePath: context?.basePath,
   };
   // 待加载语言跟着「这一次渲染」走：多个渲染器（聊天气泡、过程段、导出预览）各自渲染同一段正文时，
   // 谁也不会把别人的待加载语言抢走，各自按自己那份结果决定要不要补色。
@@ -622,24 +705,83 @@ export function renderMarkdownHtml(content: string, streaming: boolean, isDark: 
   return {html, diagrams: env.diagrams, pendingLangs};
 }
 
+/**
+ * 净化白名单：DOMPurify 默认表里没有、但本渲染器自己产出的标签与属性在这里补上。
+ *
+ * <p>代码块按钮、数学公式 MathML、锚点 id 与各类 `data-*` 标记；原始 HTML 能存活哪些标签
+ * 与属性一律以 DOMPurify 默认表为准，不在这里另开一份。</p>
+ */
+const SANITIZE_CONFIG = {
+  ADD_ATTR: [
+    'target', 'rel', 'data-code', 'data-shell', 'hidden', 'data-mermaid-index',
+    'type', 'checked', 'disabled', 'aria-label', 'aria-haspopup', 'aria-expanded', 'role', 'cx', 'cy', 'r', 'display',
+    LOCAL_FILE_PATH_ATTR, LOCAL_FILE_LINE_ATTR, LOCAL_FILE_LINE_END_ATTR, LOCAL_FILE_DIR_ATTR, LOCAL_FILE_LINE_BADGE_ATTR,
+    IMAGE_MENU_TARGET_ATTR, IMAGE_MENU_NAME_ATTR,
+  ],
+  ADD_TAGS: [
+    'button', 'svg', 'path', 'circle', 'span', 'input',
+    'math', 'mrow', 'mi', 'mn', 'mo', 'msup', 'msub', 'msubsup',
+    'mfrac', 'msqrt', 'munderover', 'munder', 'mover', 'mtext',
+  ]
+};
+
+/**
+ * 净化渲染结果，并把原始 HTML 里的链接与图片拉回同一套口径。
+ *
+ * <p>「同一套口径」只有两条：外链一律新窗口打开（页内锚点交给 `MarkdownRenderer` 滚动），
+ * 带文档基路径时相对地址按文档目录解成本机文件（与 Markdown 语法产出的本地链接、本地图框
+ * 共用 `data-local-file-path` 属性，点击仍由 `MarkdownRenderer` 的既有委托处理）。</p>
+ */
+function sanitizeHtml(html: string, basePath?: string): string {
+  const handleElement = (node: Element): void => {
+    if (node.localName === 'a') {
+      const href = node.getAttribute('href');
+      if (!href) return;
+      if (href.startsWith('#')) {
+        node.removeAttribute('target');
+        node.removeAttribute('rel');
+        return;
+      }
+      const relative = resolveRelativePath(basePath, href);
+      if (relative) {
+        node.removeAttribute('href');
+        node.removeAttribute('target');
+        node.removeAttribute('rel');
+        node.setAttribute(LOCAL_FILE_PATH_ATTR, relative);
+        node.setAttribute('role', 'link');
+        node.setAttribute('tabindex', '0');
+        return;
+      }
+      node.setAttribute('target', '_blank');
+      node.setAttribute('rel', 'noopener noreferrer');
+      return;
+    }
+    if (node.localName === 'img') {
+      const relative = resolveRelativePath(basePath, node.getAttribute('src'));
+      if (!relative) return;
+      // 字节只能由主进程读盘，src 改由 MarkdownRenderer 按路径回填。
+      node.removeAttribute('src');
+      node.setAttribute(LOCAL_FILE_PATH_ATTR, relative);
+    }
+  };
+  DOMPurify.addHook('afterSanitizeAttributes', handleElement);
+  try {
+    return DOMPurify.sanitize(html, SANITIZE_CONFIG);
+  } finally {
+    DOMPurify.removeHook('afterSanitizeAttributes', handleElement);
+  }
+}
+
 /** 渲染整篇文档；`isDark` 决定围栏代码的着色主题。 */
-export function renderMarkdownDocument(content: string, streaming: boolean, isDark: boolean): MarkdownDocument {
-  const rendered = renderMarkdownHtml(content, streaming, isDark);
-  const html = DOMPurify.sanitize(rendered.html, {
-    ADD_ATTR: [
-      'target', 'rel', 'data-code', 'data-shell', 'hidden', 'data-mermaid-index',
-      'type', 'checked', 'disabled', 'aria-label', 'aria-haspopup', 'aria-expanded', 'role', 'cx', 'cy', 'r', 'display',
-      LOCAL_FILE_PATH_ATTR, LOCAL_FILE_LINE_ATTR, LOCAL_FILE_LINE_END_ATTR, LOCAL_FILE_DIR_ATTR, LOCAL_FILE_LINE_BADGE_ATTR,
-      IMAGE_MENU_TARGET_ATTR, IMAGE_MENU_NAME_ATTR,
-    ],
-    ADD_TAGS: [
-      'button', 'svg', 'path', 'circle', 'span', 'input',
-      'math', 'mrow', 'mi', 'mn', 'mo', 'msup', 'msub', 'msubsup',
-      'mfrac', 'msqrt', 'munderover', 'munder', 'mover', 'mtext',
-    ]
-  });
+export function renderMarkdownDocument(
+  content: string,
+  streaming: boolean,
+  isDark: boolean,
+  context?: MarkdownRenderContext
+): MarkdownDocument {
+  const rendered = renderMarkdownHtml(content, streaming, isDark, context);
   return {
-    html,
+    html: sanitizeHtml(rendered.html, context?.basePath),
     diagrams: rendered.diagrams,
     pendingLangs: rendered.pendingLangs,
   };

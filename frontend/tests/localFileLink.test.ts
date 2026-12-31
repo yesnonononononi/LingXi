@@ -8,7 +8,8 @@ import {
   LOCAL_IMAGE_FRAME_CLASS,
   formatLocalFileLocation,
   mentionsLine,
-  parseLocalFileLink
+  parseLocalFileLink,
+  resolveRelativePath
 } from '../src/utils/localFileLink';
 import {renderMarkdownHtml} from '../src/utils/markdown';
 
@@ -122,4 +123,35 @@ test('行号区间与目录链接：解析与渲染结果一致', () => {
 
   const dirHtml = renderMarkdownHtml('[目录](/D:/repo/src/)', false, false).html;
   assert.ok(dirHtml.includes('data-local-file-dir="true"'), dirHtml);
+});
+
+test('相对地址按文档目录解析：带协议的、锚点、绝对路径都不接管', () => {
+  const base = 'D:/Code/LingXi/README.md';
+  assert.equal(resolveRelativePath(base, 'README.en.md'), 'D:/Code/LingXi/README.en.md');
+  assert.equal(resolveRelativePath(base, 'frontend/src/assets/lingxi-agent-logo.png'),
+    'D:/Code/LingXi/frontend/src/assets/lingxi-agent-logo.png');
+  assert.equal(resolveRelativePath(base, './docs/guide.md#quick'), 'D:/Code/LingXi/docs/guide.md');
+  assert.equal(resolveRelativePath('D:/repo/docs/guide.md', '../README.md'), 'D:/repo/README.md');
+  for (const href of ['https://example.com/a.png', '//example.com/a.png', '#开源协议', '/D:/abs/a.md', 'mailto:a@b.c', '']) {
+    assert.equal(resolveRelativePath(base, href), undefined, href);
+  }
+  // 没有文档位置（聊天正文）就不猜相对路径
+  assert.equal(resolveRelativePath(undefined, 'README.en.md'), undefined);
+});
+
+test('带文档基路径时：相对链接与图片按文档目录解析，标题写入 GitHub 口径锚点', () => {
+  const basePath = 'D:/Code/LingXi/README.md';
+  const link = renderMarkdownHtml('[English](README.en.md)', false, false, {basePath}).html;
+  assert.ok(link.includes(`${LOCAL_FILE_PATH_ATTR}="D:/Code/LingXi/README.en.md"`), link);
+  const image = renderMarkdownHtml('![logo](frontend/src/assets/lingxi-agent-logo.png)', false, false, {basePath}).html;
+  assert.ok(image.includes(`${LOCAL_FILE_PATH_ATTR}="D:/Code/LingXi/frontend/src/assets/lingxi-agent-logo.png"`), image);
+
+  // 页内锚点不新开窗口：`#标题` 只能滚到同文档的对应标题
+  const heading = renderMarkdownHtml('## 为什么选择 LingXi\n\n[概览](#为什么选择-lingxi)', false, false).html;
+  assert.ok(heading.includes('id="为什么选择-lingxi"'), heading);
+  assert.equal(heading.includes('target="_blank"'), false, heading);
+
+  // 原始 HTML 不再被当成纯文本转义
+  const raw = renderMarkdownHtml('<p align="center">LingXi</p>', false, false).html;
+  assert.ok(raw.includes('<p align="center">LingXi</p>'), raw);
 });

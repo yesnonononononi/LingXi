@@ -105,6 +105,51 @@ export function mentionsLine(text: string, line: number): boolean {
   return new RegExp(`(^|\\D)${line}(\\D|$)`).test(text);
 }
 
+/** URL 协议前缀（http:、mailto:、data: 等）；Windows 盘符路径由 {@link parseLocalFileLink} 先行接管。 */
+const URL_SCHEME = /^[a-zA-Z][a-zA-Z0-9+.-]*:/;
+
+/**
+ * 把文档里的相对地址按当前文档所在目录解析成本机绝对路径。
+ *
+ * <p>只在文档有本机位置时才有意义（文件预览）：聊天正文传不进基路径，就仍按普通链接处理。
+ * 带协议、协议相对、页内锚点与绝对路径一律返回 undefined —— 绝对路径的唯一判据仍是
+ * {@link parseLocalFileLink}，不在这里再判一次。</p>
+ *
+ * @param basePath 当前文档的本机绝对路径（反斜杠写法会归一成 `/`）。
+ * @param href 文档里的 href / src 原值（可能带 query、hash 或百分号编码）。
+ * @returns 解析后的绝对路径（目录相对路径保留末尾 `/`）；无法解析时为 undefined。
+ */
+export function resolveRelativePath(basePath: string | null | undefined, href: string | null | undefined): string | undefined {
+  const base = typeof basePath === 'string' ? basePath.replace(/\\/g, '/') : '';
+  const raw = typeof href === 'string' ? href.trim() : '';
+  if (!base || !raw || raw.startsWith('//') || raw.startsWith('#') || URL_SCHEME.test(raw)) return undefined;
+  if (parseLocalFileLink(raw)) return undefined;
+  const decoded = decodeHref(raw).replace(/[?#].*$/, '').replace(/\\/g, '/');
+  // 以 `/` 开头是站点根路径，和本机目录无关，不猜。
+  if (!decoded || decoded.startsWith('/')) return undefined;
+  const baseDir = base.slice(0, base.lastIndexOf('/') + 1);
+  if (!baseDir) return undefined;
+  const resolved = normalizeSegments(baseDir + decoded);
+  if (!resolved) return undefined;
+  return decoded.endsWith('/') && !resolved.endsWith('/') ? `${resolved}/` : resolved;
+}
+
+/** 归一 `.` 与 `..` 段落；根与盘符段不可回退。 */
+function normalizeSegments(path: string): string {
+  const prefix = path.startsWith('/') ? '/' : '';
+  const segments: string[] = [];
+  for (const part of path.split('/')) {
+    if (!part || part === '.') continue;
+    if (part === '..') {
+      const last = segments[segments.length - 1];
+      if (last && !/^[a-zA-Z]:$/.test(last)) segments.pop();
+      continue;
+    }
+    segments.push(part);
+  }
+  return prefix + segments.join('/');
+}
+
 /** 还原 markdown-it 的百分号编码；带裸 `%` 的路径解码会抛错，此时原样使用比丢掉链接更合适。 */
 function decodeHref(raw: string): string {
   try {

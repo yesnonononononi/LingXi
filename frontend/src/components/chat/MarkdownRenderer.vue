@@ -7,7 +7,6 @@ import {
   LOCAL_FILE_DIR_ATTR,
   LOCAL_FILE_LINE_ATTR,
   LOCAL_FILE_LINE_END_ATTR,
-  LOCAL_FILE_LINK_CLASS,
   LOCAL_FILE_PATH_ATTR,
   LOCAL_IMAGE_FRAME_CLASS,
 } from '../../utils/localFileLink';
@@ -24,6 +23,8 @@ import MarkdownContent from './MarkdownContent';
 const props = withDefaults(
   defineProps<{
     content?: string;
+    /** 当前文档的本机绝对路径：传入后文档内的相对图片 / 链接按它所在目录解析。 */
+    basePath?: string;
     isDark?: boolean;
     isThinking?: boolean;
     /** 过程文字只需要显现动画，不应复用正文的空内容占位。 */
@@ -46,6 +47,7 @@ const props = withDefaults(
   }>(),
   {
     content: '',
+    basePath: undefined,
     isDark: undefined,
     isThinking: false,
     streaming: undefined,
@@ -73,7 +75,7 @@ watch(displayedContent, () => {
 const highlightRevision = ref(0);
 const markdownDocument = computed(() => {
   void highlightRevision.value;
-  return renderMarkdownDocument(displayedContent.value, streaming.value, isDark.value);
+  return renderMarkdownDocument(displayedContent.value, streaming.value, isDark.value, {basePath: props.basePath});
 });
 const renderedHtml = computed(() => markdownDocument.value.html);
 /**
@@ -114,8 +116,9 @@ const { copy: copyRaw } = useCopyFeedback();
 
 /** 预览通道由宿主（ChatView）provide；独立挂载（组件单测、导出预览）时没有，点击就只是无操作。 */
 const openFilePreview = inject(FILE_PREVIEW_KEY, null);
-const localFileLinkSelector = `.${LOCAL_FILE_LINK_CLASS}`;
 const localImageSelector = `.${LOCAL_IMAGE_FRAME_CLASS}`;
+/** 本机文件目标统一在这个属性上收口：本地链接、图框、代码块标题、原始 HTML 的相对链接与图片。 */
+const localFileSelector = `[${LOCAL_FILE_PATH_ATTR}]`;
 
 /* ============================ 本地图片 ============================ */
 
@@ -136,16 +139,19 @@ const {style: streamingFloorStyle} = useStreamingHeightFloor({
  *
  * <p>只在**非流式**时做：流式期间每帧都会换一份 HTML，逐帧读盘既拖慢渲染也毫无意义，
  * 收到完整正文后再一次性补即可。地址由 `localImageThumb` 缓存，重渲染不会重复读盘。</p>
+ *
+ * <p>路径挂在两个位置：Markdown 图片的图框（`span.lx-local-image-frame`），
+ * 以及原始 HTML 的相对 `<img>`（渲染期直接把路径写在 img 自己身上）。</p>
  */
 const hydrateLocalImages = async (): Promise<void> => {
   const root = bodyRef.value;
   if (!root || streaming.value) return;
-  const targets = [...root.querySelectorAll<HTMLImageElement>(`${localImageSelector} img:not([src])`)];
-  const pendingTargets: Array<{image: HTMLImageElement; frame: HTMLElement; path: string}> = [];
+  const targets = [...root.querySelectorAll<HTMLImageElement>('img:not([src])')];
+  const pendingTargets: Array<{image: HTMLImageElement; frame: HTMLElement | null; path: string}> = [];
   for (const image of targets) {
     const frame = image.closest<HTMLElement>(localImageSelector);
-    const path = frame?.getAttribute(LOCAL_FILE_PATH_ATTR);
-    if (!frame || !path) continue;
+    const path = frame?.getAttribute(LOCAL_FILE_PATH_ATTR) ?? image.getAttribute(LOCAL_FILE_PATH_ATTR);
+    if (!path) continue;
     // 命中内存缓存时同步回填 src，保证虚拟滚动重挂首帧不经 display:none 塌陷再撑高。
     const cached = getCachedLocalImageUrl(path);
     if (cached) {
@@ -158,8 +164,8 @@ const hydrateLocalImages = async (): Promise<void> => {
     const url = await resolveLocalImageUrl(path);
     if (url) {
       image.src = url;
-    } else {
-      // 读不到（路径失效或非图片）：留文件名占位，别显示一个破图标
+    } else if (frame) {
+      // 读不到（路径失效或非图片）：图框留文件名占位，别显示一个破图标。
       frame.classList.add('is-failed');
     }
   }
@@ -191,12 +197,25 @@ const openLocalFileLink = (element: Element): void => {
   openFilePreview({ path, line: validLine, endLine: validEndLine, source: 'link' });
 };
 
+/** 文档内 `#标题` 链接：滚到本渲染器里的对应标题，不改应用路由。 */
+const scrollToHeading = (href: string | null): void => {
+  const root = bodyRef.value;
+  if (!root || !href) return;
+  let id = href.replace(/^#/, '');
+  try {
+    id = decodeURIComponent(id);
+  } catch {
+    // 裸 `%` 的锚点解码会抛错，原样比对即可。
+  }
+  if (!id) return;
+  const heading = [...root.querySelectorAll('[id]')].find(element => element.id === id);
+  heading?.scrollIntoView({block: 'start', behavior: 'smooth'});
+};
+
 /** 没有 href 的链接浏览器不会自己激活，键盘 Enter/空格得自己补上；图片框同理。 */
 const handleContainerKeydown = (event: KeyboardEvent): void => {
   if (event.key !== 'Enter' && event.key !== ' ') return;
-  const target = event.target instanceof Element
-    ? (event.target.closest(localFileLinkSelector) ?? event.target.closest(localImageSelector))
-    : null;
+  const target = event.target instanceof Element ? event.target.closest(localFileSelector) : null;
   if (!target) return;
   event.preventDefault();
   openLocalFileLink(target);
@@ -204,15 +223,15 @@ const handleContainerKeydown = (event: KeyboardEvent): void => {
 
 const handleContainerClick = async (event: MouseEvent) => {
   const target = event.target as HTMLElement;
-  // 本地图片框：点击打开预览面板里的图片，不放大图灯箱
-  const localImage = target.closest(localImageSelector);
-  if (localImage) {
+  const anchor = target.closest('a[href^="#"]');
+  if (anchor) {
     event.preventDefault();
     event.stopPropagation();
-    openLocalFileLink(localImage);
+    scrollToHeading(anchor.getAttribute('href'));
     return;
   }
-  const localFile = target.closest(localFileLinkSelector);
+  // 本机文件目标（图框、本地链接、代码块标题、原始 HTML 的相对链接与图片）都在一个属性上收口。
+  const localFile = target.closest(localFileSelector);
   if (localFile) {
     // 拦下来交给预览面板，别让外层再按「打开链接」处理一次。
     event.preventDefault();
@@ -304,7 +323,7 @@ const handleContainerClick = async (event: MouseEvent) => {
     const container = event.currentTarget as HTMLElement;
     const index = [...container.querySelectorAll('.copy-code-btn[data-code]')].indexOf(btn);
     const template = document.createElement('template');
-    template.innerHTML = renderMarkdownDocument(props.content || '', streaming.value, isDark.value).html;
+    template.innerHTML = renderMarkdownDocument(props.content || '', streaming.value, isDark.value, {basePath: props.basePath}).html;
     encoded = template.content.querySelectorAll('.copy-code-btn[data-code]')[index]?.getAttribute('data-code') ?? encoded;
   }
   if (!encoded) return;

@@ -1,6 +1,6 @@
 import type {PropType, VNodeChild} from 'vue';
 import {computed, createVNode, defineComponent, h, onBeforeUnmount, ref, Text} from 'vue';
-import type {MarkdownDocument} from '../../utils/markdown';
+import {MARKDOWN_IMAGE_ATTR, type MarkdownDocument} from '../../utils/markdown';
 import {TEXT_ARRIVAL_DURATION, ProgressiveFadeState} from '../../utils/progressiveFade';
 import MermaidBlock from './MermaidBlock.vue';
 import MessageImage from './MessageImage.vue';
@@ -175,7 +175,9 @@ export default defineComponent({
         const index = node.getAttribute('data-mermaid-index');
         const diagram = index === null ? undefined : props.document.diagrams[Number(index)];
         if (diagram) return [h(MermaidBlock, { key: `mermaid-${index}`, ...diagram, isDark: props.isDark })];
-        if (node.localName === 'img' && node.getAttribute('src')) {
+        // 只有 Markdown 语法产出的图片走消息图片卡；原始 HTML 的 <img> 保持标签原样，
+        // 尺寸与对齐由它自己的属性决定。
+        if (node.localName === 'img' && node.hasAttribute(MARKDOWN_IMAGE_ATTR) && node.getAttribute('src')) {
           return [h(MessageImage, {
             key, src: node.getAttribute('src')!, alt: node.getAttribute('alt') || undefined,
             title: node.getAttribute('title') || undefined, linked: !!node.closest('a'),

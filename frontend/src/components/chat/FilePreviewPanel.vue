@@ -1406,6 +1406,7 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
           >
             <MarkdownRenderer
               :content="activeText.content"
+              :base-path="activeResolvedPath"
               :is-dark="isDark"
               :reveal-initial="false"
             />

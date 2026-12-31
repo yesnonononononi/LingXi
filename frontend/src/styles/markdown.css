@@ -77,6 +77,18 @@
   margin-bottom: 0;
 }
 
+/*
+ * 原始 HTML（README 一类的文档）：`align` 已不属于所有元素的标准表现提示，显式映射成文本对齐；
+ * 图片按行内排，多枚徽章才能并排居中，尺寸仍由标签自己的 width / height 决定。
+ */
+.markdown-body [align="center"] {
+  text-align: center;
+}
+.markdown-body img {
+  display: inline-block;
+  max-width: 100%;
+}
+
 /* Lists */
 .markdown-body ul,
 .markdown-body ol {
@@ -254,6 +266,11 @@
 }
 .markdown-body a:hover {
   color: var(--lx-link-hover);
+}
+/* 相对链接与相对图片被渲染期改写成 data-local-file-path（没有 href），光标仍按可点击呈现 */
+.markdown-body a[data-local-file-path],
+.markdown-body img[data-local-file-path] {
+  cursor: pointer;
 }
 
 /*
