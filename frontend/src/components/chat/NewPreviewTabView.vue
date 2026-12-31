@@ -6,6 +6,7 @@ import type {PreviewNewTabCardOwner} from '../../extensions/points/previewPanelS
 import {useI18n} from '../../i18n';
 import SlotOutlet from '../../extensions/slots/SlotOutlet.vue';
 import LxInput from '../common/LxInput.vue';
+import FileExtensionIcon from '../common/FileExtensionIcon.vue';
 
 const props = defineProps<{
   fileTabs: FilePreviewTab[];
@@ -165,9 +166,7 @@ const submitUrl = () => {
             @click="emit('activateFile', file.id)"
           >
             <span class="tool-icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6" />
-              </svg>
+              <FileExtensionIcon :name="file.name" />
             </span>
             <span class="tool-meta">
               <span class="tool-title">{{ file.name }}</span>

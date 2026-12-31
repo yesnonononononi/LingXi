@@ -4,6 +4,7 @@ import {
   DEFAULT_FILE_ICON_SPEC,
   FOLDER_ICON_SPEC,
   FOLDER_OPEN_ICON_SPEC,
+  renderFileExtensionIconSvg,
   resolveFileExtensionIcon,
 } from '../src/utils/fileExtensionIcons';
 
@@ -39,4 +40,15 @@ test('目录两态与未知后缀兜底', () => {
   assert.equal(resolveFileExtensionIcon('frontend/src/').id, FOLDER_ICON_SPEC.id);
   assert.equal(resolveFileExtensionIcon('unknown.xyz').id, DEFAULT_FILE_ICON_SPEC.id);
   assert.equal(resolveFileExtensionIcon('').id, DEFAULT_FILE_ICON_SPEC.id);
+});
+
+test('Markdown 内联 SVG 序列化带明暗色变量与图标标识', () => {
+  const htmlSvg = renderFileExtensionIconSvg('/D:/repo/index.html');
+  assert.match(htmlSvg, /class="lx-local-file-icon"/);
+  assert.match(htmlSvg, /data-file-icon="html"/);
+  assert.match(htmlSvg, /--lx-fi-dark:#/);
+  assert.match(htmlSvg, /--lx-fi-light:#/);
+
+  const dirSvg = renderFileExtensionIconSvg('/D:/repo/src/', { dir: true });
+  assert.match(dirSvg, /data-file-icon="folder"/);
 });

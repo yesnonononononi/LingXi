@@ -18,6 +18,7 @@ import {
     parseLocalFileLink,
     resolveRelativePath
 } from './localFileLink';
+import {renderFileExtensionIconSvg} from './fileExtensionIcons';
 import {IMAGE_MENU_NAME_ATTR, IMAGE_MENU_TARGET_ATTR} from './contextMenu';
 
 export interface MermaidDiagram {
@@ -172,7 +173,7 @@ function renderFence(md: Md, code: string, info: string, isDark: boolean): strin
         + (fileTarget.line ? ` ${LOCAL_FILE_LINE_ATTR}="${fileTarget.line}"` : '')
         + (fileTarget.endLine ? ` ${LOCAL_FILE_LINE_END_ATTR}="${fileTarget.endLine}"` : '')
         + ` title="${md.utils.escapeHtml(formatLocalFileLocation(fileTarget))}">`
-        + `${LOCAL_FILE_ICON}${md.utils.escapeHtml(meta.title)}</a>`
+        + `${renderFileExtensionIconSvg(fileTarget.path, {dir: fileTarget.isDir})}${md.utils.escapeHtml(meta.title)}</a>`
       : `<span class="lx-code-title">${md.utils.escapeHtml(meta.title)}</span>`;
     headerHtml = `<div class="code-block-header">${titleContent}</div>`;
   }
@@ -184,21 +185,6 @@ function renderFence(md: Md, code: string, info: string, isDark: boolean): strin
     termConfirm +
   `</div>`;
 }
-
-/**
- * 本地文件图标：与预览面板标签页同一造型，让「这里能点开」和「面板里那个标签」看起来是同一类东西。
- *
- * <p>行内 SVG 而不是 emoji：颜色跟随 currentColor，深浅两个主题都不用另配资源。</p>
- */
-const LOCAL_FILE_ICON = '<svg class="lx-local-file-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"'
-  + ' stroke-width="1.8" aria-hidden="true" focusable="false">'
-  + '<path stroke-linecap="round" stroke-linejoin="round" d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6" />'
-  + '</svg>';
-
-const LOCAL_DIR_ICON = '<svg class="lx-local-file-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"'
-  + ' stroke-width="1.8" aria-hidden="true" focusable="false">'
-  + '<path stroke-linecap="round" stroke-linejoin="round" d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />'
-  + '</svg>';
 
 /**
  * 本地文件或目录链接开标签：不写 href 与 target。
@@ -216,7 +202,7 @@ function renderLocalFileLinkOpen(md: Md, target: LocalFileLinkTarget, linkText: 
   const dirAttr = target.isDir ? ` ${LOCAL_FILE_DIR_ATTR}="true"` : '';
   const badge = resolveLineBadge(target, linkText);
   const badgeAttr = badge ? ` ${LOCAL_FILE_LINE_BADGE_ATTR}="${md.utils.escapeHtml(badge)}"` : '';
-  const icon = target.isDir ? LOCAL_DIR_ICON : LOCAL_FILE_ICON;
+  const icon = renderFileExtensionIconSvg(target.path, {dir: target.isDir});
   return `<a class="${LOCAL_FILE_LINK_CLASS}" role="link" tabindex="0"`
     + ` ${LOCAL_FILE_PATH_ATTR}="${md.utils.escapeHtml(target.path)}"${line}${lineEnd}${dirAttr}${badgeAttr}`
     + ` title="${md.utils.escapeHtml(formatLocalFileLocation(target))}">${icon}`;
@@ -714,12 +700,14 @@ export function renderMarkdownHtml(
 const SANITIZE_CONFIG = {
   ADD_ATTR: [
     'target', 'rel', 'data-code', 'data-shell', 'hidden', 'data-mermaid-index',
-    'type', 'checked', 'disabled', 'aria-label', 'aria-haspopup', 'aria-expanded', 'role', 'cx', 'cy', 'r', 'display',
+    'type', 'checked', 'disabled', 'aria-label', 'aria-haspopup', 'aria-expanded', 'role',
+    'cx', 'cy', 'r', 'rx', 'ry', 'x', 'y', 'width', 'height', 'points', 'transform',
+    'stroke-dasharray', 'data-file-icon', 'display',
     LOCAL_FILE_PATH_ATTR, LOCAL_FILE_LINE_ATTR, LOCAL_FILE_LINE_END_ATTR, LOCAL_FILE_DIR_ATTR, LOCAL_FILE_LINE_BADGE_ATTR,
     IMAGE_MENU_TARGET_ATTR, IMAGE_MENU_NAME_ATTR,
   ],
   ADD_TAGS: [
-    'button', 'svg', 'path', 'circle', 'span', 'input',
+    'button', 'svg', 'path', 'circle', 'rect', 'ellipse', 'polygon', 'span', 'input',
     'math', 'mrow', 'mi', 'mn', 'mo', 'msup', 'msub', 'msubsup',
     'mfrac', 'msqrt', 'munderover', 'munder', 'mover', 'mtext',
   ]

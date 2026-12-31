@@ -301,6 +301,11 @@
   flex: none;
   width: 0.95em;
   height: 0.95em;
+  color: var(--lx-fi-dark, currentColor);
+}
+html.light .markdown-body .lx-local-file-icon,
+html[data-theme="light"] .markdown-body .lx-local-file-icon {
+  color: var(--lx-fi-light, currentColor);
 }
 /*
  * 行号徽标：文案由渲染期的 data 属性给出（见 markdown.ts 的 resolveLineBadge），

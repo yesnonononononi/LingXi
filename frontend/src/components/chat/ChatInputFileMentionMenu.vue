@@ -3,10 +3,8 @@
  * 输入区 `@` 文件搜索浮层：按相对路径/文件名筛选工作区文件与图片。
  */
 import {nextTick, ref, watch} from 'vue';
-import {Doc01Icon, Image01Icon} from '@hugeicons/core-free-icons';
-import {HugeiconsIcon, type IconArray} from '@hugeicons/vue';
 import type {WorkspaceDirEntry} from '../../types/filePreview';
-import {isSupportedMentionImage} from '../../utils/fileMention';
+import FileExtensionIcon from '../common/FileExtensionIcon.vue';
 import {MUTED} from '../../utils/promptBarStyles';
 import {t} from '../../i18n';
 
@@ -111,14 +109,7 @@ watch(
         @click="emit('select', entry)"
       >
         <span class="flex items-center gap-2 min-w-0 shrink-0 max-w-[55%]">
-          <HugeiconsIcon
-            :icon="(isSupportedMentionImage(entry.path) ? Image01Icon : Doc01Icon) as IconArray"
-            :size="14"
-            :stroke-width="2"
-            class="shrink-0"
-            :class="isSupportedMentionImage(entry.path) ? 'text-lx-accent' : MUTED"
-            aria-hidden="true"
-          />
+          <FileExtensionIcon :name="entry.name" class="h-3.5 w-3.5 shrink-0" />
           <span class="font-medium truncate text-lx-primary">
             {{ entry.name }}
           </span>

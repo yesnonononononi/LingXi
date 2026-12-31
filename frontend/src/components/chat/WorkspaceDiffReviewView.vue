@@ -20,6 +20,7 @@ import BranchCommitForm from './BranchCommitForm.vue';
 import DiffReviewWorkbench, {type DiffViewLayoutMode} from './DiffReviewWorkbench.vue';
 import LxMarqueeText from '../common/LxMarqueeText.vue';
 import LxSkeleton from '../common/LxSkeleton.vue';
+import FileExtensionIcon from '../common/FileExtensionIcon.vue';
 
 const props = withDefaults(defineProps<{
   workspaceDir?: string | null;
@@ -485,13 +486,16 @@ watch(
               ]"
               @click="selectRow(row)"
             >
-              <div class="flex min-w-0 flex-1 flex-col justify-center">
-                <span class="flex min-w-0 items-baseline">
-                  <span :class="['truncate text-lx-fs-sm', row.deleted ? 'text-lx-faint line-through' : 'text-lx-primary']">{{ row.stem }}</span>
-                  <span v-if="row.ext" :class="['shrink-0 text-lx-fs-sm', row.deleted ? 'text-lx-faint line-through' : 'text-lx-primary']">{{ row.ext }}</span>
-                  <span v-if="rowStatusTag(row)" :class="['ml-1 shrink-0 text-lx-fs-2xs', row.conflicted ? 'text-lx-danger' : 'text-lx-muted']">· {{ rowStatusTag(row) }}</span>
-                </span>
-                <span v-if="row.dir" class="truncate text-lx-fs-2xs text-lx-faint">{{ row.dir }}</span>
+              <div class="flex min-w-0 flex-1 items-center gap-2">
+                <FileExtensionIcon :name="row.name" class="h-3.5 w-3.5 shrink-0" />
+                <div class="flex min-w-0 flex-1 flex-col justify-center">
+                  <span class="flex min-w-0 items-baseline">
+                    <span :class="['truncate text-lx-fs-sm', row.deleted ? 'text-lx-faint line-through' : 'text-lx-primary']">{{ row.stem }}</span>
+                    <span v-if="row.ext" :class="['shrink-0 text-lx-fs-sm', row.deleted ? 'text-lx-faint line-through' : 'text-lx-primary']">{{ row.ext }}</span>
+                    <span v-if="rowStatusTag(row)" :class="['ml-1 shrink-0 text-lx-fs-2xs', row.conflicted ? 'text-lx-danger' : 'text-lx-muted']">· {{ rowStatusTag(row) }}</span>
+                  </span>
+                  <span v-if="row.dir" class="truncate text-lx-fs-2xs text-lx-faint">{{ row.dir }}</span>
+                </div>
               </div>
 
               <span class="inline-flex h-[22px] shrink-0 items-center justify-end" @click.stop>
@@ -586,6 +590,7 @@ watch(
           class="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-lx-border-subtle bg-lx-canvas px-3"
         >
           <div class="flex min-w-0 items-center gap-2">
+            <FileExtensionIcon :name="selectedRow.name" class="h-3.5 w-3.5 shrink-0" />
             <span class="truncate font-mono text-lx-fs-sm text-lx-primary" :title="selectedRow.path">
               <span v-if="selectedRow.dir" class="text-lx-muted">{{ selectedRow.dir }}/</span><strong>{{ selectedRow.name }}</strong>
             </span>

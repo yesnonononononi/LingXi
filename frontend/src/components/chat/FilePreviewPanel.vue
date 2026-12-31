@@ -48,6 +48,7 @@ import WorkspaceDiffReviewView from './WorkspaceDiffReviewView.vue';
 import DiffReviewWorkbench, {type DiffViewLayoutMode} from './DiffReviewWorkbench.vue';
 import WorkspaceFileTree from './WorkspaceFileTree.vue';
 import MarkdownRenderer from './MarkdownRenderer.vue';
+import FileExtensionIcon from '../common/FileExtensionIcon.vue';
 import LxSkeleton from '../common/LxSkeleton.vue';
 import LxInput from '../common/LxInput.vue';
 import ActionMenu from '../common/ActionMenu.vue';
@@ -1211,9 +1212,7 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
             <svg v-else-if="tab.kind === 'files'" class="unified-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
               <path stroke-linecap="round" stroke-linejoin="round" d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l1.5 2h8A1.5 1.5 0 0 1 20 9.5v8A1.5 1.5 0 0 1 18.5 19H5a1.5 1.5 0 0 1-1.5-1.5z" />
             </svg>
-            <svg v-else-if="tab.kind === 'file'" class="unified-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
-              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h5" />
-            </svg>
+            <FileExtensionIcon v-else-if="tab.kind === 'file'" class="unified-tab-icon" :name="tab.title" />
             <svg v-else-if="tab.kind === 'plan'" class="unified-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
               <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5.586a1 1 0 0 1 .707.293l5.414 5.414a1 1 0 0 1 .293.707V19a2 2 0 0 1-2 2Z" />
             </svg>
@@ -1559,11 +1558,14 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
                       ]"
                       @click="openReviewFile(file)"
                     >
-                      <span class="flex min-w-0 flex-1 flex-col justify-center">
-                        <span :class="['truncate text-lx-fs-sm', file.deleted ? 'text-lx-faint line-through' : 'text-lx-primary']">
-                          {{ file.name }}
+                      <span class="flex min-w-0 flex-1 items-center gap-2">
+                        <FileExtensionIcon :name="file.name" class="h-3.5 w-3.5 shrink-0" />
+                        <span class="flex min-w-0 flex-1 flex-col justify-center">
+                          <span :class="['truncate text-lx-fs-sm', file.deleted ? 'text-lx-faint line-through' : 'text-lx-primary']">
+                            {{ file.name }}
+                          </span>
+                          <span v-if="file.dir" class="truncate text-lx-fs-2xs text-lx-faint">{{ file.dir }}</span>
                         </span>
-                        <span v-if="file.dir" class="truncate text-lx-fs-2xs text-lx-faint">{{ file.dir }}</span>
                       </span>
                       <span class="inline-flex shrink-0 items-center gap-1 font-mono text-lx-fs-xs leading-none tabular-nums">
                         <span class="text-lx-diff-add-ink">+{{ file.plusLines }}</span>

@@ -28,6 +28,7 @@ import BranchCommitForm from './BranchCommitForm.vue';
 import LxMarqueeText from '../common/LxMarqueeText.vue';
 import LxSelect from '../common/LxSelect.vue';
 import LxSkeleton from '../common/LxSkeleton.vue';
+import FileExtensionIcon from '../common/FileExtensionIcon.vue';
 
 type PanelScope = 'turn' | 'branch';
 
@@ -847,28 +848,30 @@ watch(
               ]"
               @click="openGitDiff(row)"
             >
-              <!-- 纯文件名左对齐（无左侧图标），保留后缀截断 -->
-              <span class="flex min-w-0 flex-1 items-baseline">
-                <span
-                  :class="[
-                    'truncate text-lx-fs-sm font-normal',
-                    row.deleted ? 'text-lx-faint line-through' : 'text-lx-primary',
-                  ]"
-                >{{ row.stem }}</span>
-                <span
-                  v-if="row.ext"
-                  :class="[
-                    'shrink-0 text-lx-fs-sm font-normal',
-                    row.deleted ? 'text-lx-faint line-through' : 'text-lx-primary',
-                  ]"
-                >{{ row.ext }}</span>
-                <span
-                  v-if="rowStatusTag(row)"
-                  :class="[
-                    'ml-1.5 shrink-0 text-lx-fs-xs',
-                    row.conflicted ? 'text-lx-danger' : 'text-lx-muted',
-                  ]"
-                >· {{ rowStatusTag(row) }}</span>
+              <span class="flex min-w-0 flex-1 items-center gap-1.5">
+                <FileExtensionIcon :name="row.name" class="h-3.5 w-3.5 shrink-0" />
+                <span class="flex min-w-0 flex-1 items-baseline">
+                  <span
+                    :class="[
+                      'truncate text-lx-fs-sm font-normal',
+                      row.deleted ? 'text-lx-faint line-through' : 'text-lx-primary',
+                    ]"
+                  >{{ row.stem }}</span>
+                  <span
+                    v-if="row.ext"
+                    :class="[
+                      'shrink-0 text-lx-fs-sm font-normal',
+                      row.deleted ? 'text-lx-faint line-through' : 'text-lx-primary',
+                    ]"
+                  >{{ row.ext }}</span>
+                  <span
+                    v-if="rowStatusTag(row)"
+                    :class="[
+                      'ml-1.5 shrink-0 text-lx-fs-xs',
+                      row.conflicted ? 'text-lx-danger' : 'text-lx-muted',
+                    ]"
+                  >· {{ rowStatusTag(row) }}</span>
+                </span>
               </span>
 
               <!-- 右侧固定高度槽位：三列（时间右对齐 / +行右对齐 / -行左对齐）紧凑贴合；对比 HEAD 时悬停切操作按钮 -->
@@ -1039,6 +1042,7 @@ watch(
                 @click="openDiff(row)"
               >
                 <span class="flex min-w-0 flex-1 items-center gap-1.5">
+                  <FileExtensionIcon :name="row.name" class="h-3.5 w-3.5 shrink-0" />
                   <span
                     :class="['truncate text-lx-fs-sm font-normal transition-colors', row.deleted ? 'text-lx-faint' : 'text-lx-primary']"
                   >

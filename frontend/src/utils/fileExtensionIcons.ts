@@ -655,3 +655,35 @@ export function resolveFileExtensionIcon(
 
   return DEFAULT_FILE_ICON_SPEC;
 }
+
+const escapeAttr = (value: string | number): string =>
+  String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+
+/**
+ * 将后缀图标规格序列化为行内 SVG 字符串，供 Markdown 渲染链路复用同一真源。
+ *
+ * <p>明暗色仍通过 CSS 变量 `--lx-fi-dark / --lx-fi-light` 由样式表响应主题切换，
+ * 避免切换明暗主题时被迫重跑 markdown-it 解析。</p>
+ */
+export function renderFileExtensionIconSvg(
+  nameOrPath: string | null | undefined,
+  options?: ResolveFileIconOptions & { className?: string },
+): string {
+  const spec = resolveFileExtensionIcon(nameOrPath, options);
+  const className = options?.className ?? 'lx-local-file-icon';
+  const shapesHtml = spec.shapes
+    .map((shape) => {
+      const attrs = Object.entries(shape.attrs)
+        .map(([key, val]) => `${key}="${escapeAttr(val)}"`)
+        .join(' ');
+      return `<${shape.tag} ${attrs} />`;
+    })
+    .join('');
+  return `<svg class="${escapeAttr(className)}" viewBox="0 0 16 16"`
+    + ` style="--lx-fi-dark:${spec.colorDark};--lx-fi-light:${spec.colorLight}"`
+    + ` data-file-icon="${spec.id}" aria-hidden="true" focusable="false">${shapesHtml}</svg>`;
+}

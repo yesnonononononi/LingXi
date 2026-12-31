@@ -71,6 +71,7 @@
           :disabled="!gate(row).actionable"
           @change="rollback.toggle(row.filePath)"
         />
+        <FileExtensionIcon :name="row.name" class="h-3.5 w-3.5 shrink-0" />
         <span
           data-testid="turn-file-changes-name"
           :class="['truncate text-lx-fs-sm font-normal', row.deleted ? 'text-lx-faint' : 'text-lx-primary']"
@@ -148,6 +149,7 @@
 import {computed, inject} from 'vue';
 import {t} from '../../i18n';
 import {FILE_PREVIEW_KEY} from '../../types/filePreview';
+import FileExtensionIcon from '../common/FileExtensionIcon.vue';
 import type {TurnFileChangeVO} from '../../types/block';
 import {useFileRollback} from '../../composables/useFileRollback';
 import {
