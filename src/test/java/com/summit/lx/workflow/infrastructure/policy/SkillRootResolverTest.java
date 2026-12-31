@@ -2,6 +2,7 @@ package com.summit.lx.workflow.infrastructure.policy;
 
 import com.summit.lx.user_configs.application.service.SettingsProvider;
 import com.summit.lx.user_configs.application.vo.SettingsView;
+import com.summit.lx.workflow.infrastructure.config.SkillProperties;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -144,6 +145,67 @@ class SkillRootResolverTest {
 
         assertEquals(List.of(bundled.toAbsolutePath().normalize()),
                 new SkillRootResolver(bundled.toString(), installation.toString(), null).roots());
+    }
+
+    @Test
+    @DisplayName("第三方技能目录存在：排在用户目录之后、随包内置之前")
+    void agentsSkillsDirectoryFollowsTheUserDirectory() throws Exception {
+        Path user = tempDir.resolve("user-skill");
+        Path installation = tempDir.resolve("LX");
+        Path bundled = Files.createDirectories(installation.resolve("resources/skills"));
+        Path agents = Files.createDirectories(tempDir.resolve(".agents/skills"));
+
+        assertEquals(List.of(user.toAbsolutePath().normalize(), agents.toAbsolutePath().normalize(),
+                        bundled.toAbsolutePath().normalize()),
+                new SkillRootResolver(new SkillProperties(user.toString(), agents.toString()), installation.toString(), null).roots(),
+                "它也是用户级目录：同名技能可逐条覆盖内置那几条");
+    }
+
+    @Test
+    @DisplayName("第三方技能目录不存在：不参与、也不替它创建")
+    void absentAgentsSkillsDirectoryStaysOutAndIsNotCreated() {
+        Path user = tempDir.resolve("user-skill");
+        Path agents = tempDir.resolve(".agents/skills");
+
+        assertEquals(List.of(user.toAbsolutePath().normalize()),
+                new SkillRootResolver(new SkillProperties(user.toString(), agents.toString()), null, null).roots());
+        assertFalse(Files.exists(agents), "那棵目录归第三方工具管，本应用不替它建");
+    }
+
+    @Test
+    @DisplayName("置空即关闭：第三方目录是内容不是开关，不随它继续生效")
+    void agentsDirectoryDoesNotKeepSkillEnabledWhenTheSwitchIsOff() throws Exception {
+        Path agents = Files.createDirectories(tempDir.resolve(".agents/skills"));
+
+        assertEquals(List.of(), new SkillRootResolver(new SkillProperties("", agents.toString()), null, null).roots(),
+                "用户目录置空是显式开关，第三方目录跟着不生效");
+    }
+
+    @Test
+    @DisplayName("第三方目录与用户目录指到同一棵：不重复列出")
+    void agentsDirectoryEqualToTheUserDirectoryIsListedOnce() throws Exception {
+        Path user = Files.createDirectories(tempDir.resolve("user-skill"));
+
+        assertEquals(List.of(user.toAbsolutePath().normalize()),
+                new SkillRootResolver(new SkillProperties(user.toString(), user.toString()), null, null).roots());
+    }
+
+    @Test
+    @DisplayName("第三方目录运行期新建或删除：下一次解析就跟着变，不需要重启")
+    void agentsDirectoryAppearingAndDisappearingTakesEffectOnTheNextResolution() throws Exception {
+        Path user = tempDir.resolve("user-skill");
+        Path agents = tempDir.resolve(".agents/skills");
+        SkillRootResolver resolver = new SkillRootResolver(new SkillProperties(user.toString(), agents.toString()), null, null);
+
+        assertEquals(List.of(user.toAbsolutePath().normalize()), resolver.roots());
+
+        Files.createDirectories(agents);
+        assertEquals(List.of(user.toAbsolutePath().normalize(), agents.toAbsolutePath().normalize()), resolver.roots(),
+                "装完第三方工具目录才出现，不重启也该看到");
+
+        Files.delete(agents);
+        assertEquals(List.of(user.toAbsolutePath().normalize()), resolver.roots(),
+                "目录被删后不能再交出去，否则框架加载器直接抦错");
     }
 
     private static SettingsProvider settingsWith(String skillDir) {

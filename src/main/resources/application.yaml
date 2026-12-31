@@ -137,10 +137,12 @@ lingxi:
   # Skill 根目录的缺省值：真源在设置页（user_configs.skill_dir），改完立即生效（不需要重启）。
   # 框架递归查找其下的 SKILL.md，把 name/description/入口路径渲染进系统提示词，
   # 模型再用 read_skill 读取正文与引用资源。启动时目录不存在会被自动创建。
-  # 随包内置技能目录（安装目录 resources/skills，开发态仓库 skills/）自动排在它后面，
-  # 同名技能由靠前的用户目录胜出；置空（skill.dir: ""）即关闭 Skill 能力，随包那棵也一并不生效。
+  # 第三方技能目录（agents-dir，npx skills / ego 挂载都在 ~/.agents/skills）存在时排在用户目录之后；
+  # 随包内置技能目录（安装目录 resources/skills，开发态仓库 skills/）自动排在最后，
+  # 同名技能由靠前的根胜出；置空（skill.dir: ""）即关闭 Skill 能力，其余两棵也一并不生效。
   skill:
     dir: ${lingxi.home}/skill
+    agents-dir: ${user.home}/.agents/skills
   # Git 工作树根目录的缺省值：真源在设置页（settings.json 的 git.worktreePath），设置页没写时用它。
   # 新工作树落在 <该目录>/<仓库目录名>/lx_<仓库目录名>_HHmm。
   git:
