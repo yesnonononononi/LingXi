@@ -392,7 +392,7 @@ export function installTauriMainBridge(): void {
     platform: 'win32',
     customTitleBar: true,
     onFileDrop: (callback) => subscribeTauriEvent<FileDropEvent>('file-drop', callback),
-    authToken: (baseUrl: string) => invoke<string | null>(SHELL_CMD.remoteAuthToken, {baseUrl}),
+    authToken: (baseUrl: string) => invoke<RemoteAuthRenewal>(SHELL_CMD.remoteAuthToken, {baseUrl}),
     renewRemoteToken: (baseUrl: string) => invoke<RemoteAuthRenewal>(SHELL_CMD.remoteAuthRenew, {baseUrl}),
     claimRemoteBackend: (baseUrl: string) =>
       invoke<RemoteBackendEntry | null>(SHELL_CMD.remoteClaimBackend, {baseUrl}),

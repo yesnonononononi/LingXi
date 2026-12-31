@@ -446,7 +446,7 @@ async fn remote_auth_token(
     webview: Webview,
     state: State<'_, AppState>,
     base_url: String,
-) -> Result<Option<String>, String> {
+) -> Result<RemoteAuthRenewal, String> {
     ensure_main(&webview)?;
     Ok(state.remote_identity.auth_token(&base_url).await)
 }

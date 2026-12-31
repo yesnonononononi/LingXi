@@ -2,7 +2,7 @@
  * 渲染层的远程接入凭证缓存。
  *
  * <p>后端对包括回环在内的所有请求统一鉴权，因此每个请求都要带 Bearer。凭证由主进程用本机设备私钥换出
- * （见 `src-tauri/src/remote_identity.rs`），渲染层只能经 IPC 取用。</p>
+ * （见 `src-tauri/src/identity.rs`），渲染层只能经 IPC 取用。</p>
  *
  * <p><b>寻址用的是「后端真实 origin」而不是请求基址</b>：开发态请求走 Vite 代理，请求基址是空串，
  * 而凭证按后端 origin 记账 —— 拿空串去查凭证必然查不到，表现就是全站 401。</p>
@@ -23,8 +23,6 @@ import {requestRemotePairing} from '../composables/useRemotePairing';
 
 const token = shallowRef<string | null>(null);
 let pending: Promise<string | null> | null = null;
-/** 首次启动只尝试自举一次：失败后交给 401 分支，不在每个请求上反复发握手。 */
-let bootstrapAttempted = false;
 
 /**
  * 一次握手的失败原因：code 机器可读，message 是主进程给的说明。
@@ -76,21 +74,17 @@ export function loadApiToken(): Promise<string | null> {
   }
   // 凭证按后端真实 origin 寻址：开发态请求走 Vite 代理，请求基址是空串。
   const baseUrl = resolveBackendOrigin();
-  const renew = api?.renewRemoteToken;
   pending = (async () => {
-    const value = await readToken(baseUrl).catch(() => null);
-    if (value) {
-      token.value = value;
+    const outcome = await readToken(baseUrl).catch(() => null);
+    if (outcome?.token) {
+      token.value = outcome.token;
       authFailure.value = null;
-      return value;
+      return outcome.token;
     }
-    // 首次启动没有凭证：本机后端可直接用状态目录里的接入码自举，
-    // 远端后端会在此报 NOT_PAIRED，等待用户填写接入码。
-    if (!bootstrapAttempted && renew) {
-      bootstrapAttempted = true;
-      return absorbRenewal(await renew(baseUrl).catch(() => null));
-    }
+    // 主进程已把原因带回来（尚未接入 / 后端不可达 / 身份已变化），这里直接采信：
+    // 再自己发一次续期只会把一次核对放大成两次，还多等一个握手超时。
     token.value = null;
+    authFailure.value = outcome?.failure ?? null;
     return null;
   })().finally(() => {
     pending = null;
@@ -146,8 +140,8 @@ export async function authFetchFor(
   const resolveToken = async (forceRefresh: boolean): Promise<string | null> => {
     if (!api) return null;
     if (!forceRefresh && api.authToken) {
-      const cached = await api.authToken(origin).catch(() => null);
-      if (cached) return cached;
+      const outcome = await api.authToken(origin).catch(() => null);
+      return outcome?.token ?? null;
     }
     if (api.renewRemoteToken) {
       const renewed = await api.renewRemoteToken(origin).catch(() => null);
@@ -198,12 +192,10 @@ export async function refreshApiToken(): Promise<boolean> {
   resetApiToken();
   const api = typeof window === 'undefined' ? undefined : window.desktopAPI;
   const renew = api?.renewRemoteToken;
-  if (renew) {
-    // 握手失败（未接入、后端身份变化、后端不可达）不改变结果：调用方按既有的 401 分支处理。
-    absorbRenewal(await renew(resolveBackendOrigin()).catch(() => null));
-  }
-  const fresh = await loadApiToken();
-  return Boolean(fresh) && fresh !== previous;
+  if (!renew) return false;
+  // 握手失败（未接入、后端身份变化、后端不可达）不改变结果：调用方按既有的 401 分支处理。
+  absorbRenewal(await renew(resolveBackendOrigin()).catch(() => null));
+  return Boolean(token.value) && token.value !== previous;
 }
 
 /** 地址里已有的凭证参数：数据层拼过一次后渲染层再拼，必须替换而不是叠加第二个。 */

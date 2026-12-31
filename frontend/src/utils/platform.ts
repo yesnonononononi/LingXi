@@ -277,9 +277,11 @@ export interface DesktopAPI {
   /**
    * 远程接入凭证（Bearer token），按后端地址取。
    *
-   * <p>null 表示这台后端尚未接入或凭证已过期，不是「没有权限」。</p>
+   * <p>与 {@link renewRemoteToken} 同一形态：取不到时把机器可读原因一并带回（未接入 / 后端不可达 /
+   * 身份已变化），渲染层据此决定是重新接入还是等后端恢复。台账里记的缓存凭证只有在当前这个地址
+   * 后面确实是那台后端时才会发出来。</p>
    */
-  authToken?: (baseUrl: string) => Promise<string | null>;
+  authToken?: (baseUrl: string) => Promise<RemoteAuthRenewal>;
   /** 强制重新握手换一张凭证；失败原因（NOT_PAIRED / IDENTITY_CHANGED 等）随结果回传。 */
   renewRemoteToken?: (baseUrl: string) => Promise<RemoteAuthRenewal>;
   /**

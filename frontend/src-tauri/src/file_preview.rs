@@ -282,7 +282,7 @@ impl FilePreviewManager {
         base: &str,
         endpoint: &str,
     ) -> Result<T, String> {
-        let token = self.remote_identity.auth_token(base).await;
+        let token = self.remote_identity.auth_token(base).await.token;
         let mut req = self.client.get(format!("{base}{endpoint}"));
         if let Some(tok) = token {
             req = req.header("Authorization", format!("Bearer {tok}"));
@@ -833,7 +833,7 @@ impl FilePreviewManager {
             .map_err(|_| "后端地址无效".to_string())?
             .origin()
             .ascii_serialization();
-        let token = self.remote_identity.auth_token(&base).await;
+        let token = self.remote_identity.auth_token(&base).await.token;
         let url = format!("{base}/session/{sid}/attachments/{att_id}/download");
         let mut http_req = self.client.get(&url);
         if let Some(tok) = token {

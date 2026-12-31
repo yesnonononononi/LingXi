@@ -27,6 +27,10 @@ const BACKEND_TIMEOUT: Duration = Duration::from_secs(15);
 const CLAIM_TIMEOUT: Duration = Duration::from_secs(3);
 /// 缓存凭证交出去前的身份核对超时：本地转发端口会被别的隧道复用，后端也会被重建。
 const TOKEN_PROBE_TIMEOUT: Duration = Duration::from_secs(3);
+/// 身份核对结论的复用窗口：文件预览这类宿主路径每次取凭证都会走到这里，不能每次打一轮网络。
+const IDENTITY_PROBE_TTL: Duration = Duration::from_secs(30);
+/// 失败结论只压一小会儿：突发请求能被合并掉，但紧接着的重试不该被上一次失败钉死。
+const IDENTITY_PROBE_FAILURE_TTL: Duration = Duration::from_secs(5);
 const IDENTITY_CHANGED_MSG: &str = "后端身份已变化（实例标识或签署密钥指纹不符），可能是后端被重建，也可能是有人在冒充。确认无误后请删除该后端的记录并重新接入。";
 /// 设备展示名上限：与后端 `RemoteDeviceService.normalizeName` 同口径（32 个字符，按 Unicode 码点计）。
 const MAX_DEVICE_NAME_CHARS: usize = 32;
@@ -111,6 +115,25 @@ pub struct RemoteAuthRenewal {
     pub failure: Option<RemoteAuthFailure>,
 }
 
+impl From<IdentityError> for RemoteAuthRenewal {
+    fn from(err: IdentityError) -> Self {
+        Self {
+            token: None,
+            failure: Some(RemoteAuthFailure {
+                code: err.code.to_string(),
+                message: err.message,
+            }),
+        }
+    }
+}
+
+/// 一次身份核对结论；{@code failure} 为空表示核对通过。
+#[derive(Clone)]
+struct ProbeMemo {
+    checked_at: Instant,
+    failure: Option<(&'static str, String)>,
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct ApiEnvelope<T> {
@@ -178,6 +201,8 @@ pub struct RemoteIdentity {
     client: reqwest::Client,
     identity_cache: Mutex<Option<StoredIdentity>>,
     backends_lock: Mutex<()>,
+    /// 身份核对结论，按「地址 + 记录身份」记忆；台账一变就整张作废。
+    probe_cache: Mutex<HashMap<String, ProbeMemo>>,
 }
 
 impl RemoteIdentity {
@@ -194,6 +219,7 @@ impl RemoteIdentity {
             client,
             identity_cache: Mutex::new(None),
             backends_lock: Mutex::new(()),
+            probe_cache: Mutex::new(HashMap::new()),
         }
     }
 
@@ -294,6 +320,8 @@ impl RemoteIdentity {
         let mut entries = self.read_backends_unlocked()?;
         let out = mutate(&mut entries);
         self.write_backends(&entries)?;
+        // 台账变了（改址、重新接入、移除）：旧的核对结论一律作废
+        self.probe_cache.lock().unwrap().clear();
         Ok(out)
     }
 
@@ -310,6 +338,11 @@ impl RemoteIdentity {
 
     fn find_entry(&self, base_url: &str) -> Result<Option<RemoteBackendEntry>, IdentityError> {
         let base = normalize_base(base_url)?;
+        self.find_entry_by_base(&base)
+    }
+
+    /// 按已归一化的地址查记录：已经归一过地址的调用方用它，省一次重复解析。
+    fn find_entry_by_base(&self, base: &str) -> Result<Option<RemoteBackendEntry>, IdentityError> {
         Ok(self.read_backends()?.into_iter().find(|e| e.base_url == base))
     }
 
@@ -447,23 +480,74 @@ impl RemoteIdentity {
         self.read_local_bootstrap_code()
     }
 
-    /// 获取可用凭证（若本地无缓存则自动尝试握手或本机接入码自动接入）。
+    /// 缓存凭证交出前核对「这个地址后面还是不是记录里那台」。
     ///
-    /// <p>缓存凭证先核对后端身份再交出去：本地转发端口会被别的隧道复用，后端也可能被重建，
-    /// 拿一张对不上号的旧凭证去请求，渲染层只会看到一片 401 或连接失败。</p>
-    pub async fn auth_token(&self, base_url: &str) -> Option<String> {
-        if let Ok(base) = normalize_base(base_url) {
-            if let Ok(Some(entry)) = self.find_entry(&base) {
-                if let Some(tok) = self.read_valid_token(&entry.instance_id) {
-                    let matched = self
-                        .verify_backend(&base, Some(&entry), TOKEN_PROBE_TIMEOUT)
-                        .await
-                        .is_ok();
-                    return matched.then_some(tok);
-                }
+    /// <p>结论按「地址 + 记录身份」记忆一小段时间：同一会话里宿主有多条路径会重复取凭证
+    /// （文件预览、媒体地址、控制请求），逐个请求都打一轮 `/remote/identity` 划不来。</p>
+    async fn verify_cached(&self, base: &str, entry: &RemoteBackendEntry) -> Result<(), IdentityError> {
+        let key = format!("{base}\n{}\n{}", entry.instance_id, entry.fingerprint);
+        let memo = self.probe_cache.lock().unwrap().get(&key).cloned();
+        if let Some(memo) = memo {
+            let ttl = if memo.failure.is_some() {
+                IDENTITY_PROBE_FAILURE_TTL
+            } else {
+                IDENTITY_PROBE_TTL
+            };
+            if memo.checked_at.elapsed() < ttl {
+                return match memo.failure {
+                    None => Ok(()),
+                    Some((code, message)) => Err(IdentityError::new(code, message)),
+                };
             }
         }
-        self.ensure_token(base_url, false).await.ok()
+        let result = self
+            .verify_backend(base, Some(entry), TOKEN_PROBE_TIMEOUT)
+            .await
+            .map(|_| ());
+        let failure = match &result {
+            Ok(()) => None,
+            Err(err) => Some((err.code, err.message.clone())),
+        };
+        self.probe_cache.lock().unwrap().insert(
+            key,
+            ProbeMemo {
+                checked_at: Instant::now(),
+                failure,
+            },
+        );
+        result
+    }
+
+    /// 获取可用凭证：本地缓存的凭证先核对后端身份再交出去。
+    ///
+    /// <p>本地转发端口会被别的隧道复用，后端也可能被重建。核对不通过时把原因原样带回，
+    /// 而不是退化成「没有凭证」——调用方靠 {@code code} 区分未接入、不可达与身份变化。</p>
+    pub async fn auth_token(&self, base_url: &str) -> RemoteAuthRenewal {
+        let Ok(base) = normalize_base(base_url) else {
+            return IdentityError::new("INVALID_ARGUMENT", "后端地址格式非法").into();
+        };
+        match self.find_entry_by_base(&base) {
+            Ok(Some(entry)) => {
+                if let Some(tok) = self.read_valid_token(&entry.instance_id) {
+                    return match self.verify_cached(&base, &entry).await {
+                        Ok(()) => RemoteAuthRenewal {
+                            token: Some(tok),
+                            failure: None,
+                        },
+                        Err(err) => err.into(),
+                    };
+                }
+            }
+            Ok(None) => {}
+            Err(err) => return err.into(),
+        }
+        match self.ensure_token(base_url, false).await {
+            Ok(token) => RemoteAuthRenewal {
+                token: Some(token),
+                failure: None,
+            },
+            Err(err) => err.into(),
+        }
     }
 
     /// 认领地址：核对后端身份后，把已知后端记录里那台的 baseUrl 刷成新地址。
@@ -491,13 +575,7 @@ impl RemoteIdentity {
                 token: Some(token),
                 failure: None,
             },
-            Err(err) => RemoteAuthRenewal {
-                token: None,
-                failure: Some(RemoteAuthFailure {
-                    code: err.code.to_string(),
-                    message: err.message,
-                }),
-            },
+            Err(err) => err.into(),
         }
     }
 
@@ -1094,19 +1172,29 @@ mod tests {
         format!("http://127.0.0.1:{port}")
     }
 
-    /// 假后端：只应答 `/remote/identity`，把身份串原样吐回。
-    fn spawn_identity_server(instance_id: &'static str, fingerprint: &'static str) -> String {
+    /// 假后端：只应答 `/remote/identity`，把身份串原样吐回；返回地址与收到的请求首行。
+    fn spawn_identity_server(
+        instance_id: &'static str,
+        fingerprint: &'static str,
+    ) -> (String, std::sync::Arc<Mutex<Vec<String>>>) {
         use std::io::{Read, Write};
+        use std::sync::Arc;
 
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("绑定假后端端口");
         let base = format!(
             "http://127.0.0.1:{}",
             listener.local_addr().expect("读取端口").port()
         );
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let recorded = Arc::clone(&seen);
         std::thread::spawn(move || {
-            for mut stream in listener.incoming().flatten() {
+            // 有界接客：测试进程不会为了一个不会关闭的监听线程一直挂着
+            for mut stream in listener.incoming().flatten().take(8) {
                 let mut buf = [0u8; 2048];
-                let _ = stream.read(&mut buf);
+                let read = stream.read(&mut buf).unwrap_or(0);
+                let request = String::from_utf8_lossy(&buf[..read]);
+                let first_line = request.lines().next().unwrap_or_default().to_string();
+                recorded.lock().unwrap().push(first_line);
                 let body = format!(
                     "{{\"code\":1,\"data\":{{\"instanceId\":\"{instance_id}\",\"fingerprint\":\"{fingerprint}\"}}}}"
                 );
@@ -1119,7 +1207,7 @@ mod tests {
                 let _ = stream.flush();
             }
         });
-        base
+        (base, seen)
     }
 
     #[test]
@@ -1133,9 +1221,13 @@ mod tests {
             .write_token("inst-dead", "cached-token", 3600)
             .expect("写入缓存凭证");
 
-        assert!(
-            tauri::async_runtime::block_on(identity.auth_token(&base)).is_none(),
-            "后端连不上时不得把缓存凭证交出去"
+        let out = tauri::async_runtime::block_on(identity.auth_token(&base));
+
+        assert!(out.token.is_none(), "后端连不上时不得把缓存凭证交出去");
+        assert_eq!(
+            out.failure.map(|f| f.code).as_deref(),
+            Some("BACKEND_UNREACHABLE"),
+            "失败原因要原样带回，不能退化成「没有凭证」"
         );
         let _ = fs::remove_dir_all(&dir);
     }
@@ -1143,7 +1235,7 @@ mod tests {
     #[test]
     fn cached_token_is_handed_out_only_when_backend_identity_matches() {
         let (identity, dir) = identity_in_temp_dir("token-identity");
-        let base = spawn_identity_server("inst-live", "SHA256:live");
+        let (base, requests) = spawn_identity_server("inst-live", "SHA256:live");
         identity
             .write_token("inst-live", "cached-token", 3600)
             .expect("写入缓存凭证");
@@ -1151,20 +1243,54 @@ mod tests {
             .write_backends(&[test_entry(&base, "inst-live", "SHA256:live")])
             .expect("写入后端清单");
 
-        assert_eq!(
-            tauri::async_runtime::block_on(identity.auth_token(&base)).as_deref(),
-            Some("cached-token"),
-            "身份对得上时照旧交缓存凭证"
+        let out = tauri::async_runtime::block_on(identity.auth_token(&base));
+        assert_eq!(out.token.as_deref(), Some("cached-token"), "身份对得上时照旧交缓存凭证");
+        assert!(out.failure.is_none());
+        assert!(
+            requests.lock().unwrap()[0].starts_with("GET /remote/identity "),
+            "核对必须真的问 /remote/identity"
         );
 
         // 端口后面换了另一台后端（隧道端口被复用、后端被重建）：旧凭证不能再交出去
         identity
             .write_backends(&[test_entry(&base, "inst-live", "SHA256:rebuilt")])
             .expect("改写后端清单");
+        let rebuilt = tauri::async_runtime::block_on(identity.auth_token(&base));
+        assert!(rebuilt.token.is_none(), "指纹对不上时不得把缓存凭证交出去");
+        assert_eq!(rebuilt.failure.map(|f| f.code).as_deref(), Some("IDENTITY_CHANGED"));
+
+        identity
+            .write_token("inst-other", "other-token", 3600)
+            .expect("写入另一台后端的缓存凭证");
+        identity
+            .write_backends(&[test_entry(&base, "inst-other", "SHA256:live")])
+            .expect("改写后端清单");
+        let other = tauri::async_runtime::block_on(identity.auth_token(&base));
+        assert!(other.token.is_none(), "实例标识对不上时不得把缓存凭证交出去");
+        assert_eq!(other.failure.map(|f| f.code).as_deref(), Some("IDENTITY_CHANGED"));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn identity_probe_is_reused_within_ttl() {
+        let (identity, dir) = identity_in_temp_dir("token-probe-memo");
+        let (base, requests) = spawn_identity_server("inst-memo", "SHA256:memo");
+        identity
+            .write_token("inst-memo", "cached-token", 3600)
+            .expect("写入缓存凭证");
+        identity
+            .write_backends(&[test_entry(&base, "inst-memo", "SHA256:memo")])
+            .expect("写入后端清单");
+
+        for _ in 0..3 {
+            let out = tauri::async_runtime::block_on(identity.auth_token(&base));
+            assert_eq!(out.token.as_deref(), Some("cached-token"));
+        }
+
         assert_eq!(
-            tauri::async_runtime::block_on(identity.auth_token(&base)),
-            None,
-            "指纹对不上时不得把缓存凭证交出去"
+            requests.lock().unwrap().len(),
+            1,
+            "核对结论要在 TTL 内复用：文件预览这类路径每次取凭证都会走到这里"
         );
         let _ = fs::remove_dir_all(&dir);
     }

@@ -49,7 +49,7 @@ function stubDesktop(
     desktopAPI: {
       defaultBackendOrigin: 'http://localhost:8088',
       claimRemoteBackend: claim,
-      authToken: async () => options.authToken ?? null,
+      authToken: async () => ({token: options.authToken ?? null, failure: null}),
       reloadPage: async () => {
         events.push('reload');
         return true;
@@ -131,7 +131,7 @@ test('RB-5 一次切换在途时忽略后续切换：认领不重复发起，地
 
   assert.deepEqual(claims, ['http://127.0.0.1:50011'], '第二次切换必须被并发判据拦住');
   pending.shift()?.();
-  await Promise.all([first, second]);
+  assert.deepEqual(await Promise.all([first, second]), [true, false], '并发闸要么真的切了、要么直接放弃');
   assert.deepEqual(trace.events, ['storage:http://127.0.0.1:50011', 'reload']);
 });
 
