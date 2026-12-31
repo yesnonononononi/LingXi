@@ -175,6 +175,8 @@ export interface CodeDefinitionRequest {
   symbol?: string;
   importHints?: string[];
   directImportPath?: string;
+  /** 光标处符号是否处于调用形态（后紧跟 `(`），用于优先匹配函数/方法定义。 */
+  isCall?: boolean;
 }
 
 /** 单条代码定义候选结果。 */

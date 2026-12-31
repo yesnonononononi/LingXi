@@ -23,6 +23,10 @@ export type CodeJumpTarget =
       readonly symbol: string;
       readonly from: number;
       readonly to: number;
+      /** 成员调用左侧的接收者标识符（如 `scanner.scan()` 中的 `scanner`；不含 `this`/`self`/`super`）。 */
+      readonly receiver?: string;
+      /** 符号后是否紧跟调用括号（如 `scan()`、`foo<T>()`）。 */
+      readonly isCall?: boolean;
     };
 
 export interface LocalDefinitionHit {
@@ -56,11 +60,9 @@ const KEYWORDS = new Set([
 
 const isIdentChar = (ch: string): boolean => /[A-Za-z0-9_$]/.test(ch);
 
-const extOf = (fileName: string): string => {
-  const base = fileName.trim().toLowerCase().split(/[\\/]/).pop() ?? '';
-  const dot = base.lastIndexOf('.');
-  return dot > 0 ? base.slice(dot + 1) : '';
-};
+const SELF_RECEIVERS = new Set(['this', 'super', 'self', 'Self', 'cls']);
+
+const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
  * 若光标落在导入路径字符串中（如 `import ... from './foo'`、`require('./bar')`、
@@ -99,9 +101,119 @@ const matchImportStringAt = (
 };
 
 /**
- * 从当前文件中抽取与目标符号关联的导入路径提示（相对路径、Java/Python 包路径、Rust 模块路径等）。
+ * 用 3 条跨语言通用声明形态反查接收者变量的显式类型名（首字母大写，无语言分支）：
+ * 1. 前置类型：`TypeName receiver`（如 `private final LocalAcpAgentScanner scanner;`）
+ * 2. 后置类型：`receiver: TypeName`（如 `scanner: LocalAcpAgentScanner` / `scanner: &LocalAcpAgentScanner`）
+ * 3. 构造赋值：`receiver = new TypeName(` / `receiver = TypeName(`
  */
-export function extractImportHints(docText: string, symbol: string, fileName: string): string[] {
+export function inferReceiverTypes(docText: string, receiver: string): string[] {
+  if (!docText || !receiver || SELF_RECEIVERS.has(receiver)) return [];
+  const escaped = escapeRegExp(receiver);
+  const found: string[] = [];
+  const seen = new Set<string>();
+  const add = (name: string | undefined): void => {
+    if (!name || KEYWORDS.has(name) || seen.has(name)) return;
+    seen.add(name);
+    found.push(name);
+  };
+
+  const leadingTypeRe = new RegExp(`(?:^|[\\s(,;])([A-Z][A-Za-z0-9_]*)(?:<[^>\\r\\n]+>)?\\s+${escaped}\\b`, 'gm');
+  for (const match of docText.matchAll(leadingTypeRe)) add(match[1]);
+
+  const trailingTypeRe = new RegExp(
+    `\\b${escaped}\\s*:\\s*(?:(?:readonly|mut|ref|in|out)\\s+|&|\\*|\\?)*([A-Z][A-Za-z0-9_]*)`,
+    'g',
+  );
+  for (const match of docText.matchAll(trailingTypeRe)) add(match[1]);
+
+  const ctorAssignRe = new RegExp(
+    `\\b${escaped}\\s*=\\s*(?:new\\s+)?([A-Z][A-Za-z0-9_]*)\\s*(?:<[^>\\r\\n]+>)?\\s*\\(`,
+    'g',
+  );
+  for (const match of docText.matchAll(ctorAssignRe)) add(match[1]);
+
+  return found;
+}
+
+const collectImportHintsForName = (docText: string, name: string, add: (value: string) => void): void => {
+  const escaped = escapeRegExp(name);
+  const wordRe = new RegExp(`\\b${escaped}\\b`);
+
+  // 1. 模块路径带引号导入：`import ... from '...'` / `export ... from '...'` / `require('...')`
+  // 子句不允许跨语句：否则 `export const X = 1;` 会拿后面 import 的模块当成 X 的提示
+  const quotedImportRe = /(?:import|export)\s+(?:type\s+)?([^;]*?)\s+from\s+['"]([^'"\r\n]+)['"]/g;
+  for (const match of docText.matchAll(quotedImportRe)) {
+    if (wordRe.test(match[1] ?? '') && match[2]) add(match[2]);
+  }
+  const requireRe = new RegExp(`\\b${escaped}\\b[^\\n]*require\\s*\\(\\s*['"]([^'"\\r\\n]+)['"]\\s*\\)`, 'g');
+  for (const match of docText.matchAll(requireRe)) {
+    if (match[1]) add(match[1]);
+  }
+
+  // 2. 点分包路径导入：`import a.b.Name;` / `import static a.b.Type.Name;` / `import a.b.*;` + 同包
+  const wildcards: string[] = [];
+  for (const line of docText.split('\n')) {
+    const trimmed = line.trim();
+    const m = /^import\s+(?:static\s+)?([A-Za-z0-9_.*]+)\s*;?$/.exec(trimmed);
+    if (!m) continue;
+    const target = m[1];
+    if (target.endsWith(`.${name}`)) {
+      add(target);
+      if (trimmed.startsWith('import static ')) {
+        const parent = target.slice(0, target.lastIndexOf('.'));
+        if (parent) add(parent);
+      }
+    } else if (target.endsWith('.*')) {
+      wildcards.push(`${target.slice(0, -1)}${name}`);
+    }
+  }
+  const pkgMatch = /^\s*package\s+([A-Za-z0-9_.]+)\s*;?/m.exec(docText);
+  if (pkgMatch?.[1]) add(`${pkgMatch[1]}.${name}`);
+  for (const wc of wildcards) add(wc);
+
+  // 3. `from pkg.mod import Name` / `from .mod import Name`
+  const fromImportRe = /^\s*from\s+(\.*[\w.]*)\s+import\s+([^\r\n#]+)/gm;
+  for (const match of docText.matchAll(fromImportRe)) {
+    const mod = match[1] ?? '';
+    const imported = match[2] ?? '';
+    if (!wordRe.test(imported)) continue;
+    if (mod.startsWith('.')) {
+      const dots = mod.match(/^\.+/)?.[0].length ?? 1;
+      const rest = mod.slice(dots).replace(/\./g, '/');
+      const prefix = dots === 1 ? './' : '../'.repeat(dots - 1);
+      add(rest ? `${prefix}${rest}` : `${prefix}${name}`);
+    } else if (mod) {
+      add(mod.replace(/\./g, '/'));
+    }
+  }
+
+  // 4. `use crate::foo::Name;` / `use crate::foo::{Name, ...};` / `mod Name;`
+  const useRe = /^\s*(?:pub\s+)?use\s+((?:crate|super|self)::[^;\r\n]+);/gm;
+  for (const match of docText.matchAll(useRe)) {
+    const spec = match[1] ?? '';
+    if (!wordRe.test(spec)) continue;
+    const brace = spec.indexOf('{');
+    add(brace >= 0 ? spec.slice(0, brace).replace(/::$/, '') : spec);
+  }
+  const modRe = new RegExp(`^\\s*(?:pub(?:\\([^)]*\\))?\\s+)?mod\\s+${escaped}\\s*;`, 'm');
+  if (modRe.test(docText)) add(`./${name}`);
+
+  // 5. `#include "local.h"`
+  const incRe = /^\s*#include\s+"([^"\r\n]+)"/gm;
+  for (const match of docText.matchAll(incRe)) {
+    if (match[1]) add(match[1].startsWith('.') ? match[1] : `./${match[1]}`);
+  }
+};
+
+/**
+ * 从当前文件中抽取与目标符号（或其接收者类型）关联的导入路径提示。
+ */
+export function extractImportHints(
+  docText: string,
+  symbol: string,
+  _fileName?: string,
+  receiver?: string,
+): string[] {
   if (!symbol || !docText) return [];
   const hints: string[] = [];
   const seen = new Set<string>();
@@ -112,98 +224,14 @@ export function extractImportHints(docText: string, symbol: string, fileName: st
     hints.push(clean);
   };
 
-  const ext = extOf(fileName);
-  const symEscaped = symbol.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const wordRe = new RegExp(`\\b${symEscaped}\\b`);
-
-  // 1. JS / TS / Vue: `import ... from '...'` 与 `export ... from '...'`（支持多行花括号）
-  // 子句不允许跨语句：否则 `export const X = 1;` 会拿后面 import 的模块当成 X 的提示
-  if (['ts', 'tsx', 'mts', 'cts', 'js', 'jsx', 'mjs', 'cjs', 'vue', 'svelte', 'astro', ''].includes(ext)) {
-    const importRe = /(?:import|export)\s+(?:type\s+)?([^;]*?)\s+from\s+['"]([^'"\r\n]+)['"]/g;
-    for (const match of docText.matchAll(importRe)) {
-      const clause = match[1] ?? '';
-      const modPath = match[2] ?? '';
-      if (wordRe.test(clause)) {
-        add(modPath);
-      }
+  // 若存在成员调用接收者（如 `scanner.scan()`），优先把接收者类型的导入路径排在最前
+  if (receiver) {
+    for (const typeName of inferReceiverTypes(docText, receiver)) {
+      collectImportHintsForName(docText, typeName, add);
     }
-    const requireRe = new RegExp(`\\b${symEscaped}\\b[^\\n]*require\\s*\\(\\s*['"]([^'"\\r\\n]+)['"]\\s*\\)`, 'g');
-    for (const match of docText.matchAll(requireRe)) {
-      if (match[1]) add(match[1]);
-    }
+    collectImportHintsForName(docText, receiver, add);
   }
-
-  // 2. Java / Kotlin: `import a.b.Symbol;` / `import static a.b.Type.Symbol;` / `import a.b.*;`
-  if (['java', 'kt', 'kts'].includes(ext)) {
-    const wildcards: string[] = [];
-    for (const line of docText.split('\n')) {
-      const trimmed = line.trim();
-      const m = /^import\s+(?:static\s+)?([A-Za-z0-9_.*]+)\s*;?$/.exec(trimmed);
-      if (!m) continue;
-      const target = m[1];
-      if (target.endsWith(`.${symbol}`)) {
-        add(target);
-        // static import 方法时同时把宿主类放进提示
-        if (trimmed.startsWith('import static ')) {
-          const parent = target.slice(0, target.lastIndexOf('.'));
-          if (parent) add(parent);
-        }
-      } else if (target.endsWith('.*')) {
-        wildcards.push(`${target.slice(0, -1)}${symbol}`);
-      }
-    }
-    // 同包类也作为高概率提示
-    const pkgMatch = /^\s*package\s+([A-Za-z0-9_.]+)\s*;?/m.exec(docText);
-    if (pkgMatch?.[1]) {
-      add(`${pkgMatch[1]}.${symbol}`);
-    }
-    for (const wc of wildcards) add(wc);
-  }
-
-  // 3. Python: `from pkg.mod import Symbol` / `from .mod import Symbol` / `import pkg.Symbol`
-  if (['py', 'pyi'].includes(ext)) {
-    const fromRe = /^\s*from\s+(\.*[\w.]*)\s+import\s+([^\r\n#]+)/gm;
-    for (const match of docText.matchAll(fromRe)) {
-      const mod = match[1] ?? '';
-      const imported = match[2] ?? '';
-      if (!wordRe.test(imported)) continue;
-      if (mod.startsWith('.')) {
-        const dots = mod.match(/^\.+/)?.[0].length ?? 1;
-        const rest = mod.slice(dots).replace(/\./g, '/');
-        const prefix = dots === 1 ? './' : '../'.repeat(dots - 1);
-        add(rest ? `${prefix}${rest}` : `${prefix}${symbol}`);
-      } else if (mod) {
-        add(mod.replace(/\./g, '/'));
-      }
-    }
-  }
-
-  // 4. Rust: `use crate::foo::Bar;` / `use crate::foo::{Bar, Baz};` / `mod foo;`
-  if (ext === 'rs') {
-    const useRe = /^\s*(?:pub\s+)?use\s+((?:crate|super|self)::[^;\r\n]+);/gm;
-    for (const match of docText.matchAll(useRe)) {
-      const spec = match[1] ?? '';
-      if (!wordRe.test(spec)) continue;
-      const brace = spec.indexOf('{');
-      if (brace >= 0) {
-        add(spec.slice(0, brace).replace(/::$/, ''));
-      } else {
-        add(spec);
-      }
-    }
-    const modRe = new RegExp(`^\\s*(?:pub(?:\\([^)]*\\))?\\s+)?mod\\s+${symEscaped}\\s*;`, 'm');
-    if (modRe.test(docText)) {
-      add(`./${symbol}`);
-    }
-  }
-
-  // 5. C / C++: `#include "local.h"`
-  if (['c', 'h', 'cc', 'cpp', 'cxx', 'hpp', 'hh'].includes(ext)) {
-    const incRe = /^\s*#include\s+"([^"\r\n]+)"/gm;
-    for (const match of docText.matchAll(incRe)) {
-      if (match[1]) add(match[1].startsWith('.') ? match[1] : `./${match[1]}`);
-    }
-  }
+  collectImportHintsForName(docText, symbol, add);
 
   return hints;
 }
@@ -238,11 +266,25 @@ export function extractCodeJumpTarget(
     return null;
   }
 
+  // 识别成员调用左侧接收者（`receiver.symbol` / `receiver::symbol` / `receiver->symbol`）
+  let receiver: string | undefined;
+  const beforeSym = lineText.slice(0, start).trimEnd();
+  const memberMatch = /([A-Za-z_$][A-Za-z0-9_$]*)\s*(?:\.|::|->)$/.exec(beforeSym);
+  if (memberMatch?.[1] && !SELF_RECEIVERS.has(memberMatch[1]) && !KEYWORDS.has(memberMatch[1])) {
+    receiver = memberMatch[1];
+  }
+
+  // 识别调用形态（`symbol(...)` / `symbol<T>(...)`）
+  const afterSym = lineText.slice(end).trimStart();
+  const isCall = afterSym.startsWith('(') || /^<[^>\r\n]+>\s*\(/.test(afterSym);
+
   return {
     kind: 'symbol',
     symbol,
     from: start,
     to: end,
+    ...(receiver ? { receiver } : {}),
+    ...(isCall ? { isCall: true } : {}),
   };
 }
 

@@ -891,7 +891,7 @@ const runGoToDefinition = async (pos: number, coords?: { x: number; y: number })
   const fromLine = view.state.doc.lineAt(pos).number;
   const label = target.kind === 'import' ? target.rawPath : target.symbol;
   const importHints = target.kind === 'symbol'
-    ? extractImportHints(docContent.value, target.symbol, fileName.value)
+    ? extractImportHints(docContent.value, target.symbol, fileName.value, target.receiver)
     : [];
   const anchor = coords ?? (() => {
     const c = view.coordsAtPos(pos);
@@ -908,8 +908,8 @@ const runGoToDefinition = async (pos: number, coords?: { x: number; y: number })
       }))
     : [];
 
-  // 无显式跨文件导入提示且当前文件已有定义：零 IPC 直接完成跳转
-  if (target.kind === 'symbol' && localHits.length > 0 && importHints.length === 0) {
+  // 无接收者、无显式跨文件导入提示且当前文件已有定义：零 IPC 直接完成跳转
+  if (target.kind === 'symbol' && !target.receiver && localHits.length > 0 && importHints.length === 0) {
     if (localHits.length === 1) {
       commitDefinitionHit(localHits[0], currentPath, fromLine);
     } else {
@@ -941,6 +941,7 @@ const runGoToDefinition = async (pos: number, coords?: { x: number; y: number })
         symbol: target.kind === 'symbol' ? target.symbol : '',
         importHints,
         directImportPath: target.kind === 'import' ? target.rawPath : undefined,
+        isCall: target.kind === 'symbol' ? Boolean(target.isCall) : false,
       });
       if (seq !== navSeq) return;
       if (res.ok) {

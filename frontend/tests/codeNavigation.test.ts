@@ -4,6 +4,7 @@ import {
   extractCodeJumpTarget,
   extractImportHints,
   findLocalDefinitions,
+  inferReceiverTypes,
   scoreDefinitionLine,
 } from '../src/utils/codeNavigation';
 
@@ -93,5 +94,44 @@ test('定义行权重与 Rust 侧共用同一组向量', () => {
   ];
   for (const [line, symbol, expected] of cases) {
     assert.equal(scoreDefinitionLine(line, symbol), expected, `${line} → ${symbol}`);
+  }
+});
+
+test('成员调用识别接收者与调用形态，并按通用声明形态反查类型导入提示', () => {
+  const javaDoc = [
+    'package com.summit.lx.acp.api;',
+    'import com.summit.lx.acp.application.LocalAcpAgentScanner;',
+    'public class AcpPeerController {',
+    '    private final LocalAcpAgentScanner scanner;',
+    '    public void discover() {',
+    '        scanner.scan();',
+    '    }',
+    '}',
+  ].join('\n');
+  const target = jumpAt(javaDoc, javaDoc.indexOf('scan()') + 2);
+  assert.equal(target?.kind, 'symbol');
+  if (target?.kind === 'symbol') {
+    assert.equal(target.symbol, 'scan');
+    assert.equal(target.receiver, 'scanner');
+    assert.equal(target.isCall, true);
+    assert.deepEqual(inferReceiverTypes(javaDoc, 'scanner'), ['LocalAcpAgentScanner']);
+    const hints = extractImportHints(javaDoc, target.symbol, 'AcpPeerController.java', target.receiver);
+    assert.equal(hints[0], 'com.summit.lx.acp.application.LocalAcpAgentScanner');
+  }
+
+  // 后置类型与构造赋值形态（TS / Rust / Python 等通用）
+  const tsDoc = "import { OrderRepo } from './repo';\nfunction f(repo: OrderRepo) { return repo.save(); }\n";
+  assert.deepEqual(inferReceiverTypes(tsDoc, 'repo'), ['OrderRepo']);
+  assert.deepEqual(extractImportHints(tsDoc, 'save', 'a.ts', 'repo'), ['./repo']);
+
+  const ctorDoc = 'const svc = new BillingClient();\nsvc.charge();\n';
+  assert.deepEqual(inferReceiverTypes(ctorDoc, 'svc'), ['BillingClient']);
+
+  // this.scan() 不把 this 当作外部接收者
+  const selfTarget = jumpAt('this.scan();', 6);
+  assert.equal(selfTarget?.kind, 'symbol');
+  if (selfTarget?.kind === 'symbol') {
+    assert.equal(selfTarget.receiver, undefined);
+    assert.equal(selfTarget.isCall, true);
   }
 });

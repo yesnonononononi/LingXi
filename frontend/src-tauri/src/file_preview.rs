@@ -770,14 +770,18 @@ impl FilePreviewManager {
         let symbol = req.symbol;
         let import_hints = req.import_hints;
         let direct_import_path = req.direct_import_path;
+        let is_call = req.is_call;
 
         match tokio::task::spawn_blocking(move || {
             crate::code_navigation::resolve_definitions_in_workspace(
-                &root,
-                &current_file,
-                &symbol,
-                &import_hints,
-                direct_import_path.as_deref(),
+                &crate::code_navigation::DefinitionQuery {
+                    workspace_root: &root,
+                    current_file: &current_file,
+                    symbol: &symbol,
+                    import_hints: &import_hints,
+                    direct_import_path: direct_import_path.as_deref(),
+                    is_call,
+                },
             )
         })
         .await
