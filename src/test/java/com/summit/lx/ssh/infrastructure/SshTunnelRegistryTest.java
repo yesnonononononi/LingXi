@@ -11,7 +11,10 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.IOException;
 import java.io.OutputStream;
+import java.net.InetSocketAddress;
+import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -47,7 +50,24 @@ class SshTunnelRegistryTest {
     }
 
     @Test
-    void sessionClosureEvictsItsTunnelEntry() throws Exception {
+    void sessionClosureEvictsItsTunnelEntryAndClosesThePort() throws Exception {
+        SshTarget target = startServer();
+        Path knownHosts = writtenKnownHosts(target);
+        int port = registry.open(KEY, target, knownHosts, 8088);
+        assertTrue(registry.holds(KEY), "刚打开的隧道必须挂在台账里");
+
+        // 对端把会话断掉，等价于隧道空闲到点后被断开的那次断线
+        for (AbstractSession session : server.getActiveSessions()) {
+            session.close(true);
+        }
+
+        assertTrue(evictedWithinFiveSeconds(), "会话结束后台账里的死条目必须被摘掉");
+        assertFalse(registry.holds(KEY));
+        assertTrue(refusesConnections(port), "转发端口也要跟着关掉");
+    }
+
+    /** 起一台只收公钥认证的假 sshd，返回它的目标描述。 */
+    private SshTarget startServer() throws Exception {
         KeyPairGenerator edGenerator = SecurityUtils.getKeyPairGenerator("Ed25519");
         KeyPair serverHostKey = edGenerator.generateKeyPair();
         KeyPair clientKey = edGenerator.generateKeyPair();
@@ -61,30 +81,36 @@ class SshTunnelRegistryTest {
         server.setKeyPairProvider(KeyPairProvider.wrap(serverHostKey));
         server.setPublickeyAuthenticator((username, key, session) -> true);
         server.start();
-
-        SshTarget target = new SshTarget("127.0.0.1", server.getPort(), "tunnel",
+        return new SshTarget("127.0.0.1", server.getPort(), "tunnel",
                 List.of(clientKeyFile.toString()), null);
+    }
+
+    private Path writtenKnownHosts(SshTarget target) throws Exception {
         Path knownHosts = workDir.resolve("known_hosts");
+        KeyPair hostKey = server.getKeyPairProvider().loadKeys(null).iterator().next();
         Files.writeString(knownHosts,
                 "[" + target.host() + "]:" + target.port() + " "
-                        + PublicKeyEntry.toString(serverHostKey.getPublic()) + "\n",
+                        + PublicKeyEntry.toString(hostKey.getPublic()) + "\n",
                 StandardCharsets.UTF_8);
-
-        registry.open(KEY, target, knownHosts, 8088);
-        assertTrue(registry.holds(KEY), "刚打开的隧道必须挂在台账里");
-
-        // 对端把会话断掉，等价于隧道空闲到点后被断开的那次断线
-        for (AbstractSession session : server.getActiveSessions()) {
-            session.close(true);
-        }
-
-        assertTrue(evictedWithinFiveSeconds(), "会话结束后台账里的死条目必须被摘掉");
-        assertFalse(registry.holds(KEY));
+        return knownHosts;
     }
 
     private boolean evictedWithinFiveSeconds() throws InterruptedException {
         for (int i = 0; i < 100; i++) {
             if (!registry.holds(KEY)) {
+                return true;
+            }
+            Thread.sleep(50);
+        }
+        return false;
+    }
+
+    /** 该端口现在是否拒连；等一小会儿让本地监听撤掉。 */
+    private static boolean refusesConnections(int port) throws InterruptedException {
+        for (int i = 0; i < 100; i++) {
+            try (Socket socket = new Socket()) {
+                socket.connect(new InetSocketAddress("127.0.0.1", port), 200);
+            } catch (IOException e) {
                 return true;
             }
             Thread.sleep(50);
