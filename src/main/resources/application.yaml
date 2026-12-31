@@ -180,17 +180,18 @@ lingxi:
     compact-target-percent: 75
     user:
       location: ${lingxi.home}/memory/user/memory.md
-      max-tokens: 3000
+      # 每轮恒定注入的用户长期记忆上限：注入时按行截断到该值，超限触发一次旁路精简；水位 1200 → 900。
+      max-tokens: 1200
     wiki:
       relative-location: .lingxi/memory/wiki
-      # 单篇 wiki 软上限与用户级记忆上限保持一致：超过高水位上限时在 write_wiki 回执里提醒主模型一次精简至低水位或按子域拆分，不触发旁路改写。
+      # 单篇 wiki 软上限：与用户长期记忆分档，各层自己限额；超过高水位时在 write_wiki 回执里提醒主模型一次精简至低水位或按子域拆分，不触发旁路改写。
       # 用户在设置里可以覆盖这两项（settings.json 的 wikiMaxTokens / wikiMaxEntries），设置行优先、这里只作缺省。
-      max-tokens: ${lingxi.memory.user.max-tokens:3000}
+      max-tokens: 3000
       # 目录篇数上限：系统提示词里最多列出多少篇，以及超过多少篇才在写入回执里提示合并。
       max-entries: 30
     agents:
-      # 项目公约注入上限：超出即按行截断，并在正文末尾告知模型已截断、剩余部分自行读文件。
-      max-tokens: 3000
+      # 项目公约注入上限：超出即按行截断，并在正文末尾告知模型已截断、剩余部分自行读文件；水位 800 → 600。
+      max-tokens: 800
     work:
       relative-location: .lingxi/memory/work
     distill:

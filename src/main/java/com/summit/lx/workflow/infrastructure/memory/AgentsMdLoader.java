@@ -37,7 +37,7 @@ public class AgentsMdLoader implements MemoryLoader {
     private final int maxTokens;
 
     public AgentsMdLoader(TokenEstimator tokenEstimator,
-                          @Value("${lingxi.memory.agents.max-tokens:3000}") int maxTokens) {
+                          @Value("${lingxi.memory.agents.max-tokens:800}") int maxTokens) {
         this.tokenEstimator = tokenEstimator;
         this.maxTokens = maxTokens;
     }
