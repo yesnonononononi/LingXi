@@ -118,7 +118,7 @@ const submit = async (approved: boolean) => {
           type="text"
           :disabled="isSubmitting || !canApprove"
           :placeholder="canApprove ? t('chat.approval.browserWaitPlaceholder') : (promptCard.unavailableReason || t('chat.approval.preparing'))"
-          class="flex-1 min-w-0 h-8 px-2.5 rounded-lg border text-xs bg-lx-field-bg text-lx-primary placeholder:text-lx-muted border-lx-border focus:outline-none focus:border-lx-border-strong disabled:opacity-60"
+          class="flex-1 min-w-0 h-8 px-2.5 rounded-lg text-xs bg-lx-field-bg text-lx-primary placeholder:text-lx-muted focus:outline-none disabled:opacity-60"
           @keydown.enter.prevent="submit(true)"
         />
         <button

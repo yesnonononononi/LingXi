@@ -264,7 +264,7 @@ void load();
 
         <fieldset v-else :disabled="busy" :class="[panel, 'sec-rise flex-1 min-h-0 flex flex-col overflow-hidden min-w-0']">
           <legend class="sr-only">{{ copy.rules }}</legend>
-          <form class="shrink-0 flex flex-wrap items-center gap-1.5 rounded-xl border border-lx-border bg-lx-canvas-subtle p-1.5 transition-colors focus-within:border-lx-border-strong focus-within:bg-lx-surface dark:bg-lx-surface-sunken dark:focus-within:bg-lx-surface" @submit.prevent="add">
+          <form class="shrink-0 flex flex-wrap items-center gap-1.5 rounded-xl bg-lx-canvas-subtle p-1.5 transition-colors focus-within:bg-lx-surface dark:bg-lx-surface-sunken dark:focus-within:bg-lx-surface" @submit.prevent="add">
             <div v-if="category === 'terminal'" class="w-28 shrink-0">
               <SettingsSelect id="security-match-type" data-testid="security-match-type" :label="copy.prefix" :model-value="matchType"
                 :options="[{ value: 'PREFIX', label: copy.prefix }, { value: 'PROGRAM', label: copy.program }]"

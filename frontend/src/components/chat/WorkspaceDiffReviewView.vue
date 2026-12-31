@@ -374,7 +374,7 @@ watch(
               v-model="searchQuery"
               type="search"
               :placeholder="t('filePreview.reviewFilterPlaceholder')"
-              class="h-7 w-full rounded-lg border border-lx-border bg-lx-field-bg pr-2 pl-7 text-lx-fs-sm text-lx-primary placeholder:text-lx-field-placeholder outline-none focus:border-lx-border-strong focus:outline-none"
+              class="h-7 w-full rounded-lg bg-lx-field-bg pr-2 pl-7 text-lx-fs-sm text-lx-primary placeholder:text-lx-field-placeholder outline-none focus:outline-none"
             />
           </div>
         </div>

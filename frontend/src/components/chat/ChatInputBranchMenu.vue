@@ -404,7 +404,7 @@ const submitCreate = (): void => {
                 name="new-branch"
                 autocomplete="off"
                 spellcheck="false"
-                class="h-7 min-w-0 flex-1 rounded-md border border-lx-border-subtle bg-transparent px-2 text-lx-fs-md text-lx-primary outline-none focus-visible:border-lx-accent"
+                class="h-7 min-w-0 flex-1 rounded-md bg-lx-field-bg px-2 text-lx-fs-md text-lx-primary outline-none"
                 :placeholder="t('chat.input.branchCreatePlaceholder')"
                 :aria-label="t('chat.input.branchCreate')"
                 @keydown.enter.prevent="submitCreate"

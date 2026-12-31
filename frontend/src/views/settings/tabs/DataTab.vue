@@ -510,7 +510,7 @@ const handleClearSessions = async () => {
             <label :class="rowTitle" for="profile-password">{{ t('settings.data.profilePasswordLabel') }}</label>
             <p :class="rowDesc">{{ t('settings.data.profilePasswordDesc') }}</p>
           </div>
-          <div class="flex h-7 w-[268px] shrink-0 items-center gap-1 rounded-full border border-lx-border-strong pl-3 pr-1.5">
+          <div class="flex h-7 w-[268px] shrink-0 items-center gap-1 rounded-full bg-lx-field-bg pl-3 pr-1.5">
             <LxInput
               id="profile-password"
               v-model="profilePassword"

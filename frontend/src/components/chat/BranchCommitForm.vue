@@ -140,7 +140,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="flex min-h-0 flex-1 flex-col p-2.5">
-    <div class="flex min-h-0 flex-1 rounded-lg border border-lx-border bg-lx-field-bg transition-colors focus-within:border-lx-border-strong">
+    <div class="flex min-h-0 flex-1 rounded-lg bg-lx-field-bg">
       <textarea
         v-model="commitMessage"
         data-testid="change-list-commit-input"
