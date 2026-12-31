@@ -1318,15 +1318,26 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
           </svg>
           <LxInput
             v-model="filesTreeKeyword"
-            type="search"
             data-testid="file-browser-filter"
             autocomplete="off"
             spellcheck="false"
-            variant="plain"
+            size="sm"
             class="files-page-filter-input"
             :placeholder="t('fileBrowser.filterPlaceholder')"
             :label="t('fileBrowser.filterPlaceholder')"
           />
+          <button
+            v-if="filesTreeKeyword"
+            type="button"
+            class="files-page-filter-clear"
+            :title="t('chat.sidebar.searchClear')"
+            :aria-label="t('chat.sidebar.searchClear')"
+            @click="filesTreeKeyword = ''"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
+            </svg>
+          </button>
         </div>
       </div>
       <div v-if="active" class="toolbar-actions">
@@ -1819,37 +1830,42 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
   height: 16px;
 }
 .files-page-filter {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 7px;
   width: min(240px, 100%);
-  min-width: 120px;
-  padding: 4px 10px;
-  border-radius: 9999px;
-  border: 1px solid var(--file-line);
-  background: var(--file-tab);
-}
-.files-page-filter:focus-within {
-  border-color: var(--file-focus);
+  min-width: 140px;
 }
 .files-page-filter-icon {
+  position: absolute;
+  left: 9px;
   width: 14px;
   height: 14px;
-  flex-shrink: 0;
+  pointer-events: none;
   color: var(--file-muted);
 }
 .files-page-filter-input {
-  flex: 1 1 auto;
-  min-width: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font-size: var(--lx-font-size-md, 13px);
-  outline: none;
+  width: 100%;
+  padding-left: 28px;
+  padding-right: 24px;
 }
-.files-page-filter-input::placeholder {
+.files-page-filter-clear {
+  position: absolute;
+  right: 4px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: 6px;
   color: var(--file-muted);
+}
+.files-page-filter-clear:hover {
+  color: var(--file-ink);
+}
+.files-page-filter-clear svg {
+  width: 12px;
+  height: 12px;
 }
 /* 内容预览区顶部的路径面包屑：中间目录可省略，末段文件名始终完整可见 */
 .file-breadcrumb {
