@@ -613,7 +613,7 @@ watch(
               v-if="compareMenuOpen"
               role="menu"
               data-testid="change-list-compare-menu"
-              class="absolute top-full right-0 z-40 mt-1 min-w-[186px] rounded-lx-md border border-lx-border bg-lx-popover-surface p-1 text-lx-popover-ink shadow-lx-3"
+              class="absolute top-full right-0 z-40 mt-1 min-w-[186px] rounded-lx-md border border-lx-border lx-material-popover p-1"
             >
               <button
                 v-for="refOpt in git.compareOptions.value"
@@ -821,7 +821,7 @@ watch(
                 v-if="commitMenuOpen"
                 role="menu"
                 data-testid="change-list-commit-menu"
-                class="absolute right-0 bottom-full z-40 mb-1.5 min-w-[164px] rounded-lx-md border border-lx-border bg-lx-popover-surface p-1 text-lx-popover-ink shadow-lx-3"
+                class="absolute right-0 bottom-full z-40 mb-1.5 min-w-[164px] rounded-lx-md border border-lx-border lx-material-popover p-1"
               >
                 <button
                   type="button"

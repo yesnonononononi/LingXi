@@ -98,6 +98,10 @@ test('浮层材质单一入口：已知浮层出口全部挂上 utility', () => 
     // 侧梁工作区树只留行内菜单一个出口，计数随之从 2 降到 1
     'components/chat/SidebarWorkspaceTree.vue': 1,
     'components/chat/TokenUsagePopover.vue': 1,
+    // 变更列表面板：比对基准菜单 + 提交上拉菜单各自挂一次浮层材质
+    'components/chat/TurnFileChangePanel.vue': 2,
+    // 分支评审视图：与变更列表面板同形的两个菜单
+    'components/chat/WorkspaceDiffReviewView.vue': 2,
     // 主面板 + 一级子菜单面板各自挂一次浮层材质
     'components/common/ActionMenu.vue': 2,
     // 同 ActionMenu：主面板 + 二级子菜单面板（ctx 复制子菜单）
