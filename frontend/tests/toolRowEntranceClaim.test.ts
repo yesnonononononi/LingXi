@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
-import {nextTick, reactive} from 'vue';
+import {nextTick, reactive, ref} from 'vue';
 import {cleanupMutantTemp, type MutationTable, readMutantSource, readMutationFlag} from './support/mutantSource';
 
 const requireCjs = createRequire(import.meta.url);
@@ -30,7 +30,9 @@ interface MemoryNode {
  *
  * <p>变异自检：`--mutation=remount-replays-entrance`（判据退回按轮次推导，行可无限次领取）、
  * `--mutation=initial-rows-animate`（初始行不预先登记，随外层展开的既有行也叠动画）、
- * `--mutation=turn-finished-animates`（不看轮次是否仍在跑，历史段展开也在播动画）。</p>
+ * `--mutation=turn-finished-animates`（不看轮次是否仍在跑，历史段展开也在播动画）、
+ * `--mutation=offscreen-arrival-animates`（到达帧不做过账，离屏到达的行滚进视口时补播）、
+ * `--mutation=follow-bottom-animates`（不管用户是否已上滑读历史，照发高度入场动画）。</p>
  */
 
 /** 被测源文件（相对前端根目录，供变异加载器读）。 */
@@ -38,15 +40,29 @@ const PROCESS_DETAILS = 'src/components/chat/ProcessDetails.vue';
 /** 同一个文件相对 `src/` 的路径（供 harness 挂载）。 */
 const PROCESS_DETAILS_MODULE = 'components/chat/ProcessDetails.vue';
 
+/** 到达过账块的源码锚点：每次数据到达的渲染帧结束后把已到达行记为已领过。 */
+const ARRIVAL_SETTLE_ANCHOR = [
+  'watch(',
+  "  () => props.items.map(item => item.id).join('|'),",
+  '  () => {',
+  '    for (const item of props.items) entranceClaimedRowIds.add(item.id);',
+  '  },',
+  "  {flush: 'post'},",
+  ');',
+].join('\n');
+
 const MUTATIONS: MutationTable = {
-  // 注回原缺陷：不登记已领过的行 → 每次重挂载都重播入场动画
+  // 注回原缺陷：不登记已领过的行，也不做到达帧过账 → 每次重挂载都重播入场动画
   'remount-replays-entrance': source => {
     const normalized = source.replace(/\r\n/g, '\n');
     const anchor = '  if (entranceClaimedRowIds.has(id)) return false;\n'
       + '  entranceClaimedRowIds.add(id);\n'
-      + '  return props.isRunningTurn;';
+      + '  return props.isRunningTurn && props.followBottom;';
     assert.ok(normalized.includes(anchor), '补丁锚点失效：找不到入场领取函数体');
-    return normalized.replace(anchor, '  return props.isRunningTurn && !entranceClaimedRowIds.has(id);');
+    assert.ok(normalized.includes(ARRIVAL_SETTLE_ANCHOR), '补丁锚点失效：找不到到达过账块');
+    return normalized
+      .replace(anchor, '  return props.isRunningTurn && props.followBottom;')
+      .replace(ARRIVAL_SETTLE_ANCHOR, '');
   },
   // 注回缺陷：初始行不预先登记 → 随外层过程段一起展开的既有行也叠入场动画
   'initial-rows-animate': source => {
@@ -58,9 +74,22 @@ const MUTATIONS: MutationTable = {
   // 注回缺陷：不看轮次是否仍在跑 → 已收尾的历史段展开也在播动画
   'turn-finished-animates': source => {
     const normalized = source.replace(/\r\n/g, '\n');
-    const anchor = '  return props.isRunningTurn;';
+    const anchor = '  return props.isRunningTurn && props.followBottom;';
     assert.ok(normalized.includes(anchor), '补丁锚点失效：找不到入场领取的轮次判据');
-    return normalized.replace(anchor, '  return true;');
+    return normalized.replace(anchor, '  return props.followBottom;');
+  },
+  // 注回缺陷：到达帧不做过账 → 离屏到达的行滚进视口时补播入场动画
+  'offscreen-arrival-animates': source => {
+    const normalized = source.replace(/\r\n/g, '\n');
+    assert.ok(normalized.includes(ARRIVAL_SETTLE_ANCHOR), '补丁锚点失效：找不到到达过账块');
+    return normalized.replace(ARRIVAL_SETTLE_ANCHOR, '');
+  },
+  // 注回缺陷：不管用户是否已上滑读历史 → 新行落进底部缓冲区也抽动布局
+  'follow-bottom-animates': source => {
+    const normalized = source.replace(/\r\n/g, '\n');
+    const anchor = '  return props.isRunningTurn && props.followBottom;';
+    assert.ok(normalized.includes(anchor), '补丁锚点失效：找不到入场领取的贴底判据');
+    return normalized.replace(anchor, '  return props.isRunningTurn;');
   },
 };
 
@@ -81,23 +110,54 @@ function toolRow(id: string, path: string, order: number) {
 }
 
 /**
+ * 只渲染窗口前 N 行的 VirtualList 桩：模拟虚拟滚动「窗口外的行不挂载」。
+ *
+ * @param visibleRows 当前可见行数（用例可在中途改大，模拟用户向下滚动）
+ * @returns harness `moduleStubs` 条目
+ */
+function virtualListWindowStub(visibleRows: {value: number}) {
+  return {
+    test: /VirtualList\.vue$/,
+    exports: {
+      __esModule: true,
+      default: {
+        inheritAttrs: false,
+        props: ['items'],
+        setup: (stubProps: {items?: unknown[]}, ctx: {
+          slots: {default?: (scope: {item: unknown}) => unknown[]};
+        }) => () => (stubProps.items ?? []).slice(0, visibleRows.value)
+          .map(row => ctx.slots.default?.({item: row})),
+      },
+    },
+  };
+}
+
+/**
  * 挂载真实 `ProcessDetails`（过程段展开后那一层编排），源码按当前变异重写。
  *
  * @param t 用例上下文
  * @param items 过程项（响应式数组，供用例模拟流式追加与虚拟滚动卸载）
  * @param isRunningTurn 轮次是否仍在运行
+ * @param options `followBottom` 为外部滚动容器的贴底态；`virtualWindow` 为可见行数（激战虚拟窗口）
  * @returns 内存根节点
  */
-function mountDetails(t: unknown, items: unknown[], isRunningTurn = true): MemoryNode {
+function mountDetails(
+  t: unknown,
+  items: unknown[],
+  isRunningTurn = true,
+  options: {followBottom?: boolean; virtualWindow?: {value: number}} = {},
+): MemoryNode {
   const component = harness.componentFromSrc(PROCESS_DETAILS_MODULE, {
     compileId: 'tool-row-entrance-claim',
     sourceOverrides: [{
       test: /ProcessDetails\.vue$/,
       source: readMutantSource(PROCESS_DETAILS, mutation, MUTATIONS),
     }],
+    ...(options.virtualWindow ? {moduleStubs: [virtualListWindowStub(options.virtualWindow)]} : {}),
   });
   return harness.mountComponent(t, component, {
     items, isDark: true, sessionId: '7', messageIsSuspended: false, isRunningTurn,
+    ...(options.followBottom !== undefined ? {followBottom: options.followBottom} : {}),
   }, {raf: true});
 }
 
@@ -155,6 +215,38 @@ test('同一行 id 卸载重挂载（虚拟滚动滚出再滚回）不再重播�
   items.push(toolRow('run-3', 'c.md', 2));
   await nextTick();
   assert.equal(toolRows(root)[2]!.props['data-tool-live'], 'true', '之后新到的行仍领得到入场动画');
+});
+
+test('离屏到达的行滚进视口时不再补播入场动画', async t => {
+  const visibleRows = ref(1);
+  const items = reactive([toolRow('run-1', 'a.md', 0)]);
+  const root = mountDetails(t, items, true, {virtualWindow: visibleRows});
+  await nextTick();
+  assert.equal(toolRows(root).length, 1, '虚拟窗口只挂载视口内的行');
+
+  // 用户停在上方看前文期间，新行在窗口外到达：当帧不挂载。
+  items.push(toolRow('run-2', 'b.md', 1));
+  await nextTick();
+  assert.equal(toolRows(root).length, 1, '窗口外的到达行不得挂载（否则本用例没测到离屏到达）');
+
+  // 向下滚动把 run-2 滚进视口：首次挂载不得补播 0fr → 1fr 的行高展开。
+  visibleRows.value = 2;
+  await nextTick();
+  const late = toolRows(root)[1]!;
+  assert.equal(late.props['data-tool-live'], undefined,
+    '离屏到达的行滚进视口必须以完整行高静默进入，补播会把半截行高量进行高缓存');
+});
+
+test('用户上滑读历史时不发放入场动画', async t => {
+  const items = reactive([toolRow('run-1', 'a.md', 0)]);
+  const root = mountDetails(t, items, true, {followBottom: false});
+  await nextTick();
+
+  items.push(toolRow('run-2', 'b.md', 1));
+  await nextTick();
+
+  assert.deepEqual(liveFlags(root), [undefined, undefined],
+    '用户已上滑看历史时，新行落进底部缓冲区也不得抽动阅读位置');
 });
 
 test('轮次已结束时首次挂载的行不播入场动画', async t => {

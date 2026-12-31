@@ -8,7 +8,7 @@
  * <p>拆分契约：renderer 的根元素就是原来那一层元素、class 逐字复制，故 `data-testid` 与 DOM
  * 嵌套层级与拆分前等价（由 `tests/processDetailsSplit.test.cjs` 断言）。</p>
  */
-import {type Component, computed, inject, ref} from 'vue';
+import {type Component, computed, inject, ref, watch} from 'vue';
 import SlotOutlet from '../../extensions/slots/SlotOutlet.vue';
 import type {ChatMessage} from '../../types/chat';
 import {CHAT_MESSAGE_SLOTS_KEY} from '../../types/chatMessageSlots';
@@ -29,7 +29,7 @@ const PROCESS_OVERSCAN_PX = 240;
 /** 过程滚动框 `max-h-[min(480px,70dvh)]` 的首帧估算高度（px）。 */
 const PROCESS_INITIAL_VIEW_HEIGHT_PX = 480;
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   items: ImageProcessItem[];
   isDark: boolean;
   sessionId?: string | number;
@@ -44,7 +44,9 @@ const props = defineProps<{
   scrollContainer?: HTMLElement | null;
   /** 外部滚动容器当前是否处于贴底跟随态。 */
   followBottom?: boolean;
-}>();
+}>(), {
+  followBottom: true,
+});
 
 const findSteps = () => props.items.flatMap(item => item.step ? [item.step] : []);
 
@@ -117,7 +119,8 @@ interface ProcessRow {
 /**
  * 入场动画领取表：一条工具行的入场动画在它自己的生命周期里只发一次。
  *
- * <p>谁置位：工具行 renderer 挂载时调用 {@link claimToolRowEntrance}；谁清除：只随本过程段实例销毁。
+ * <p>谁置位：工具行 renderer 挂载时调用 {@link claimToolRowEntrance}，以及数据到达帧结束时由本文件的
+ * post 钩子把已到达的行一次性过账；谁清除：只随本过程段实例销毁。
  * 初始就存在的行预先登记 —— 它们随外层过程段一起展开，再叠入场动画会与外层 CollapseTransition
  * 的高度测量互相打架导致内部行向上挤压。</p>
  */
@@ -131,14 +134,33 @@ const entranceClaimedRowIds = new Set(props.items.map(item => item.id));
  * 若按轮次推导判据，重挂载会重播 `0fr → 1fr` 的行高展开：半截行高被虚拟列表量进行高缓存，
  * 还会逐帧推动滚动锚点。领过之后，卸载重挂载一律以完整行高静默进入。</p>
  *
+ * <p>用户已上滑看历史（`followBottom === false`）时不发放：新行可能恰好落进底部缓冲区内挂载，
+ * 此时的高度动画会把阅读位置与滚动锚点一并抽动。</p>
+ *
  * @param id 行 id
- * @returns 首次挂载且轮次仍在跑时为 true
+ * @returns 首次挂载、轮次仍在跑且用户仍在贴底跟随时为 true
  */
 const claimToolRowEntrance = (id: string): boolean => {
   if (entranceClaimedRowIds.has(id)) return false;
   entranceClaimedRowIds.add(id);
-  return props.isRunningTurn;
+  return props.isRunningTurn && props.followBottom;
 };
+
+/**
+ * 到达即过账：本帧渲染结束后，把已到达的全部行 id 记为已领过。
+ *
+ * <p>虚拟窗口外的行在到达当帧并不挂载，若不留这笔账，用户后来把视口滚到它们时，
+ * 首次挂载会按「首次领取」补播 `0fr → 1fr` 的行高展开 —— 半截行高被量进行高缓存，
+ * 并逐帧推动滚动锚点。到达当帧就在视口内的行仍走 renderer 挂载期领取（早于本钩子），
+ * 照常播一次入场动画。</p>
+ */
+watch(
+  () => props.items.map(item => item.id).join('|'),
+  () => {
+    for (const item of props.items) entranceClaimedRowIds.add(item.id);
+  },
+  {flush: 'post'},
+);
 
 /**
  * 托管工具行与思考行的展开状态：虚拟滚动卸载离屏行、再滚回视口时展开态不会丢失。
