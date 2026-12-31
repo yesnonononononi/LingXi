@@ -15,7 +15,7 @@ import java.util.TreeMap;
 public interface AcpClient {
 
     /** 单轮远端执行的默认空闲超时时长（连续无任何流式更新且非审批等待时触发中断）。 */
-    long STREAM_TIMEOUT_MILLIS = 600_000L;
+    long STREAM_TIMEOUT_MILLIS = 1_800_000L;
 
     /** 外部工具调用的四态归一口径：应用层不再解析 ACP 状态字符串。 */
     enum ToolCallPhase {
