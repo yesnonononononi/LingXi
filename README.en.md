@@ -30,6 +30,7 @@
 </p>
 
 <p align="center">
+  <a href="#quick-start">Quick start</a> ·
   <a href="#external-agents-and-teams">External agents &amp; teams</a> ·
   <a href="#core-capabilities">Core capabilities</a> ·
   <a href="#permissions-and-security">Permissions &amp; security</a> ·
@@ -49,6 +50,18 @@ It is built for people who connect AI to their own code and files: developers, t
 and teams that want their data to stay local. Install and go — nothing to prepare beforehand. Installers are published on
 [GitHub Releases](https://github.com/yesnonononononi/LingXi/releases/latest) as a per-user install with no administrator
 rights needed.
+
+---
+
+## Quick start
+
+1. Download `LX.Setup.0.0.42.exe` from [GitHub Releases](https://github.com/yesnonononononi/LingXi/releases/latest)
+   and install it — per-user, no administrator rights needed.
+2. Launch `LX`, pick a model provider and enter your API key.
+3. Bind the session to a project workspace, choose a permission tier (Approval mode is the recommended default) and
+   describe the task in the input bar.
+4. Execution streams in real time; commands and operations that need your decision pause and then resume from the
+   interruption point, with results and changes reviewable turn by turn.
 
 ---
 
