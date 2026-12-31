@@ -115,6 +115,11 @@ export function resolveBackendDisplayName(
   return entry.baseUrl;
 }
 
+/** 是否正有一次切后端在途；后台恢复路径靠它避让用户的手动切换。 */
+export function isSwitchingBackend(): boolean {
+  return switchingBackend;
+}
+
 /**
  * 切换当前连接的后端地址并重载页面。
  *
@@ -179,11 +184,11 @@ async function claimBackendOrigin(baseUrl: string): Promise<void> {
 }
 
 /** 探一次后端的就绪端点；临时隧道的转发端口随会话生灭，不可当常量地址使。 */
-export async function isBackendReady(baseUrl: string): Promise<boolean> {
+export async function isBackendReady(baseUrl: string, timeoutMs = TUNNEL_PROBE_TIMEOUT_MS): Promise<boolean> {
   try {
     const response = await fetch(`${normalizeBaseUrl(baseUrl)}/startup/ready`, {
       cache: 'no-store',
-      signal: AbortSignal.timeout(TUNNEL_PROBE_TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     return response.ok;
   } catch {
