@@ -25,6 +25,8 @@ const BACKEND_HOST_ID_TTL: Duration = Duration::from_secs(30);
 const BACKEND_TIMEOUT: Duration = Duration::from_secs(15);
 /// 认领地址的超时：认领只是切换地址前的补充动作，等不到就照常切换。
 const CLAIM_TIMEOUT: Duration = Duration::from_secs(3);
+/// 缓存凭证交出去前的身份核对超时：本地转发端口会被别的隧道复用，后端也会被重建。
+const TOKEN_PROBE_TIMEOUT: Duration = Duration::from_secs(3);
 const IDENTITY_CHANGED_MSG: &str = "后端身份已变化（实例标识或签署密钥指纹不符），可能是后端被重建，也可能是有人在冒充。确认无误后请删除该后端的记录并重新接入。";
 /// 设备展示名上限：与后端 `RemoteDeviceService.normalizeName` 同口径（32 个字符，按 Unicode 码点计）。
 const MAX_DEVICE_NAME_CHARS: usize = 32;
@@ -446,10 +448,19 @@ impl RemoteIdentity {
     }
 
     /// 获取可用凭证（若本地无缓存则自动尝试握手或本机接入码自动接入）。
+    ///
+    /// <p>缓存凭证先核对后端身份再交出去：本地转发端口会被别的隧道复用，后端也可能被重建，
+    /// 拿一张对不上号的旧凭证去请求，渲染层只会看到一片 401 或连接失败。</p>
     pub async fn auth_token(&self, base_url: &str) -> Option<String> {
-        if let Ok(Some(entry)) = self.find_entry(base_url) {
-            if let Some(tok) = self.read_valid_token(&entry.instance_id) {
-                return Some(tok);
+        if let Ok(base) = normalize_base(base_url) {
+            if let Ok(Some(entry)) = self.find_entry(&base) {
+                if let Some(tok) = self.read_valid_token(&entry.instance_id) {
+                    let matched = self
+                        .verify_backend(&base, Some(&entry), TOKEN_PROBE_TIMEOUT)
+                        .await
+                        .is_ok();
+                    return matched.then_some(tok);
+                }
             }
         }
         self.ensure_token(base_url, false).await.ok()
@@ -1044,6 +1055,117 @@ mod tests {
         assert_eq!(identity.local_bootstrap_code("http://127.0.0.1:8088"), None);
         assert_eq!(identity.local_bootstrap_code("http://localhost:9000"), None);
         assert_eq!(identity.local_bootstrap_code("http://192.168.1.20:8088"), None);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    fn identity_in_temp_dir(tag: &str) -> (RemoteIdentity, PathBuf) {
+        let dir = std::env::temp_dir().join(format!(
+            "lingxi-identity-{tag}-{}-{}",
+            std::process::id(),
+            Utc::now().timestamp_nanos_opt().unwrap_or_default()
+        ));
+        let identity = RemoteIdentity::new(dir.clone(), dir.join("bootstrap-code"), default_test_origin());
+        (identity, dir)
+    }
+
+    fn test_entry(base_url: &str, instance_id: &str, fingerprint: &str) -> RemoteBackendEntry {
+        RemoteBackendEntry {
+            base_url: base_url.to_string(),
+            alias: String::new(),
+            instance_id: instance_id.to_string(),
+            fingerprint: fingerprint.to_string(),
+            device_id: format!("dev-{instance_id}"),
+            device_name: instance_id.to_string(),
+            kind: "DESKTOP".to_string(),
+            device_fingerprint: None,
+            added_at: None,
+            has_token: Some(true),
+            ssh_target: None,
+            ssh_config_path: None,
+            ssh_profile: None,
+        }
+    }
+
+    /// 一个确定没人监听的本地地址：绑一下拿到端口就放掉。
+    fn closed_loopback_base() -> String {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("绑定空闲端口");
+        let port = listener.local_addr().expect("读取端口").port();
+        drop(listener);
+        format!("http://127.0.0.1:{port}")
+    }
+
+    /// 假后端：只应答 `/remote/identity`，把身份串原样吐回。
+    fn spawn_identity_server(instance_id: &'static str, fingerprint: &'static str) -> String {
+        use std::io::{Read, Write};
+
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("绑定假后端端口");
+        let base = format!(
+            "http://127.0.0.1:{}",
+            listener.local_addr().expect("读取端口").port()
+        );
+        std::thread::spawn(move || {
+            for mut stream in listener.incoming().flatten() {
+                let mut buf = [0u8; 2048];
+                let _ = stream.read(&mut buf);
+                let body = format!(
+                    "{{\"code\":1,\"data\":{{\"instanceId\":\"{instance_id}\",\"fingerprint\":\"{fingerprint}\"}}}}"
+                );
+                let response = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    body.len(),
+                    body
+                );
+                let _ = stream.write_all(response.as_bytes());
+                let _ = stream.flush();
+            }
+        });
+        base
+    }
+
+    #[test]
+    fn cached_token_is_withheld_when_backend_is_unreachable() {
+        let (identity, dir) = identity_in_temp_dir("token-unreachable");
+        let base = closed_loopback_base();
+        identity
+            .write_backends(&[test_entry(&base, "inst-dead", "SHA256:dead")])
+            .expect("写入后端清单");
+        identity
+            .write_token("inst-dead", "cached-token", 3600)
+            .expect("写入缓存凭证");
+
+        assert!(
+            tauri::async_runtime::block_on(identity.auth_token(&base)).is_none(),
+            "后端连不上时不得把缓存凭证交出去"
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn cached_token_is_handed_out_only_when_backend_identity_matches() {
+        let (identity, dir) = identity_in_temp_dir("token-identity");
+        let base = spawn_identity_server("inst-live", "SHA256:live");
+        identity
+            .write_token("inst-live", "cached-token", 3600)
+            .expect("写入缓存凭证");
+        identity
+            .write_backends(&[test_entry(&base, "inst-live", "SHA256:live")])
+            .expect("写入后端清单");
+
+        assert_eq!(
+            tauri::async_runtime::block_on(identity.auth_token(&base)).as_deref(),
+            Some("cached-token"),
+            "身份对得上时照旧交缓存凭证"
+        );
+
+        // 端口后面换了另一台后端（隧道端口被复用、后端被重建）：旧凭证不能再交出去
+        identity
+            .write_backends(&[test_entry(&base, "inst-live", "SHA256:rebuilt")])
+            .expect("改写后端清单");
+        assert_eq!(
+            tauri::async_runtime::block_on(identity.auth_token(&base)),
+            None,
+            "指纹对不上时不得把缓存凭证交出去"
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 }
