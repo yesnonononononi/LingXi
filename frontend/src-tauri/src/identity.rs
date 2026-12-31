@@ -28,7 +28,7 @@ const CLAIM_TIMEOUT: Duration = Duration::from_secs(3);
 /// 缓存凭证交出去前的身份核对超时：本地转发端口会被别的隧道复用，后端也会被重建。
 const TOKEN_PROBE_TIMEOUT: Duration = Duration::from_secs(3);
 /// 身份核对结论的复用窗口：文件预览这类宿主路径每次取凭证都会走到这里，不能每次打一轮网络。
-/// 只记「核对通过」的结论 —— 不可达是瞬态的，记下来会把刚就绪的后端抦在门外。
+/// 只记「核对通过」的结论 —— 不可达是瞬态的，记下来会把刚就绪的后端拦在门外。
 const IDENTITY_PROBE_TTL: Duration = Duration::from_secs(30);
 const IDENTITY_CHANGED_MSG: &str = "后端身份已变化（实例标识或签署密钥指纹不符），可能是后端被重建，也可能是有人在冒充。确认无误后请删除该后端的记录并重新接入。";
 /// 设备展示名上限：与后端 `RemoteDeviceService.normalizeName` 同口径（32 个字符，按 Unicode 码点计）。

@@ -119,6 +119,13 @@ lingxi-auth-v1\n{instanceId}\n{后端签署密钥指纹}\n{deviceId}\n{challenge
 
 私钥只在 Tauri Rust 宿主进程，渲染层只能通过 IPC 拿到某台后端的凭证。
 
+取凭证的宿主命令 `remote_auth_token` 与 `remote_auth_renew` 返回同一形态 `{token, failure}`：失败原因
+（`NOT_PAIRED` / `IDENTITY_CHANGED` / `BACKEND_UNREACHABLE`）原样带回，渲染层不再自己补发一次握手。
+**缓存凭证交出前先用 `GET /remote/identity` 核对当前地址后面仍是台账里那台后端**；核对通过的结论按
+「地址 + instanceId + fingerprint」记 30 秒（文件预览这类宿主路径每次取凭证都会走到这里），
+失败结论不记 —— 后端刚起或隧道刚重建时记下失败，会把刚就绪的后端拦在门外。`handshake` 与任何台账写入
+都会作废这些结论。
+
 首启没有凭证时，只有地址**正是当前档位的本机默认后端**（`default_backend_origin()`：安装版 `http://localhost:8088`，
 开发版 `http://localhost:8089`）才读状态目录里的 `bootstrap-code` 自动接入（一次）；回环地址的其它端口可能是别的后端或别人的隧道，
 一律走 `NOT_PAIRED` → 重新接入弹窗要接入码。
@@ -137,6 +144,23 @@ lingxi-auth-v1\n{instanceId}\n{后端签署密钥指纹}\n{deviceId}\n{challenge
 当前后端是「哪一台」按 `instanceId` 认（`utils/activeBackend.ts`）：清单里地址命中就取那条记录的 `instanceId`，
 否则问一次匿名的 `GET /remote/identity`；身份只在运行时解析、不落 `localStorage`。
 解析不到时才退回按地址匹配 —— 本地转发端口会被别的隧道复用，地址相同不等于同一台。
+
+### 5.2 重载后接回临时 SSH 隧道
+
+临时隧道的本地转发端口随其 SSH 会话生灭（会话空闲到点会被断开，产品不加心跳），而 `localStorage`
+与 `backends.json` 里留着的仍是那个已拒连的端口。`composables/useRemoteTunnelRecovery.ts` 在 `App.vue`
+挂载时补这一次自愈，三个条件同时成立才动手：**当前后端不是本机默认 origin、`GET /startup/ready` 不通、
+清单里这条记录带 `sshTarget`**。
+
+- 退避：首轮立即尝试，此后 500ms 起翻倍、封顶 10 秒、最多 20 次；开成功即按新端口切后端并重载。
+- 新隧道返回的 `instanceId` / `fingerprint` 与记录不符（远端被重建、ssh 别名改指别处）时关掉该隧道并停手，
+  不切地址 —— 与 §6「身份变化不自动放行」同一条判据。
+- `HOST_KEY_UNKNOWN` / `HOST_KEY_MISMATCH` / `SSH_AUTH_FAILED` / `PROXY_JUMP_UNSUPPORTED` /
+  `PROTOCOL_INCOMPATIBLE` 是重试也修不好的失败，一次就停；放弃时用 toast 道明原因，不静默收场。
+- 同一时刻只跑一轮；用户手动切后端、改了地址或页面卸载后自行退出。
+- 后端侧对应 `SshTunnelRegistry`：SSH 会话自己断掉时把台账条目摘掉（值匹配删除，避免误删同一台主机
+  重开的新隧道），并把 `SshClient.stop()` 交给独立线程 —— 该回调跑在 sshd 自己的 NIO2 线程上，
+  在那里停客户端等于等自己那个 IO 组终止。
 
 ## 6. 失效与恢复
 
@@ -206,11 +230,12 @@ WS 握手被拒时返回 **401**：绕过过滤器或关闭接入层时，浏览
 | `services/agent.ts` | 下发 / 重发 / 会话事件流三条原生 fetch 加头 |
 | `services/applicationEventStream.ts` | 应用事件流加头 |
 | `services/draft.ts` | 关闭前落盘草稿加头；草稿图片 URL 追加 `access_token` |
-| `utils/apiToken.ts` | 按「后端真实 origin」取凭证（不是请求基址）；401 时触发一次重新握手再重放。`authFetchFor(origin, ...)` 面向指定后端取凭证且不读写当前活跃后端的凭证槽位（当前连着远端隧道时向本机后端发控制请求就靠它），也不触发重新接入弹窗 |
+| `utils/apiToken.ts` | 按「后端真实 origin」取凭证（不是请求基址）；401 时触发一次重新握手再重放，且 `refreshApiToken` 单飞（同一波 401 只换一张凭证，否则撞上 §7 的单设备 3 个挑战上限）。`authFetchFor(origin, ...)` 面向指定后端取凭证且不读写当前活跃后端的凭证槽位（当前连着远端隧道时向本机后端发控制请求就靠它），也不触发重新接入弹窗 |
 | `utils/apiConfig.ts` | `resolveBackendOrigin()`：凭证寻址、「当前后端」判定与宿主直连请求统一按它记账；开发态请求基址是空串（走 Vite 代理），默认 origin 由 Tauri 宿主单点给出（`src-tauri/src/backend.rs` 的 `default_backend_origin()` → `tauriBridge` `defaultBackendOrigin`） |
 | `utils/remoteBackend.ts` | 统一的后端切换入口：认领地址 → 写地址 → 清凭证 → 重载；切回本机默认后端时关闭临时 SSH 隧道；并发只放行一次切换 |
 | `utils/activeBackend.ts` | 当前后端身份（`instanceId`）的运行时解析，供列表与菜单判定「正在使用」 |
 | `composables/useRemotePairing.ts` | 401 自愈失败后的重新接入弹窗：删旧记录、提交接入码、成功后重载 |
+| `composables/useRemoteTunnelRecovery.ts` | 重载后接回临时 SSH 隧道（§5.2） |
 
 ## 10. 已知边界
 
