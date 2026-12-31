@@ -100,6 +100,12 @@ describe('清单与产物（无客户端原生依赖）', () => {
     assert.equal(fs.existsSync(path.join(PLUGIN_DIR, 'deps')), false, 'deps/ 目录必须已删除');
   });
 
+  test('产物里带着新标签页入口卡片', () => {
+    const bundle = fs.readFileSync(path.join(PLUGIN_DIR, 'dist', 'index.js'), 'utf8');
+    assert.match(bundle, /preview\.newTab\.cards/);
+    assert.match(bundle, /new-tab-open-terminal/);
+  });
+
   test('多开：每页终端一个独立 id，已有终端在跑时还能再开一页', async () => {
     const {createTerminal, openTerminal, releaseTerminal} = await import('../../plugins/lingxi-terminal/src/terminals');
     const opened: Array<Record<string, unknown>> = [];
@@ -118,6 +124,9 @@ describe('清单与产物（无客户端原生依赖）', () => {
     const second = createTerminal(ctx);
     assert.notEqual(first, second);
     assert.equal(opened.length, 2);
+
+    createTerminal(ctx, {replaceKey: 'new:new-1'});
+    assert.equal(opened.at(-1)?.replaceKey, 'new:new-1');
     assert.equal(opened.at(-1)?.title, '终端');
 
     const third = `plugin:lingxi-terminal:${String(lastOpenedId())}`;
@@ -127,9 +136,9 @@ describe('清单与产物（无客户端原生依赖）', () => {
 
     releaseTerminal(String(lastOpenedId()));
     const afterRelease = opened.length;
-    assert.equal(openTerminal(ctx), 'plugin:lingxi-terminal:t1');
+    assert.equal(openTerminal(ctx), 'plugin:lingxi-terminal:t2');
     assert.equal(opened.length, afterRelease + 1);
-    assert.equal(lastOpenedId(), 't1');
+    assert.equal(lastOpenedId(), 't2');
   });
 
   test('「打开/切换终端」默认快捷键在宿主规则下合法', () => {

@@ -22,7 +22,7 @@
 | 位置 | 干什么 |
 | --- | --- |
 | `manifest.json` | 内置（`builtin: true`）+ 包形态；声明 `storage` / `slots` 权限 |
-| `src/index.ts` | 注册常驻层、内容认领与 `/3d` 命令 |
+| `src/index.ts` | 注册常驻层、内容认领、新标签页卡片与 `/3d` 命令 |
 | `src/claim.ts` | `preview.panel.content` 链式槽位的纯选择器（未命中必须返回 `null`） |
 | `src/host.ts` | 插件上下文句柄、扩展名判定与标签创建 |
 | `src/sceneRenderer.ts` | WebGL 上下文、相机、灯光、环境、网格、轨道与变换控件，按需帧调度 |

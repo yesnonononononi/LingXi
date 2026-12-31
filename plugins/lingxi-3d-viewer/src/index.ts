@@ -3,12 +3,13 @@ import type {Disposable, PluginCtx, PreviewPanelContentOwner} from './contract';
 import {bindHostContext, createModelTab, is3DModelPath, PLUGIN_ID, releaseHostContext} from './host';
 import ModelContentClaim from './ModelContentClaim.vue';
 import ModelViewerLayer from './ModelViewerLayer.vue';
+import NewTabCard from './NewTabCard.vue';
 
 /**
  * 3D 模型查看插件入口。
  *
- * <p>启用后提供：预览面板常驻 3D 视口、自动接管工作区/对话中的 3D 文件链接，
- * 以及 `/3d` 快捷指令。</p>
+ * <p>启用后提供：预览面板常驻 3D 视口、自动接管工作区/对话中的 3D 文件链接、
+ * 新标签页入口卡片以及 `/3d` 快捷指令。</p>
  */
 export function activate(ctx: PluginCtx): Disposable {
   bindHostContext(ctx);
@@ -28,6 +29,11 @@ export function activate(ctx: PluginCtx): Disposable {
         return null;
       },
       component: markRaw(ModelContentClaim),
+    }),
+    ctx.slots.contribute('preview.newTab.cards', {
+      key: 'model-3d-card',
+      priority: 30,
+      component: markRaw(NewTabCard),
     }),
     ctx.commands.register({
       key: 'lingxi-3d-viewer.open',

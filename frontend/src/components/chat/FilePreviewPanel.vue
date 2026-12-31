@@ -1191,21 +1191,6 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
             <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h10M4 18h7" />
           </svg>
         </button>
-        <!-- 目录树开关常驻顶栏：收起后仍在原位，任何标签下都能一键再展开 -->
-        <button
-          type="button"
-          class="topbar-icon-btn"
-          data-testid="file-preview-tree-toggle"
-          :title="treeVisible ? t('fileBrowser.hideTree') : t('fileBrowser.showTree')"
-          :aria-label="treeVisible ? t('fileBrowser.hideTree') : t('fileBrowser.showTree')"
-          :aria-pressed="treeVisible"
-          @click="emit('toggleTree')"
-        >
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
-            <rect x="3" y="3" width="18" height="18" rx="2.5" stroke-width="1.8" />
-            <line x1="9" y1="3" x2="9" y2="21" stroke-width="1.8" />
-          </svg>
-        </button>
         <button
           type="button"
           class="topbar-icon-btn"
@@ -1251,6 +1236,22 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
           @toggleTree="emit('toggleTree')"
         />
       </SlotOutlet>
+      <!-- 目录树收起后开关留在原地：一条窄轨顶替树列，点它就地再展开 -->
+      <div v-if="!showTree" class="panel-tree-rail">
+        <button
+          type="button"
+          class="panel-tree-rail-btn"
+          data-testid="file-preview-tree-toggle"
+          :title="t('fileBrowser.showTree')"
+          :aria-label="t('fileBrowser.showTree')"
+          @click="emit('toggleTree')"
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+            <rect x="3" y="3" width="18" height="18" rx="2.5" stroke-width="1.8" />
+            <line x1="9" y1="3" x2="9" y2="21" stroke-width="1.8" />
+          </svg>
+        </button>
+      </div>
       <div class="panel-main">
       <!-- 内容区是 chain 槽位：插件按 owner 抢占当前标签的渲染，未命中才落到下面的宿主内置视图 -->
       <SlotOutlet name="preview.panel.content" kind="chain" :owner="contentSlotProps">
@@ -1499,10 +1500,13 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
       :hideWhileSliding="hidePageWhileSliding"
       :slideInsetLeft="pageSlideInsetLeft"
       :hideTabBar="true"
+      :fileTabs="tabs"
       :planTabs="planTabs ?? []"
       :isDark="isDark"
       class="page-preview-frame"
       @openFiles="emit('newTabAction', { type: 'files', tabId: '' })"
+      @openReview="emit('newTabAction', { type: 'review', tabId: '' })"
+      @activateFile="emit('activateTab', `file:${$event}`)"
       @activatePlan="emit('activateTab', `plan:${$event}`)"
     />
     <PlanPreviewView
@@ -1529,10 +1533,16 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
     />
     <NewPreviewTabView
       v-if="isNewMode"
+      :fileTabs="tabs"
       :planTabs="planTabs ?? []"
       :isDark="isDark"
+      :tabId="activeTargetId"
       class="new-tab-frame"
+      @openUrl="emit('newTabAction', { type: 'url', tabId: activeTargetId, url: $event })"
+      @openPage="emit('newTabAction', { type: 'page', tabId: activeTargetId })"
       @openFiles="emit('newTabAction', { type: 'files', tabId: activeTargetId })"
+      @openReview="emit('newTabAction', { type: 'review', tabId: activeTargetId })"
+      @activateFile="emit('activateTab', `file:${$event}`)"
       @activatePlan="emit('activateTab', `plan:${$event}`)"
     />
       </SlotOutlet>
@@ -1628,6 +1638,10 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
 /* 常驻层：绝对定位盖住内容列，本身不吃指针事件；插件根元素自己开回 pointer-events: auto */
 .panel-overlay { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
 .panel-tree { flex: none; }
+/* 树收起后的窄轨：开关留在原列位，面板内容列自己吃剩余宽度 */
+.panel-tree-rail { display: flex; flex: none; justify-content: center; width: 34px; padding-top: 10px; border-right: 1px solid var(--file-line); background: var(--file-bg); }
+.panel-tree-rail-btn { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border-radius: 6px; color: var(--file-muted); background: transparent; }
+.panel-tree-rail-btn:hover { background: var(--file-tab); color: var(--file-ink); }
 .mode-switch { display: flex; gap: 2px; padding: 2px; margin-right: 4px; border: 1px solid var(--file-line); border-radius: 8px; }
 .mode-switch button[aria-pressed='true'] { background: var(--file-tab); font-weight: 600; }
 .unified-tabs-scroll { display: flex; align-items: center; gap: 6px; flex: 1 1 0%; min-width: 0; overflow-x: auto; scrollbar-width: none; }

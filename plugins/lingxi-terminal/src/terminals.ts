@@ -2,7 +2,16 @@ import type {PluginCtx} from './contract';
 import {SHELL_PREF_KEY, TERMINAL_ICON} from './host';
 import {t} from './i18n';
 
-/** 终端标签的打开口径（插件内唯一真源）。 */
+/**
+ * 终端标签的打开口径（插件内唯一真源）。
+ *
+ * <p>标签 id 按「一页终端」分配，而不是固定一个：宿主的标签条本来就允许多开，用同一个 id
+ * 打开第二次是**就地覆盖并激活** —— 表现就是「在新标签页里点终端，又跳回原来那页」，
+ * 第二个 pty 永远生不出来。`replaceKey` 只在「顶掉当前空白页」时出现。</p>
+ *
+ * <p>两个入口语义不同，不要合并：{@link createTerminal} 是无条件新建，
+ * {@link openTerminal} 是幂等的打开/切换（快捷键连按不该越开越多）。</p>
+ */
 
 let seq = 0;
 /** 还活着的终端标签 id（按打开顺序）：`openTerminal` 靠它决定切回哪一个。 */
@@ -12,20 +21,21 @@ const writers = new Map<string, (data: string) => void>();
 /** 终端刚创建、pty 尚未就绪前收到的命令队列，connect 完成后立即刷出。 */
 const pendingCommands = new Map<string, string[]>();
 
-function open(ctx: PluginCtx, id: string): string {
+function open(ctx: PluginCtx, id: string, replaceKey?: string): string {
   return ctx.previewTabs.open({
     id,
     title: t('terminalPlugin.tabTitle', undefined, '终端'),
     iconPath: TERMINAL_ICON,
     data: {shell: ctx.storage.get<string>(SHELL_PREF_KEY, '')},
+    replaceKey,
   });
 }
 
-/** 新建一页终端：每次分配独立 id。 */
-export function createTerminal(ctx: PluginCtx): string {
+/** 新建一页终端：每次分配独立 id，可指定顶掉的空白页。 */
+export function createTerminal(ctx: PluginCtx, options: {replaceKey?: string} = {}): string {
   const id = `t${++seq}`;
   liveIds.push(id);
-  return open(ctx, id);
+  return open(ctx, id, options.replaceKey);
 }
 
 /** 打开/切换终端：已有终端标签时切回最近那页，不再叠一条 pty。 */
