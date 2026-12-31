@@ -10,6 +10,7 @@
  * 窗口边缘不会露头；③ 关闭后焦点回到触发按钮，键盘用户不会掉到页面开头。</p>
  */
 import {computed, nextTick, onBeforeUnmount, ref, watch} from 'vue';
+import {HugeiconsIcon} from '@hugeicons/vue';
 import type {ActionMenuItem} from './actionMenu';
 import {correctMenuPosition, resolveMenuPosition, resolveSubmenuPosition} from './actionMenuPosition';
 import {resolveViewportSize} from '../../utils/viewport';
@@ -390,6 +391,9 @@ const triggerSizes = computed(() => (props.triggerSize === 'sm' ? 'action-menu__
           @click="onRootItemClick(item, index, $event)"
           @mouseenter="onRootItemMouseEnter(item, index)"
         >
+          <span v-if="item.icon" class="action-menu__icon" aria-hidden="true">
+            <HugeiconsIcon :icon="item.icon" :size="14" :stroke-width="1.8" />
+          </span>
           <span class="action-menu__body">
             <span class="action-menu__label">{{ item.label }}</span>
             <span v-if="item.hint" class="action-menu__hint">{{ item.hint }}</span>
@@ -424,6 +428,9 @@ const triggerSizes = computed(() => (props.triggerSize === 'sm' ? 'action-menu__
           @click="runItem(subItem)"
           @mouseenter="onSubmenuItemMouseEnter(subIndex)"
         >
+          <span v-if="subItem.icon" class="action-menu__icon" aria-hidden="true">
+            <HugeiconsIcon :icon="subItem.icon" :size="14" :stroke-width="1.8" />
+          </span>
           <span class="action-menu__body">
             <span class="action-menu__label">{{ subItem.label }}</span>
             <span v-if="subItem.hint" class="action-menu__hint">{{ subItem.hint }}</span>
@@ -535,6 +542,12 @@ const triggerSizes = computed(() => (props.triggerSize === 'sm' ? 'action-menu__
   gap: 1px;
   min-width: 0;
   flex: 1;
+}
+.action-menu__icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  color: var(--lx-text-secondary);
 }
 .action-menu__label,
 .action-menu__hint {

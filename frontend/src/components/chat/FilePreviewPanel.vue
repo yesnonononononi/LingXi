@@ -61,7 +61,7 @@ import {GitAPI} from '../../services/git';
 import {isOk} from '../../utils/api';
 import {toast} from '../../composables/useToast';
 import {HugeiconsIcon, type IconArray} from '@hugeicons/vue';
-import {ChevronsUpDown, FoldVerticalIcon, SourceCodeIcon, ViewIcon} from '@hugeicons/core-free-icons';
+import {ArrowUpRight01Icon, ChevronsUpDown, Copy01Icon, FoldVerticalIcon, FolderOpenIcon, RefreshIcon, SourceCodeIcon, ViewIcon} from '@hugeicons/core-free-icons';
 
 /**
  * 预览面板外壳：统一胶囊 Tab 栏（文件 / 页面 / 实现计划 / 新标签页）、拖拽调宽、最大化。
@@ -332,6 +332,7 @@ const fileActionMenuItems = computed<ActionMenuItem[]>(() => {
     items.push({
       key: 'copy',
       label: t('common.copy'),
+      icon: Copy01Icon as IconArray,
       children: copyChildren,
     });
   }
@@ -339,20 +340,21 @@ const fileActionMenuItems = computed<ActionMenuItem[]>(() => {
     {
       key: 'refresh',
       label: t('common.refresh'),
+      icon: RefreshIcon as IconArray,
       disabled: current.loading,
       separatorBefore: copyChildren.length > 0,
       onSelect: () => refreshActive(),
     },
     {
       key: 'open',
-      label: t('common.open'),
-      hint: t('filePreview.openWithSystem'),
+      label: t('filePreview.openWithSystem'),
+      icon: ArrowUpRight01Icon as IconArray,
       onSelect: () => runActiveFileAction('open'),
     },
     {
       key: 'reveal',
-      label: t('filePreview.reveal'),
-      hint: t('filePreview.revealInFolder'),
+      label: t('filePreview.revealInFolder'),
+      icon: FolderOpenIcon as IconArray,
       onSelect: () => runActiveFileAction('reveal'),
     },
   );
