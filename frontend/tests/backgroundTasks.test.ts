@@ -330,3 +330,58 @@ test('两个任务同时收到增量时各自独立累积，关闭其中一个�
   assert.equal(f.feed.taskOutput('40'), '', '已关闭的任务不再接收增量');
   assert.equal(f.feed.taskOutput('41'), 'bbbBBB', '另一个任务的输出不能被连带清掉');
 });
+
+test('useBackgroundTasks.active 随作用域销毁翻转，且统一预览标签以 raw 引用保存侧栏数据源', async () => {
+  const { isRef } = await import('vue');
+  const { useUnifiedPreviewTabs } = await import('../src/composables/useUnifiedPreviewTabs');
+  const sideSession = '9007199254741001';
+  const f1 = fixture(api(async owner => ok([task('RUNNING', owner, '50')])), sideSession);
+  const f2 = fixture(api(async owner => ok([task('RUNNING', owner, '50')])), sideSession);
+
+  const tabsScope = effectScope();
+  try {
+    const preview = tabsScope.run(() => useUnifiedPreviewTabs({
+      fileTabs: ref([]),
+      activeFileId: ref(''),
+      filePreviewOpen: ref(false),
+      openFilePreview() {},
+      closeFileTab() {},
+      pagePreview: {
+        tabs: ref([]),
+        activeTabId: ref(''),
+        activeTab: ref(undefined),
+        open: ref(false),
+        createTab() {},
+        activateTab() {},
+        closeTab() {},
+        openAddress() {},
+        hide() {},
+        close() {},
+      } as any,
+      t: (key: string) => key,
+    }))!;
+
+    assert.equal(f1.feed.active.value, true);
+    preview.openTaskPreview({ id: '50', title: '侧栏单测', sessionId: sideSession, feed: f1.feed });
+    assert.equal(preview.previewPanelOpen.value, true);
+    assert.equal(preview.activeTabKey.value, 'task:50');
+    const opened = preview.taskTabs.value[0]!;
+    assert.equal(opened.sessionId, sideSession);
+    assert.equal(opened.feed, f1.feed, 'feed 应通过 markRaw 保持原引用，避免被响应式代理拆包 Ref');
+    assert.ok(isRef(opened.feed?.tasks), 'feed 内部 Ref 属性不能被自动解包');
+
+    // 侧栏面板卸载后，原数据源 active 立即变为 false，供预览面板切换到独立回落数据源。
+    f1.scope.stop();
+    assert.equal(f1.feed.active.value, false);
+
+    // 再次打开同一任务时复用同一张标签并刷新为新存活的 feed。
+    preview.openTaskPreview({ id: '50', title: '侧栏单测(更新)', sessionId: sideSession, feed: f2.feed });
+    assert.equal(preview.taskTabs.value.length, 1);
+    assert.equal(preview.taskTabs.value[0]?.title, '侧栏单测(更新)');
+    assert.equal(preview.taskTabs.value[0]?.feed, f2.feed);
+  } finally {
+    f1.scope.stop();
+    f2.scope.stop();
+    tabsScope.stop();
+  }
+});

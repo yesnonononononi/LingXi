@@ -56,6 +56,11 @@ export function useBackgroundTasks(sessionId: Readonly<Ref<string | null>>, api:
   const stoppingId = ref<string | null>(null);
   const deletingId = ref<string | null>(null);
   const deletingFinished = ref(false);
+  /**
+   * 数据源存活标记：随本组合式创建置 true，仅在作用域销毁（onScopeDispose）时置 false。
+   * 供右侧预览面板判断来源会话的实时流是否仍可用；不存在清不掉的风险（单向终结）。
+   */
+  const active = ref(true);
   let epoch = 0;
   let disposed = false;
   let flight: Promise<void> | null = null;
@@ -330,13 +335,13 @@ export function useBackgroundTasks(sessionId: Readonly<Ref<string | null>>, api:
     }
   }, 1000);
   onScopeDispose(() => {
-    disposed = true; epoch += 1;
+    disposed = true; active.value = false; epoch += 1;
     clearInterval(timer);
     listController?.abort(); detailController?.abort(); stopController?.abort(); deleteController?.abort();
     closeAllOutputs();
   });
 
-  return { sessionId, tasks, error, loading, now, selectedId, detail, detailError, reading, stoppingId,
+  return { sessionId, active, tasks, error, loading, now, selectedId, detail, detailError, reading, stoppingId,
     deletingId, deletingFinished, taskOutput,
     finishedCount: computed(() => tasks.value.filter(task => !isTaskActive(task)).length),
     runningCount: computed(() => tasks.value.filter(task => task.status === 'RUNNING').length),

@@ -22,6 +22,8 @@ import type {ChatInputSchema} from '../../types/chatInputSchema';
 import type {SelectOption} from '../../types/ui';
 import type {DraftImageRef, SessionAttachmentRef} from '../../services/draft';
 import type {AgentPermissionMode} from '../../types/chat';
+import type {BackgroundTask} from '../../types/backgroundTask';
+import type {BackgroundTasksState} from '../../views/chat/useBackgroundTasks';
 import {t} from '../../i18n';
 
 /** 默认及最小宽度：侧栏是旁路对话，宽到能读正文即可，别把主会话挤成一条缝。 */
@@ -46,6 +48,8 @@ const emit = defineEmits<{
   (e: 'openSettingsTab', tab: string): void;
   (e: 'openModelEditor'): void;
   (e: 'openScheduledTasks'): void;
+  /** 后台任务详情与主会话统一落到宿主右侧预览面板。 */
+  (e: 'openTask', task: BackgroundTask, feed: BackgroundTasksState): void;
 }>();
 
 const resolveStoredWidth = (): number => {
@@ -464,15 +468,16 @@ const handleInputSend = (
         </transition>
       </div>
 
-      <!-- 任务进度胶囊：与主视图同一组（后台任务 / 清单 / 团队协作）。侧栏没有右侧轨迹面板，
-           任务输出就地展开（inline），成员点击也不跳转 —— 胶囊只呈现成员与状态。 -->
+      <!-- 任务进度胶囊：与主视图同一组（后台任务 / 清单 / 团队协作）。后台任务详情统一交给宿主
+           右侧预览面板打开（preview），成员点击仍不跳转 —— 胶囊只呈现成员与状态。 -->
       <TaskProgressDock
         :background="backgroundTasks"
         :checklist="checklist"
         :subAgents="subAgents"
         :executing="executing"
         :isDark="isDark"
-        background-output="inline"
+        background-output="preview"
+        @openTask="emit('openTask', $event, backgroundTasks)"
       />
 
       <!-- 输入区：独立实例（草稿与附件绑本侧栏会话 id，不能与主输入区共用） -->

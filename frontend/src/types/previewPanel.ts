@@ -1,5 +1,6 @@
 import type {InjectionKey} from 'vue';
 import type {PromptCardData} from './chat';
+import type {BackgroundTasksState} from '../views/chat/useBackgroundTasks';
 
 export type PreviewTabKind = 'file' | 'files' | 'page' | 'plan' | 'task' | 'review' | 'new' | 'plugin';
 
@@ -52,6 +53,13 @@ export interface TaskPreviewTab {
   /** 任务标识，同时是标签键 `task:<id>` 的后半段 */
   id: string;
   title: string;
+  /** 所属会话 ID：区分主会话、侧栏会话等不同来源，避免拿错会话的 feed 去读任务。 */
+  sessionId?: string;
+  /**
+   * 来源面板持有的实时任务流（经 markRaw 包装，避免被响应式代理拆包内部 Ref）。
+   * 仅在该流仍存活且仍绑定 {@link sessionId} 时复用；面板关闭或切会话后预览框按需回落独立读取。
+   */
+  feed?: BackgroundTasksState;
 }
 
 /** 工作区 Diff 审查标签：面板内固定工作台（工具栏「审查」卡片入口）。 */

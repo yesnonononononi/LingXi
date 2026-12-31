@@ -1,4 +1,4 @@
-import {computed, ref, watch, type Ref} from 'vue';
+import {computed, markRaw, ref, shallowRef, watch, type Ref} from 'vue';
 import type {ChatSession} from '../types/chat';
 import {FILE_PREVIEW_REVIEW_TAB_ID, type FilePreviewOpenRequest, type FilePreviewTab} from '../types/filePreview';
 import type {ProjectPagePreviewApi} from '../types/projectPagePreview';
@@ -41,7 +41,7 @@ export function useUnifiedPreviewTabs(options: UseUnifiedPreviewTabsOptions) {
   const tabOrder = ref<string[]>([]);
   const activeTabKey = ref<string>('');
   const planTabs = ref<PlanPreviewTab[]>([]);
-  const taskTabs = ref<TaskPreviewTab[]>([]);
+  const taskTabs = shallowRef<TaskPreviewTab[]>([]);
   const reviewTabs = ref<ReviewPreviewTab[]>([]);
   const filesTabs = ref<FilesPreviewTab[]>([]);
   const newTabs = ref<NewPreviewTab[]>([]);
@@ -373,10 +373,28 @@ export function useUnifiedPreviewTabs(options: UseUnifiedPreviewTabsOptions) {
    * @param taskTab 任务标识与标签标题（标题通常取任务用途，缺省回落到命令）
    */
   const openTaskPreview = (taskTab: TaskPreviewTab): void => {
-    const existing = taskTabs.value.find(item => item.id === taskTab.id);
-    if (existing) existing.title = taskTab.title;
-    else taskTabs.value.push({ ...taskTab });
-    const key = `task:${taskTab.id}`;
+    const normalized: TaskPreviewTab = {
+      id: taskTab.id,
+      title: taskTab.title,
+      ...(taskTab.sessionId !== undefined ? { sessionId: taskTab.sessionId } : {}),
+      ...(taskTab.feed ? { feed: markRaw(taskTab.feed) } : {}),
+    };
+    const existingIndex = taskTabs.value.findIndex(item => item.id === normalized.id);
+    if (existingIndex !== -1) {
+      const existing = taskTabs.value[existingIndex]!;
+      const updated: TaskPreviewTab = {
+        ...existing,
+        title: normalized.title,
+        ...(normalized.sessionId !== undefined ? { sessionId: normalized.sessionId } : {}),
+        ...(normalized.feed ? { feed: normalized.feed } : {}),
+      };
+      const next = [...taskTabs.value];
+      next.splice(existingIndex, 1, updated);
+      taskTabs.value = next;
+    } else {
+      taskTabs.value = [...taskTabs.value, normalized];
+    }
+    const key = `task:${normalized.id}`;
     ensureInOrder(key);
     activeTabKey.value = key;
     showPreviewPanel();

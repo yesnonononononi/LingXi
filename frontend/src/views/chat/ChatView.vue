@@ -697,6 +697,7 @@
         @openSettingsTab="handleOpenSettingsTab"
         @openModelEditor="handleOpenModelEditor"
         @openScheduledTasks="() => { isScheduledTasksModalOpen = true; }"
+        @openTask="handleOpenTaskPreview"
       />
 
       <!-- 右侧：子 Agent 会话轨迹和标签面板 -->
@@ -868,6 +869,7 @@ import {sessionBelongsToWorkspace} from '../../composables/sidebar/useSessionGro
 import type {SplitDirection} from '../../types/splitView';
 import {splitMessageAttachments, toSessionAttachmentRef} from '../../utils/messageAttachment';
 import type {BackgroundTask} from '../../types/backgroundTask';
+import type {BackgroundTasksState} from './useBackgroundTasks';
 import {assertChatInputCommands} from '../../utils/assertChatInputCommands';
 import TaskProgressDock from '../../components/chat/TaskProgressDock.vue';
 import PendingChatQueuePanel from '../../components/chat/PendingChatQueuePanel.vue';
@@ -1284,8 +1286,13 @@ const handleOpenScheduledSession = (sessionId: string): void => {
  *
  * <p>标签标题取任务用途，缺省回落到命令本身；同一任务只有一张标签，重复点击只是激活它。</p>
  */
-const handleOpenTaskPreview = (task: BackgroundTask): void => {
-  openTaskPreview({ id: task.id, title: task.intention?.trim() || task.command });
+const handleOpenTaskPreview = (task: BackgroundTask, feed?: BackgroundTasksState): void => {
+  openTaskPreview({
+    id: task.id,
+    title: task.intention?.trim() || task.command,
+    sessionId: task.sessionId,
+    feed: feed ?? backgroundTasks,
+  });
 };
 
 /** 从底部团队协作胶囊切到右侧子代理轨迹面板时，先收起会遮挡它的文件预览面板。 */const handleSelectSubSessionFromDock = (id: string | number): void => {

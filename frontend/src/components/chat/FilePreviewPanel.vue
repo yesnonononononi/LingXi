@@ -15,7 +15,7 @@ import {
   type FilePreviewReviewFile,
   type FilePreviewTab,
 } from '../../types/filePreview';
-import type {BackgroundTasksState} from '../../views/chat/useBackgroundTasks';
+import {useBackgroundTasks, type BackgroundTasksState} from '../../views/chat/useBackgroundTasks';
 import type {
   PlanPreviewTab,
   PreviewTabKind,
@@ -298,6 +298,35 @@ const activePlanTab = computed<PlanPreviewTab | undefined>(() =>
 const activeTaskTab = computed<TaskPreviewTab | undefined>(() =>
   isTaskMode.value ? props.taskTabs.find(tab => tab.id === activeTargetId.value) : undefined
 );
+
+/**
+ * 当前任务标签对应的实时数据源：优先复用来源面板（主会话 / 侧栏会话）的存活 feed，
+ * 享受其 SSE 增量与状态同步；若来源面板已关闭或切换到其他会话，则按需启用独立 feed 回落，
+ * 确保已打开的任务输出标签在侧栏收起或切会话后仍可正常阅读、刷新与停止。
+ */
+const liveTaskFeed = computed<BackgroundTasksState | undefined>(() => {
+  const tab = activeTaskTab.value;
+  if (!tab) return undefined;
+  const candidates = [tab.feed, props.taskFeed];
+  for (const feed of candidates) {
+    if (!feed || feed.active?.value === false) continue;
+    if (!tab.sessionId || feed.sessionId.value === tab.sessionId) return feed;
+  }
+  return undefined;
+});
+const detachedTaskSessionId = computed<string | null>(() => {
+  if (!isTaskMode.value || !activeTaskTab.value || liveTaskFeed.value) return null;
+  return activeTaskTab.value.sessionId ?? null;
+});
+const detachedTaskFeed = useBackgroundTasks(detachedTaskSessionId);
+const resolvedTaskFeed = computed<BackgroundTasksState | undefined>(() =>
+  liveTaskFeed.value ?? (detachedTaskSessionId.value ? detachedTaskFeed : undefined)
+);
+const resolvedTaskFeedKey = computed<string>(() => {
+  const tab = activeTaskTab.value;
+  if (!tab) return '';
+  return `${tab.id}:${liveTaskFeed.value ? 'live' : 'detached'}:${tab.sessionId ?? ''}`;
+});
 
 const panelTitle = computed(() => {
   if (isFilesMode.value) return t('filePreview.filesTabTitle');
@@ -1765,9 +1794,9 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
       @insertTip="emit('sendToChat', { prompt: $event })"
     />
     <BackgroundTaskOutputView
-      v-if="isTaskMode && activeTaskTab && taskFeed"
-      :key="activeTaskTab.id"
-      :feed="taskFeed"
+      v-if="isTaskMode && activeTaskTab && resolvedTaskFeed"
+      :key="resolvedTaskFeedKey"
+      :feed="resolvedTaskFeed"
       :taskId="activeTaskTab.id"
       class="task-output-frame"
     />
