@@ -61,7 +61,7 @@ import {GitAPI} from '../../services/git';
 import {isOk} from '../../utils/api';
 import {toast} from '../../composables/useToast';
 import {HugeiconsIcon, type IconArray} from '@hugeicons/vue';
-import {ChevronsUpDown, FoldVerticalIcon} from '@hugeicons/core-free-icons';
+import {ChevronsUpDown, FoldVerticalIcon, SourceCodeIcon, ViewIcon} from '@hugeicons/core-free-icons';
 
 /**
  * 预览面板外壳：统一胶囊 Tab 栏（文件 / 页面 / 实现计划 / 新标签页）、拖拽调宽、最大化。
@@ -1343,16 +1343,26 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
         <div v-if="rendersDocument" class="mode-switch" role="group" :aria-label="viewSwitchAriaLabel">
           <button
             type="button"
+            class="mode-switch-icon"
             data-testid="file-preview-render-btn"
             :aria-pressed="showDocumentPreview"
+            :title="t('filePreview.viewPreview')"
+            :aria-label="t('filePreview.viewPreview')"
             @click="selectDocumentView('preview')"
-          >{{ t('filePreview.viewPreview') }}</button>
+          >
+            <HugeiconsIcon :icon="ViewIcon as IconArray" :size="15" :stroke-width="1.8" />
+          </button>
           <button
             type="button"
+            class="mode-switch-icon"
             data-testid="file-preview-source-btn"
             :aria-pressed="!showDocumentPreview"
+            :title="t('filePreview.viewSource')"
+            :aria-label="t('filePreview.viewSource')"
             @click="selectDocumentView('source')"
-          >{{ t('filePreview.viewSource') }}</button>
+          >
+            <HugeiconsIcon :icon="SourceCodeIcon as IconArray" :size="15" :stroke-width="1.8" />
+          </button>
         </div>
         <div v-if="activeImage" class="image-zoom" role="group" :aria-label="t('filePreview.imageZoom')">
           <button type="button" data-testid="file-preview-zoom-out" :title="t('filePreview.zoomOut')" @click="zoomImageBy(1 / 1.25)">−</button>
@@ -1434,10 +1444,15 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
             <button
               v-if="rendersDocument"
               type="button"
+              class="mode-switch-icon"
               data-testid="file-preview-render-btn"
               :aria-pressed="showDocumentPreview"
+              :title="t('filePreview.viewPreview')"
+              :aria-label="t('filePreview.viewPreview')"
               @click="selectDocumentView('preview')"
-            >{{ t('filePreview.viewPreview') }}</button>
+            >
+              <HugeiconsIcon :icon="ViewIcon as IconArray" :size="15" :stroke-width="1.8" />
+            </button>
             <template v-if="hasEdit">
               <button type="button" :aria-pressed="diffView === 'turn'" @click="setDiffView('turn')">{{ t('filePreview.viewThisChange') }}</button>
               <button
@@ -1456,10 +1471,15 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
             >{{ t('filePreview.viewGitDiff') }}</button>
             <button
               type="button"
+              class="mode-switch-icon"
               data-testid="file-preview-source-btn"
               :aria-pressed="(!hasDiffMode || diffView === 'source') && !showDocumentPreview"
+              :title="t('filePreview.viewSource')"
+              :aria-label="t('filePreview.viewSource')"
               @click="hasDiffMode ? setDiffView('source') : selectDocumentView('source')"
-            >{{ t('filePreview.viewSource') }}</button>
+            >
+              <HugeiconsIcon :icon="SourceCodeIcon as IconArray" :size="15" :stroke-width="1.8" />
+            </button>
           </div>
           <!-- 差异布局切换：与工作区 Diff 审查页共用的合并 / 分栏切换 -->
           <div
@@ -1901,6 +1921,7 @@ const copyTabPath = (tab: UnifiedPreviewTab): void => {
 }
 .mode-switch { display: flex; gap: 2px; padding: 2px; margin-right: 4px; border: 1px solid var(--file-line); border-radius: 8px; }
 .mode-switch button[aria-pressed='true'] { background: var(--file-tab); font-weight: 600; }
+.mode-switch-icon { display: grid; place-items: center; width: 26px; height: 26px; padding: 0; }
 .unified-tabs-scroll { display: flex; align-items: center; gap: 6px; flex: 1 1 0%; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .unified-tabs-scroll::-webkit-scrollbar { display: none; }
 .unified-tab { display: inline-flex; align-items: center; gap: 2px; max-width: 170px; flex-shrink: 0; border-radius: 9999px; padding: 2px 4px 2px 6px; color: var(--file-muted); border: 1px solid transparent; transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease; }
