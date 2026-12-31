@@ -101,33 +101,6 @@ export interface ChatInputSendButtonSlotProps {
 }
 
 /**
- * 思考强度控件插槽（`conversation.input.effort`，对应 ChatInputEffortControl 整块）。
- *
- * <p><b>受控契约</b>：档位、浮层开合与全部写入口由组件给出，消费者不许自己再存一份档位
- * —— 真值在 userConfig store（后端 `user_configs.reasoning_effort`），自己缓存必然分叉。
- * 浮层开合也归组件：发送、切会话、焦点变化等宿主时机都会强制收起，消费者自建开合状态就关不掉。</p>
- */
-export interface ChatInputEffortSlotProps {
-  readonly isDark: boolean;
-  /** 当前档位（后端真值）。 */
-  readonly effort: ReasoningEffort;
-  /** 档位表（由弱到强），渲染顺序即强度顺序。 */
-  readonly options: readonly ReasoningEffortOption[];
-  /** 正在落库：为 true 时展示同步中提示。 */
-  readonly pending: boolean;
-  /** 浮层是否展开（由组件裁决并通过 {@link onOpenChange} 请求变更）。 */
-  readonly open: boolean;
-  /** 是否已拉到最强档位（input 外壳的微光粒子与 `data-max` 样式依赖它）。 */
-  readonly maxed: boolean;
-  /** 唯一档位写入口：只表达意图，落库由宿主 store 负责。 */
-  readonly onChange: (effort: ReasoningEffort) => void;
-  /** 唯一浮层开合入口（关闭时宿主不抢焦点）。 */
-  readonly onOpenChange: (open: boolean) => void;
-  /** Esc 关闭并把焦点交回输入框。 */
-  readonly onCloseFocus: () => void;
-}
-
-/**
  * 宿主可注册的输入区渲染器集合。字段缺省 = 使用内置默认实现。
  *
  * <p>结构刻意与 `ChatMessageSlotOverrides` 同构（只有 `Component` 字段、零事件字段），

@@ -319,9 +319,9 @@ const dispose = ctx.mcp.publish({
 
 <!-- slot-table:begin 由 npm run plugins:docs 生成，勿手改 -->
 
-共 **69** 个槽位，下表由脚本读 `src/extensions/points/*.ts` 与 `src/types/*Slots.ts` 生成：
+共 **70** 个槽位，下表由脚本读 `src/extensions/points/*.ts` 与 `src/types/*Slots.ts` 生成：
 
-**对话主链路**（`chatDomainSlots.ts`，10 个）
+**对话主链路**（`chatDomainSlots.ts`，9 个）
 
 | 槽位 | kind | owner props | 说明 |
 | --- | --- | --- | --- |
@@ -330,7 +330,6 @@ const dispose = ctx.mcp.publish({
 | `conversation.input.attachmentRail` | single | `count: number`、`maxImages: number \| undefined` | 输入舱图片与附件 chips 栏 |
 | `conversation.input.plusMenu` | single | `isDark: boolean` | 输入舱「+」分组菜单 |
 | `conversation.input.accessMenu` | single | `isDark: boolean`、`accessMode: string`、`envType: string` | 输入舱执行权限菜单 |
-| `conversation.input.effort` | single | `isDark: boolean`、`effort: ReasoningEffort`（当前档位(后端真值)）、`options: ReasoningEffortOption[]`（档位表(由弱到强)，渲染顺序即强度顺序）、`pending: boolean`（正在落库：为 true 时展示同步中提示）、`open: boolean`（浮层是否展开(由组件裁决并通过 请求变更)）、`maxed: boolean`（是否已拉到最强档位(input 外壳的微光粒子与…)）、`onChange: (effort: ReasoningEffort) => void`（唯一档位写入口：只表达意图，落库由宿主 stor…）、`onOpenChange: (open: boolean) => void`（唯一浮层开合入口(关闭时宿主不抢焦点)）、`onCloseFocus: () => void`（Esc 关闭并把焦点交回输入框） | 输入舱思考强度控件（按钮 + 档位浮层 + 滑块），受控：档位与开合都由宿主裁决 |
 | `conversation.process.segment` | single | `visible: boolean`、`isDark: boolean`、`sessionId: string \| number \| undefined` | 过程面板内的单段过程视图 |
 | `conversation.turn.fileChangeCard` | single | `sessionId: string \| number \| undefined`、`isDark: boolean`、`count: number` | 轮次尾部改动文件清单卡片 |
 | `conversation.workspace.fileTree` | single | `sessionId: string \| number \| undefined`、`activePath: string` | 预览面板内的工作区文件树 |
@@ -342,7 +341,7 @@ const dispose = ctx.mcp.publish({
 | --- | --- | --- | --- |
 | `conversation.input.shell` | single | `isDark: boolean`、`isSending: boolean`、`maxed: boolean` | 输入舱外壳（材质、圆角、边框载体），默认实现为内置外壳容器 |
 | `conversation.input.ornament` | hoc | `isDark: boolean`、`isSending: boolean`、`maxed: boolean`、`contextUsageRatio?: number`（当前会话上下文用量占比(范围 `[0, 1]`，…)） | 包裹输入舱的装饰层（如液态玻璃气泡） |
-| `conversation.input.popoverShell` | hoc | `kind: 'command' \| 'agent' \| 'effort' \| 'access' \| 'plus' \| 'usageTip'` | 输入区弹出浮层与提示外壳（快捷指令/权限档位/加号菜单/用量提示等独立材质隔离点） |
+| `conversation.input.popoverShell` | hoc | `kind: 'command' \| 'agent' \| 'effort' \| 'access' \| 'branch' \| 'plus' \| 'usageTip'` | 输入区弹出浮层与提示外壳（快捷指令/权限档位/分支选择/加号菜单/用量提示等独立材质隔离点） |
 | `conversation.message.bubble` | hoc | `message: ChatMessage`、`isDark: boolean`、`hasImages: boolean`、`hasDocuments: boolean`、`hasAttachments?: boolean`、`hasText: boolean` | 用户提问气泡外壳（hoc 装饰点：插件可包裹而不必重画气泡） |
 | `conversation.sidebar.surface` | single | `isCollapsed: boolean`、`isDark: boolean` | 侧栏表面容器 |
 | `shell.titlebar` | single | — | 桌面端标题栏表面 |
@@ -388,7 +387,7 @@ const dispose = ctx.mcp.publish({
 | `preview.panel.overlay` | list | `PreviewPanelOverlayOwner` | 面板常驻层（list）：内容区之外始终挂载的一层，插件用它保住跨标签的编辑态 |
 | `preview.newTab.cards` | list | `PreviewNewTabCardOwner` | 新标签页卡片（list）：插件在这里放自己的入口卡片 |
 
-**设置与模型**（`settingsAndModelSlots.ts`，18 个）
+**设置与模型**（`settingsAndModelSlots.ts`，20 个）
 
 | 槽位 | kind | owner props | 说明 |
 | --- | --- | --- | --- |
@@ -408,6 +407,8 @@ const dispose = ctx.mcp.publish({
 | `settings.tab.security` | single | `isDark: boolean` | 「安全」设置页 |
 | `settings.tab.remote` | single | `isDark: boolean` | 「远程接入」设置页 |
 | `settings.tab.about` | single | `isDark: boolean` | 「关于」设置页 |
+| `settings.tab.git` | single | `isDark: boolean` | 「版本控制」设置页 |
+| `settings.tab.browser` | single | `isDark: boolean` | 「浏览器」设置页 |
 | `model.list.view` | single | `isDark: boolean`、`total: number` | 独立模型列表视图 |
 | `model.form.view` | single | `isDark: boolean`、`isEdit: boolean` | 独立模型新建/编辑表单视图 |
 

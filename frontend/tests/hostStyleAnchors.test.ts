@@ -57,7 +57,6 @@ const ANCHOR_AREAS: ReadonlyArray<readonly [string, readonly string[]]> = [
     'chat-input-agent-menu',
   ]],
   ['src/components/chat/ChatInputPlusMenu.vue', ['chat-input-plus-menu', 'chat-input-plus-submenu']],
-  ['src/components/chat/ChatInputEffortControl.vue', ['chat-input-effort-trigger', 'chat-input-effort-menu']],
   ['src/components/chat/ChatInputAccessMenu.vue', ['chat-input-access-menu']],
   ['src/components/chat/ChatInputBranchMenu.vue', ['chat-input-branch-menu']],
   ['src/components/chat/ChatInputFileMentionMenu.vue', ['chat-input-file-mention-menu']],
