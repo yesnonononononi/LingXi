@@ -1,6 +1,7 @@
 package com.summit.lx.shared.host;
 
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
@@ -53,6 +54,8 @@ public class HostIdentity {
     private volatile String cached;
     private static final String UNKNOWN = "";
 
+    /** 显式 {@code @Autowired}：类里还有一个注入固定输出的测试构造器，不给注解时 Spring 会去找无参构造器。 */
+    @Autowired
     public HostIdentity(HostProcessRunner processRunner) {
         this(command -> execute(processRunner, command, COMMAND_TIMEOUT_MILLIS), System.getProperty("os.name", ""));
     }
