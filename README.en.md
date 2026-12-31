@@ -32,11 +32,10 @@
 <p align="center">
   <a href="#quick-install">Quick install</a> ·
   <a href="#getting-started">Getting started</a> ·
-  <a href="#feature-overview">Features</a> ·
+  <a href="#external-agents-and-teams">External agents &amp; teams</a> ·
   <a href="#permissions-and-security">Permissions &amp; security</a> ·
   <a href="#models-and-purpose-routing">Models</a> ·
   <a href="#data-and-privacy">Data &amp; privacy</a> ·
-  <a href="#extending-lingxi">Extending</a> ·
   <a href="#faq">FAQ</a> ·
   <a href="#license">License</a>
 </p>
@@ -50,21 +49,9 @@ Conversations, memory, audit records and data live in your local user directory;
 It is built for people who connect AI to their own code and files: developers, technical roles that must verify results,
 and teams that want their data to stay local. There is nothing to prepare beforehand — install, configure a model, and start.
 
-## How it differs from web chat products
-
-| | LingXi | Web chat product |
-| :--- | :--- | :--- |
-| Data location | Local user directory | Vendor servers |
-| Can it touch your files and code | Yes, bounded by permission tiers and security rules | No |
-| Extensibility | Your own MCP services, plugins and skills | Whatever the vendor ships |
-| Execution record | Every tool call, file change and token count is reviewable | Usually not |
-| Unattended runs | Scheduled tasks and goal loops | Generally not |
-
 ---
 
 ## Quick install
-
-### Download the installer
 
 1. Open [GitHub Releases](https://github.com/yesnonononononi/LingXi/releases/latest) and download `LX.Setup.0.0.42.exe`.
 2. Run it. The install is per-user and lands under your user directory; no administrator rights are needed.
@@ -91,90 +78,57 @@ and teams that want their data to stay local. There is nothing to prepare before
 1. **Pick a workspace**: bind the session to a project directory so the model can read and write there.
 2. **Pick a model and permission tier**: choose the model and thinking effort in the input bar, and pick a permission tier
    (Approval mode is the recommended default).
-3. **Describe the task**: type the request; attach images or documents, paste long text, or reference workspace files with `@`.
+3. **Describe the task**: type the request; attach images or documents, paste long text, or reference workspace files with
+   `@`; once a speech model is configured you can also dictate and listen to replies.
 4. **Follow along and approve**: execution streams live; when a command or operation needs your decision, approving resumes
-   from the interruption point.
-5. **Accept or roll back**: review changed files and their diffs after each turn, revert file by file if needed, or fork a
-   new session at any turn.
+   from the interruption point, and a crash or restart resumes from the checkpoint.
+5. **Accept or roll back**: review changed files and their diffs after each turn, revert file by file if needed (rollback
+   covers changes made by tools, not changes produced by terminal commands), or fork a new session at any turn.
+
+Everyday conveniences include in-session search and navigation, a side chat next to the main task, file preview with inline
+comment review on the right, checklists and goal mode, unattended scheduled runs, usage audit, plus theme, background,
+font scaling, shortcuts, notifications and interface language (简体中文 / English) in settings. When you need external
+tools or a custom interface, connect MCP services, install plugins or write skills; workflows captured as skills load on
+demand, while project knowledge and personal preferences accumulate through the three-tier memory.
 
 ---
 
-## Feature overview
+## External agents and teams
 
-### Conversation and execution
+LingXi does not only work on its own — it can bring **standard ACP external agents** (Google Antigravity, Claude Code and
+others) into the same workflow.
 
-- **Streaming execution**: thinking, tool calls and file changes render live instead of waiting for the turn to end.
-- **Models and thinking effort**: switch between providers, adjust thinking effort and the context window tier.
-- **Multimodal input**: images, documents, long pasted text and workspace file references; voice input and read-aloud
-  work once a speech model is configured.
-- **Prompt optimization**: optimize the current input, preview it, then decide whether to replace.
-- **Instruction prediction**: suggests the next input after each turn; press Tab to fill.
-- **Search and locate**: in-session search hits jump straight to the message.
-- **Interrupt and recovery**: after a crash, a dropped connection or a restart, execution resumes from the checkpoint.
-- **Tool approval**: risky operations pause for your decision, then resume from the interruption point instead of restarting.
-- **Auditable file changes**: which files a turn touched, what the diff looks like and whether it can be reverted all live in
-  one record; rollback covers changes made by tools, not changes produced by terminal commands.
-- **Session branching and resend**: fork a new session at any turn, or rewrite a prompt and run again.
-- **Side chat**: a parallel conversation next to the main task — inherits context without interrupting the main session.
-- **Inline comment review**: comment on specific lines in the file preview and send them as one targeted request.
+### Connecting an external agent
 
-### Autonomous progress
+Register the external agent in Settings → External connections: launch command and arguments, environment variables,
+default model, approval policy and enabled state. LingXi performs a handshake to discover whether the agent accepts image
+input and whether it can receive tool capabilities back, which determines the roles it can take in a team.
 
-- **Goal mode**: keeps advancing automatically when acceptance criteria are explicit, with budgets and stall detection.
-- **Plan mode**: produce a plan before acting; trigger it with `/plan` in the input bar.
-- **Checklist**: progress tracking for multi-step tasks (it records progress, it does not block execution).
-- **Scheduled tasks**: unattended recurring runs with a chosen model and attached images; results notify the desktop.
+Two ways to use an external agent:
 
-### Collaboration
+- **Direct conversation**: switch the executor in the input bar to an external agent for this turn. External sessions keep
+  an independent context; local plan mode, the built-in browser, goal mode, context compaction, local MCP services and local
+  permission tiers do not apply — permission is governed by that agent's entry under External connections. Skills can still
+  be carried per turn, and session branching depends on what the agent declares.
+- **Joining a team**: act as a team member receiving delegated work, or as team commander — see below.
 
-- **Sub-agent delegation**: hand well-scoped work to other agents in the team and let them run asynchronously; delivery is
-  accepted against artifacts.
-- **Team collaboration**: team size is configurable, members negotiate through collaboration files and messages, and the
-  commander accepts against artifacts and verification records.
-- **External agents**: delegate work to external agents (ACP), or drive this machine from external programs via the `lx` CLI.
+### Teams
 
-### Workspaces and version control
+Team size and membership are configurable, and members can be local agents, external agents, or a mix of both:
 
-- **Multiple workspaces**: one workspace per project, with sessions bound to their directory.
-- **File preview**: images, documents, code and diffs open in the right-hand preview panel with search and navigation.
-- **Version control view**: review branch diffs, stage changes, commit and pull updates, and create worktrees for parallel
-  tasks (Settings → Version control).
+- **How they work together**: members talk through collaboration files and messages; the commander can delegate subtasks,
+  send collaboration mail, inspect a teammate's execution state and terminate an unsuitable teammate — no manual relay.
+- **External agents can command too**: once the handshake succeeds, an external agent can assemble a mixed or all-external
+  team and act as its commander, distributing and tracking work through the same collaboration actions.
+- **Acceptance**: delivery is accepted against artifacts and verification records, not verbal claims; when a member stalls
+  or drifts, the commander reassigns or retries, and work stops explicitly once the budget is exhausted.
 
-### Context and knowledge
+### The other direction: external programs driving this machine
 
-- **Three-tier memory**: user-level preferences, project knowledge base and daily work memory live in separate directories,
-  each with its own capacity watermark and automatic trimming.
-- **Skills**: write recurring workflows as skills loaded on demand; behavioral preferences are injected every turn.
-- **Agent library**: store different personas and tool scopes and switch per session.
-- **Context assembly and compaction**: what gets packed in, when compaction happens and what survives it all have explicit
-  boundaries; context usage is visible in real time.
-- **Usage audit**: how much a turn spent and which segment it went to, rolled up into daily consumption stats.
-
-### Integrations
-
-- **MCP services**: connect remote or local external tool services, with static credentials or browser-based OAuth.
-- **Browser automation**: let the model operate web pages directly; when a page needs a human (login, CAPTCHA, 2FA,
-  payment), the run suspends in place and continues in the same turn once you finish in the built-in browser
-  (Settings → Browser & automation).
-- **Local terminal**: an interactive terminal inside the preview panel that follows the workspace directory.
-- **Purpose-specific models**: besides the chat model, configure a shared bypass model for compaction, instruction
-  prediction, session naming and memory distillation, plus separate image and speech models
-  (Settings → Other model settings).
-- **Remote access**: pair a phone or another device with a one-time access code; every device is registered individually and
-  revocation takes effect immediately.
-- **Remote backends**: point the UI at a backend on another machine over an SSH tunnel (Settings → Backends).
-
-### Personalization
-
-- **Identity and style**: custom assistant name, form of address and reply style (Settings → Personalization → Identity & style).
-- **Appearance**: light/dark or follow-system theme, custom background, font scaling, built-in and plugin themes, plus
-  optional widgets such as a desktop pet.
-- **Notifications**: desktop notifications and sounds; closing the window can minimize to tray, and the app can stay awake
-  while running.
-- **Shortcuts**: remap common actions, with conflict detection (Settings → Personalization → Shortcuts).
-- **Language**: 简体中文 / English.
-- **Plugins**: bundled plugins for terminal, wallpaper, themes, desktop pet, usage dashboard and a 3D viewer, plus support
-  for installing third-party plugins.
+External agents, scripts or host programs can drive LingXi on this machine: the `lx` CLI suits command-line and scripted
+agents, `lx acp` provides a standard ACP bridge, and the local HTTP interface is for programs that need their own control
+over approvals and event streams. Approvals are never decided on your behalf — unattended runs require explicitly granting
+approval-free execution.
 
 ---
 
@@ -196,7 +150,7 @@ and teams that want their data to stay local. There is nothing to prepare before
 - **Sandbox**: switch the execution environment between sandbox and local; under the sandbox, file, command and network
   policy is enforced by the isolation layer, while in local mode the permission tiers and security rules still apply.
 - **Approval**: commands and tool calls get a risk judgment first; anything risky waits for your decision, and a rejection
-  explains why and leaves a way back.
+  explains why and leaves a way back — switch tiers or adjust rules and continue.
 
 ### Updates and credentials
 
@@ -210,8 +164,8 @@ and teams that want their data to stay local. There is nothing to prepare before
 ## Models and purpose routing
 
 - Multiple model providers; model lists can be fetched automatically or entered manually.
-- Route by purpose: chat, context compaction, instruction prediction, session naming, memory distillation, image
-  generation, and speech input and read-aloud each take their own model.
+- Route by purpose: chat, the shared bypass model for context compaction, instruction prediction, session naming and memory
+  distillation, plus separate models for image generation and speech input / read-aloud (Settings → Other model settings).
 - Thinking effort and context window tier are adjustable per session and take effect immediately.
 - Prompt prefix caching can be toggled on; cached requests cost less.
 
@@ -223,24 +177,11 @@ and teams that want their data to stay local. There is nothing to prepare before
 - **Relocatable data**: review per-directory usage in Settings → Data management and move the data root or skill directory
   to another drive.
 - **Cleanup**: clear sessions, drafts and caches by category, with sizes shown before you confirm.
-- **Profile transfer**: pack models, agents, teams, MCP services, personalization and user-level memory into a
-  password-encrypted package and import it on another machine. There is no server side; a lost password cannot be recovered.
+- **Profile transfer**: pack models, agents, teams, MCP services, external agents, personalization and user-level memory
+  into a password-encrypted package and import it on another machine. There is no server side; a lost password cannot be
+  recovered.
 - **Explicit remote access**: only devices registered with an access code can reach this machine, and devices can be
-  revoked at any time.
-
----
-
-## Extending LingXi
-
-| Extension | What it does | Where |
-| :--- | :--- | :--- |
-| **MCP services** | Give the model external tools (docs, code hosting, browser automation services) | Settings → MCP services |
-| **Plugins** | Add themes, backgrounds, desktop pet, terminal, dashboards, custom settings pages and UI slots, and publish tools to the model | Settings → Plugin management |
-| **Skills** | Encode workflows and behavioral rules as skills loaded on demand | Settings → Skills |
-| **External agents / CLI** | Let external agents join this machine, or drive this machine from external programs via the `lx` CLI | Settings → Teams / External connections |
-
-Configuration details ship with the client as in-app guides; plugin authoring is documented in
-[plugins/README.md](plugins/README.md).
+  revoked at any time; remote backends connect over an SSH tunnel (Settings → Backends / Access code / Devices).
 
 ---
 
@@ -255,6 +196,11 @@ Not by LingXi. Requests only go to addresses you configured yourself, such as a 
 
 **What if a permission gets rejected?**
 The rejection states the reason. Switch tiers or adjust security rules and continue — nothing is permanently locked.
+
+**Can it run unattended?**
+Yes: scheduled tasks run on a cadence with a chosen model and attached images, and goal mode keeps advancing against
+explicit acceptance criteria with budgets and stall detection. External drivers never get automatic approval — that has to
+be granted explicitly.
 
 **How do I move to a new machine?**
 Export an encrypted profile package from Settings → Data management → Transfer, then import it on the new machine and
@@ -277,7 +223,7 @@ Settings → General → Update.
 
 - In-app guides: shipped with the installer, covering model configuration, MCP setup and other operational details.
 - Mechanism docs (for contributors and reviewers): [docs/README.md](docs/README.md) indexes topics such as the turn
-  pipeline, tool approval, context compaction, memory and skills, and permission boundaries by question.
+  pipeline, tool approval, context compaction, memory and skills, and sub-agent delegation and team collaboration.
 - Plugin authoring guide: [plugins/README.md](plugins/README.md).
 - Building from source: follow the mechanism docs under `docs/` and the repository scripts; a local JDK 21 and Node.js 22
   are required.
