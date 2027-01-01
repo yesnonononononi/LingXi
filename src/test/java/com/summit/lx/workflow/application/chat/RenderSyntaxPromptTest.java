@@ -56,7 +56,7 @@ class RenderSyntaxPromptTest {
         String section = new RenderSyntaxPrompt().load();
         assertTrue(LOCAL_IMAGE_EXAMPLE.matcher(section).find(),
                 "示例必须是「![说明](/盘符/路径.png)」这种前端认得的绝对路径");
-        assertTrue(section.contains("opens it in the right-side preview panel"), "要说明点击后右侧预览面板会打开这张图");
+        assertTrue(section.contains("opens the preview panel"), "要说明点击后右侧预览面板会打开这张图");
         assertTrue(section.contains("right-clicking"), "要说明右键可复制/另存为/在文件管理器中打开");
         assertTrue(section.contains("16 MB"), "体积上限必须写成硬指标，别让模型输出注定打不开的图");
         assertTrue(section.contains("png"), "必须点名支持的扩展名");
@@ -67,9 +67,9 @@ class RenderSyntaxPromptTest {
         String section = new RenderSyntaxPrompt().load();
         assertTrue(LOCAL_FILE_LINK_EXAMPLE.matcher(section).find(),
                 "示例链接必须是「/盘符/路径:行号」这种前端认得的绝对路径");
-        assertTrue(section.contains("absolute paths"), "必须强调只能是绝对路径");
+        assertTrue(section.contains("Absolute paths only"), "必须强调只能是绝对路径");
         assertTrue(section.contains("%20"), "路径含空格要用 %20，否则 Markdown 解析不出链接");
-        assertTrue(section.contains("do not fabricate them from memory"), "必须禁止编造路径与行号");
+        assertTrue(section.contains("never fabricate them"), "必须禁止编造路径与行号");
     }
 
     /**
@@ -103,8 +103,6 @@ class RenderSyntaxPromptTest {
     void mathSampleKeepsSingleBackslashInRenderedText() {
         String section = new RenderSyntaxPrompt().load();
         assertTrue(section.contains("$O(n \\log n)$"), "行内公式样例要原样保留 LaTeX 命令的单反斜杠");
-        assertTrue(section.contains("\\mathrm{Softmax}(z_i) = \\frac{e^{z_i}}{\\sum_{j=1}^{K} e^{z_j}}"),
-                "块级公式样例要原样保留 LaTeX 命令的单反斜杠");
     }
 
     /**

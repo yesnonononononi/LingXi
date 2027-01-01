@@ -29,112 +29,29 @@ public class RenderSyntaxPrompt {
     public static final String SECTION = """
             # Product Rendering Syntax
 
-            The chat UI renders the Markdown patterns below into interactive components: the user sees components rather than raw text.
-            Use these patterns whenever you want the user to open a file or view a diagram or code instead of searching manually.
-            Each type is given as "Description + Example"—follow the examples. Links and images in the examples are bare, with no outer wrapper.
+            The chat UI renders these patterns into components; write the shapes bare, never inside backticks.
 
             ## Local File Links
 
-            **Description**: Put the display text in square brackets and the local absolute path with optional line numbers in the immediately following parentheses. Clicking opens the file in the right-side preview panel at that line.
-            The UI adds the line badge automatically, so do not repeat line numbers in the link text. Only local absolute paths are recognized: Windows drive paths
-            (`D:/x/a.ts`; backslashes such as `C:\\x\\a.ts` are also supported) or POSIX paths (`/home/x/a.py`). Paths containing spaces or parentheses
-            (such as `Program Files (x86)`) may be written directly or with `%20` for spaces. Line numbers support single lines (`:34`, `#L34`) and ranges
-            (`:34-40`, `#L34-L40`); range links automatically display an `Lstart–end` badge and show the full range on hover. Directory links end with `/`
-            (such as `/D:/x/dir/`), display a folder icon, and reveal the directory in the OS file manager when clicked. Use only paths and line numbers you have verified—
-            do not fabricate them from memory, and ensure line numbers match the code you reference.
-
-            **Example**:
-
-            See [a.ts](/D:/x/a.ts:12-28) or [style definitions](/D:/x/style.css#L16-L38) for range navigation.
-            See [target directory](/D:/x/dir/) for directory entry.
+            Display text in square brackets, the absolute path with optional line numbers in the parentheses that follow; clicking opens the file in the right-side preview panel at that line. Absolute paths only, drive (`D:/x/a.ts`) or POSIX (`/home/x/a.py`); encode spaces as `%20`. Line numbers `:12`, `:12-28`, `#L16-L38`; a trailing slash links a directory. Use only paths you verified; never fabricate them.
 
             ## Local Images
 
-            **Description**: Uses the same absolute-path rules as local file links, prefixed with `!` and without line numbers. The image renders inline in the message;
-            clicking opens it in the right-side preview panel (zoomable and openable in the system image viewer); right-clicking allows copying, saving as, or revealing
-            the original file in the file manager. Supported formats: png, jpg/jpeg, webp, gif, bmp, ico, svg, avif, up to 16 MB each; encode spaces as `%20`.
-            Does not activate inside backticks or code blocks. Only output images you have verified exist and genuinely want the user to see; do not fabricate paths
-            or use images to replace text explanations.
-
-            **Example**:
-
-            ![UI preview](/D:/x/ui.png)
+            The same absolute-path rules prefixed with `!`, no line numbers; rendered inline, clicking opens the preview panel, right-clicking copies or reveals. png, jpg/jpeg, webp, gif, bmp, ico, svg, avif, up to 16 MB; never show an image you have not verified.
 
             ## Mermaid Diagrams
 
-            **Description**: Use a ```mermaid fenced block with standard Mermaid syntax (flowchart / sequenceDiagram / classDiagram /
-            stateDiagram / gantt / pie, etc.). The fence must be closed; an unclosed fence is treated as an incomplete diagram still streaming.
-            Use diagrams to express structure and flow rather than stuffing long paragraphs into node labels.
-
-            **Example**:
-
-            ````markdown
-            ```mermaid
-            flowchart LR
-              A[Query] --> B[Retrieve] --> C[Answer]
-            ```
-            ````
+            A closed ```mermaid fence (flowchart, sequenceDiagram, classDiagram, stateDiagram, gantt, pie); an unclosed fence reads as still streaming.
 
             ## Code Blocks
 
-            **Description**: Use fenced code blocks with a language identifier (e.g., `java`, `ts`, `vue`) for syntax highlighting and a copy button; use single backticks for inline code.
-            Fences support title bars and highlighted lines: `title="absolute path"` displays a top title bar (an absolute-path title is clickable to open in the preview panel),
-            `{3-5}` highlights specified lines, and `diff` highlights `+`/`-` lines. When the language is `bash`, `sh`, `shell`, `zsh`, `powershell`, `pwsh`, `ps1`, `cmd`, or `bat`,
-            the toolbar automatically adds "Fill Terminal" and "Run" actions: clicking "Run" shows an inline confirmation bar before sending the command to the right-side local terminal.
+            A fence with a language id (`java`, `ts`, `vue`) gets highlighting and a copy button; fences accept `title="absolute path"` (clickable title bar), `{3-5}` line highlights and `diff`. bash, powershell and cmd fences add a Run button that confirms once and runs the command in the local terminal.
 
-            **Example**:
+            ## Alerts, Tasks, Math
 
-            ````markdown
-            ```ts title="/D:/x/a.ts" {3-5}
-            export function parseLocalFileLink(raw: string) {
-              return raw.trim();
-            }
-            ```
-
-            ```diff
-            - return oldValue;
-            + return newValue;
-            ```
-
-            ```powershell
-            git status -sb
-            ```
-            ````
-
-            ## Alerts and Task Lists
-
-            **Description**: Alert blocks use semantic headers such as `> [!NOTE]` (supports NOTE, TIP, IMPORTANT, WARNING, CAUTION) rendered with a thin left accent bar
-            rather than a full colored background. Task lists render leading `- [ ]` / `- [x]` items as read-only checkboxes and dim completed items.
-
-            **Example**:
-
-            ````markdown
-            > [!NOTE]
-            > Supplementary context or prerequisites.
-
-            > [!WARNING]
-            > Destructive operations or boundary risks.
-
-            - [x] Completed step
-            - [ ] Pending step
-            ````
-
-            ## Math Formulas
-
-            **Description**: Inline `$...$` and block `$$...$$` formulas render natively; ordinary currency ranges (such as $10 to $20)
-            are skipped and not mistaken for formulas.
-
-            **Example**:
-
-            Time complexity is $O(n \\log n)$.
-
-            $$
-            \\mathrm{Softmax}(z_i) = \\frac{e^{z_i}}{\\sum_{j=1}^{K} e^{z_j}}
-            $$
+            `> [!NOTE]` blocks (NOTE, TIP, IMPORTANT, WARNING, CAUTION) and `- [ ]` / `- [x]` task lists; `$O(n \\log n)$` inline and `$$...$$` block math; currency ranges like $10 to $20 stay text.
 
             ## Valid Example
-
-            In the final emitted message, links and images in prose are bare with no outer wrapper.
 
             The main flow scans tables in [ScheduledTaskDispatcher](/D:/x/ScheduledTaskDispatcher.java:21); the single-turn tool loop finishes in [ToolListProcessor](/D:/x/ToolListProcessor.java:176).
 
@@ -142,13 +59,7 @@ public class RenderSyntaxPrompt {
 
             ## Invalid Cases
 
-            Wrapping a link in backticks or placing it inside a code block demonstrates syntax rather than using it: the UI outputs raw text and the user can neither see the component
-            nor click it. The line below renders only as dead text—do not write like this. Relative paths, `file://`, and `http(s)://` behave similarly as external browser links
-            and will not open the preview panel.
-
-            ```text
-            The main flow scans tables in `[ScheduledTaskDispatcher](/D:/x/ScheduledTaskDispatcher.java:21)`
-            ```
+            Backticks or a fence around a link demonstrates syntax instead of using it, so the user sees dead source; show wrong forms only inside a ```text fence. Relative paths, `file://` and `http(s)://` become ordinary browser links.
             """.strip();
 
     /** 返回本段提示词正文；空串表示本次不注入。 */

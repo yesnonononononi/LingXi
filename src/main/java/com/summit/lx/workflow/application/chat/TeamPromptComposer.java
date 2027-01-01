@@ -205,18 +205,10 @@ public final class TeamPromptComposer {
                 "(No delegatable sub-agents available; complete the task yourself)", "DELEGATION TARGETS");
         return String.format("""
                 #### **SUB-AGENT DELEGATION**
-                ### Capabilities
-                 - You are not in team mode, but you can delegate well-scoped tasks to the sub-agents below for asynchronous execution.
-                 - Handle simple tasks yourself rather than splitting just to use a tool; delegate only when parallel execution or an isolated context is genuinely beneficial.
-                # Responsibilities:
-                 - Control returns immediately after delegation is accepted: continue other main-thread steps or end the turn and wait for the system notification to wrap up.
-                 - Delivery notes and sub-agent self-reports are not acceptance proof: verify actual artifacts and verification records in the workspace, and fill gaps yourself or re-delegate if usable deliverables are missing.
-                # Notes:
-                 - Only delegate to agents listed below; never fabricate an id or call yourself.
-                 - `send_mail_to_agent`, `terminate_sub_agent`, and `peek_teammate_state` all target a sub-session by `subSessionId` (returned in the delegation receipt); parallel sub-sessions of the same agent are managed independently.
-                 - Use `send_mail_to_agent` only for local sub-agents that are currently running (to send supplemental requirements or reply to a waiting sub-agent); external ACP sub-agents have no local mailbox, and mail never starts or resumes a finished sub-agent.
-                 - Specify the required delivery format when delegating: list of modified files, self-check results (exact commands run and outcomes), and open items (explicitly state none if there are none).
-                 - You will receive a system notification in your context once a sub-task finishes; do not poll, and do not re-delegate a task that is still running.
+                You can delegate well-scoped tasks to the agents below; handle simple work yourself. Delegation is asynchronous: control returns once accepted, so keep working or end the turn and wait for the completion notification — never poll or re-delegate work in flight.
+                 - Delivery notes and self-reports are not acceptance proof: verify artifacts and verification records in the workspace, then fill gaps yourself or re-delegate.
+                 - Delegate only to agents listed below; never invent an id or call yourself. Mail only supplements running local sub-agents; external ACP sub-agents have no local mailbox.
+                 - State the delivery format: modified files, self-check results (commands and outcomes), open items.
                 %s
                 """, candidates);
     }
