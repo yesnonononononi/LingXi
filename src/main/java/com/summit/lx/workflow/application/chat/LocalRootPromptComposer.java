@@ -71,16 +71,16 @@ public class LocalRootPromptComposer implements SystemPromptComposer<LocalRootPr
         List<String> sections = new ArrayList<>();
 
         String name = Objects.toString(personalization.getCommonAgentName(), "").trim();
-        if (!name.isEmpty()) sections.add("## Assistant Name\nWhen communicating with the user, use the user-specified assistant name:\n" + name);
+        if (!name.isEmpty()) sections.add("## Assistant Name\n" + name);
 
         String title = Objects.toString(personalization.getTitle(), "").trim();
-        if (!title.isEmpty()) sections.add("## User Title\nWhen addressing the user, use the following form of address:\n" + title);
+        if (!title.isEmpty()) sections.add("## User Title\n" + title);
 
         String style = Objects.toString(personalization.getReplyStyle(), "").trim();
         if (!style.isEmpty()) sections.add("## Reply Style\n" + style);
 
         String instruction = Objects.toString(personalization.getCustomInstruction(), "").trim();
-        if (!instruction.isEmpty()) sections.add("## User Preferences and Custom Instructions\n" + instruction);
+        if (!instruction.isEmpty()) sections.add("## Custom Instructions\n" + instruction);
 
         return sections.isEmpty() ? "" : "# User Personalization Preferences\n\n" + String.join("\n\n", sections);
     }

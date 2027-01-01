@@ -29,29 +29,21 @@ public class RenderSyntaxPrompt {
     public static final String SECTION = """
             # Product Rendering Syntax
 
-            The chat UI renders these patterns into components; write the shapes bare, never inside backticks.
-
             ## Local File Links
 
-            Display text in square brackets, the absolute path with optional line numbers in the parentheses that follow; clicking opens the file in the right-side preview panel at that line. Absolute paths only, drive (`D:/x/a.ts`) or POSIX (`/home/x/a.py`); encode spaces as `%20`. Line numbers `:12`, `:12-28`, `#L16-L38`; a trailing slash links a directory. Use only paths you verified; never fabricate them.
+            [text](/abs/path:12) opens the preview panel at that line; Absolute paths only, spaces as %20, never fabricate them.
 
             ## Local Images
 
-            The same absolute-path rules prefixed with `!`, no line numbers; rendered inline, clicking opens the preview panel, right-clicking copies or reveals. png, jpg/jpeg, webp, gif, bmp, ico, svg, avif, up to 16 MB; never show an image you have not verified.
+            ![alt](/abs/path.png) renders inline; clicking opens the preview panel, right-clicking copies or reveals; png, 16 MB.
 
             ## Mermaid Diagrams
 
-            A closed ```mermaid fence (flowchart, sequenceDiagram, classDiagram, stateDiagram, gantt, pie); an unclosed fence reads as still streaming.
+            A closed ```mermaid fence renders.
 
             ## Code Blocks
 
-            A fence with a language id (`java`, `ts`, `vue`) gets highlighting and a copy button; fences accept `title="absolute path"` (clickable title bar), `{3-5}` line highlights and `diff`. bash, powershell and cmd fences add a Run button that confirms once and runs the command in the local terminal.
-
-            ## Alerts, Tasks, Math
-
-            `> [!NOTE]` blocks (NOTE, TIP, IMPORTANT, WARNING, CAUTION) and `- [ ]` / `- [x]` task lists; `$O(n \\log n)$` inline and `$$...$$` block math; currency ranges like $10 to $20 stay text.
-
-            ## Valid Example
+            Language fences take title="abs path", {3-5}, diff; bash/powershell/cmd add a Run button.
 
             The main flow scans tables in [ScheduledTaskDispatcher](/D:/x/ScheduledTaskDispatcher.java:21); the single-turn tool loop finishes in [ToolListProcessor](/D:/x/ToolListProcessor.java:176).
 
@@ -59,7 +51,7 @@ public class RenderSyntaxPrompt {
 
             ## Invalid Cases
 
-            Backticks or a fence around a link demonstrates syntax instead of using it, so the user sees dead source; show wrong forms only inside a ```text fence. Relative paths, `file://` and `http(s)://` become ordinary browser links.
+            A link wrapped in backticks or a fence demonstrates syntax instead of using it; Relative paths and file:// stay plain links; math is $O(n \\log n)$ or $$...$$.
             """.strip();
 
     /** 返回本段提示词正文；空串表示本次不注入。 */

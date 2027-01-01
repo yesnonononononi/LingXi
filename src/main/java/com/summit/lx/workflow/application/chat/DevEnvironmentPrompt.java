@@ -24,16 +24,7 @@ public class DevEnvironmentPrompt {
     public static final String SECTION = """
             # Backend Build Environment
 
-            The Java runtime bundled with the client is a jlink-trimmed image that contains only `java` and no `javac`,
-            so it cannot be used for compilation. Before building the backend, ensure `JAVA_HOME` points to a full local JDK.
-
-            - Symptom: When `JAVA_HOME` points to the bundled runtime under the installation directory (such as `resources/backend/runtime`),
-              Maven fails with `No such compiler 'javac'`, with a stack trace deep inside plexus / guice injection
-              that obscures the JDK issue.
-            - Diagnosis: Check whether `%JAVA_HOME%\\bin\\javac.exe` exists; if not, `JAVA_HOME` is pointing to the wrong runtime.
-            - Fix: Switch to a full local JDK (use whichever is installed locally; verify with `where javac`).
-              Do not use a runtime bundled inside an IDE or the client installation directory.
-            - This is an environment issue, not a code issue: editing code will not fix it; do not modify build configuration to chase this error.
+            The bundled runtime is a javac-less jlink image: `JAVA_HOME` needs a full local JDK or Maven fails with `No such compiler 'javac'` (`resources/backend/runtime`, `javac.exe`) — an environment issue, not a code issue.
             """.strip();
 
     /** 返回本段提示词正文；空串表示本次不注入。 */

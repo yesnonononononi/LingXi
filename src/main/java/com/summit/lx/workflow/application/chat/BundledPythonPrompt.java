@@ -61,13 +61,7 @@ public class BundledPythonPrompt {
         return """
                 # Bundled Python
 
-                The client bundles a Python 3.13 distribution (official embeddable package, standard library and pip only) so scripts can still run when no host Python is available:
-                `%s`
-
-                - Prefer the host's full Python installation when available (use it if `python --version` succeeds); treat the bundled interpreter as a fallback only.
-                - If third-party packages are missing, run `%s -m pip install --user <package>`: installing to user site-packages writes to the user directory
-                  and is allowed only under FULL_FILESYSTEM_ACCESS. It runs in isolated mode where `PYTHONPATH` has no effect; add search paths via `sys.path.insert` inside the script.
-                - It resides inside the installation directory; do not install packages or write files into that directory.
+                `%s` (Python 3.13, stdlib and pip only). Prefer the host's full Python when `python --version` works; missing packages: `%s -m pip install --user <package>` (FULL_FILESYSTEM_ACCESS; ignores `PYTHONPATH`).
                 """.formatted(pythonPath, pythonPath).strip();
     }
 

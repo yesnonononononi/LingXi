@@ -117,7 +117,7 @@ class AgentWorkflowOrchestratorPromptTest {
         verify(subAgent).createExecution(captor.capture());
         AgentRequest request = captor.getValue();
         assertEquals("全局规则\n\n" + PRODUCT_SECTIONS
-                        + "\n\n# User Personalization Preferences\n\n## User Preferences and Custom Instructions\n先给结论",
+                + "\n\n# User Personalization Preferences\n\n## Custom Instructions\n先给结论",
                 request.getContextSpec().getSystemPrompt());
         assertEquals(context.messageList(), request.getContextSpec().getContext());
         assertSame(context.pendingUserMessage(), request.getContextSpec().getContext().getLast());

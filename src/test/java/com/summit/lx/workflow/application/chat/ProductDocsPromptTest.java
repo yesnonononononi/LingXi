@@ -124,7 +124,7 @@ class ProductDocsPromptTest {
         String section = new ProductDocsPrompt().load();
         assertTrue(section.contains("read the documents below first"), "必须要求先读文档再回答产品问题");
         assertTrue(section.contains("do not guess from memory"), "必须明确禁止凭印象编造产品行为");
-        assertTrue(section.contains("do not scan the workspace or the whole disk first"), "必须明确禁止全盘扫描：" + section);
+        assertTrue(section.contains("do not scan the whole disk"), "必须明确禁止全盘扫描：" + section);
         assertTrue(section.contains("tell the user honestly"), "缺文档时必须如实说明，不许编");
         assertTrue(section.contains("treat the implementation as authoritative"), "文档与实现冲突时要以实现为准，否则会照着过期文档误导用户");
         assertTrue(section.contains("FULL_FILESYSTEM_ACCESS"), "被工作区权限拦住时，要告诉用户切到完全访问档位：" + section);

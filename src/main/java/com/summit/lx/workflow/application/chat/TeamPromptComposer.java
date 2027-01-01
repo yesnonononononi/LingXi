@@ -205,10 +205,7 @@ public final class TeamPromptComposer {
                 "(No delegatable sub-agents available; complete the task yourself)", "DELEGATION TARGETS");
         return String.format("""
                 #### **SUB-AGENT DELEGATION**
-                You can delegate well-scoped tasks to the agents below; handle simple work yourself. Delegation is asynchronous: control returns once accepted, so keep working or end the turn and wait for the completion notification — never poll or re-delegate work in flight.
-                 - Delivery notes and self-reports are not acceptance proof: verify artifacts and verification records in the workspace, then fill gaps yourself or re-delegate.
-                 - Delegate only to agents listed below; never invent an id or call yourself. Mail only supplements running local sub-agents; external ACP sub-agents have no local mailbox.
-                 - State the delivery format: modified files, self-check results (commands and outcomes), open items.
+                Delegate well-scoped tasks to the agents below; acceptance is async — keep working or wait for the notification. Never poll; verify artifacts yourself; deliver files, checks and open items.
                 %s
                 """, candidates);
     }

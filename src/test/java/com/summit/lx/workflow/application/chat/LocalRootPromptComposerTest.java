@@ -37,10 +37,10 @@ class LocalRootPromptComposerTest {
         preferences.setCustomInstruction(" 先给结论\n再说明证据 ");
         String prompt = new LocalRootPromptComposer("默认规则").compose(request("团队模式", preferences));
         assertEquals("默认规则\n\n" + PRODUCT_SECTIONS + "\n\n# User Personalization Preferences\n\n"
-                + "## Assistant Name\nWhen communicating with the user, use the user-specified assistant name:\n灵犀\n\n"
-                + "## User Title\nWhen addressing the user, use the following form of address:\n小林\n\n"
+                + "## Assistant Name\n灵犀\n\n"
+                + "## User Title\n小林\n\n"
                 + "## Reply Style\n" + ReplyStylePreset.DIRECT.getContent() + "\n\n"
-                + "## User Preferences and Custom Instructions\n先给结论\n再说明证据\n\n团队模式", prompt);
+                + "## Custom Instructions\n先给结论\n再说明证据\n\n团队模式", prompt);
     }
 
     @Test
@@ -65,7 +65,7 @@ class LocalRootPromptComposerTest {
         // 渲染语法是产品能力说明，与「全局规则/角色」是否为空无关：没有别的内容时它就是全部内容。
         assertEquals(PRODUCT_SECTIONS, new LocalRootPromptComposer("").compose(request(null, preferences)));
         preferences.setCustomInstruction("只输出必要信息");
-        assertEquals(PRODUCT_SECTIONS + "\n\n# User Personalization Preferences\n\n## User Preferences and Custom Instructions\n只输出必要信息",
+        assertEquals(PRODUCT_SECTIONS + "\n\n# User Personalization Preferences\n\n## Custom Instructions\n只输出必要信息",
                 new LocalRootPromptComposer("").compose(request(null, preferences)));
     }
 

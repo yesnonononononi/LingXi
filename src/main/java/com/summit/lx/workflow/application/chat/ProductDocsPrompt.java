@@ -74,20 +74,16 @@ public class ProductDocsPrompt {
 
     private static String render(List<String> guidePaths) {
         String guides = Arrays.stream(Guide.values())
-                .map(guide -> "- " + guide.topic + ": " + locate(guide, guidePaths))
+                .map(guide -> "- " + locate(guide, guidePaths) + " " + guide.topic)
                 .collect(Collectors.joining("\n"));
         return """
                 # Product Documentation
 
-                Product documentation ships with the client and is not inside the workspace. When answering product questions such as
-                "how to write a plugin", "how to use this feature", or "where is this entry point", read the documents below first—do not guess from memory,
-                and do not scan the workspace or the whole disk first.
+                For product questions read the documents below first—do not guess from memory, do not scan the whole disk.
 
                 %s
 
-                - Read directly from the paths above. If they cannot be read, this is a stripped build without bundled docs; tell the user honestly and do not fabricate product behavior.
-                - If reading is blocked by workspace permissions, ask the user to switch to FULL_FILESYSTEM_ACCESS and ask again instead of searching the whole disk.
-                - If documentation conflicts with the implementation, treat the implementation as authoritative and explain the discrepancy to the user.
+                Unreadable (stripped build)? tell the user honestly; permission-blocked? ask for FULL_FILESYSTEM_ACCESS instead of searching the whole disk; docs conflicting with code? treat the implementation as authoritative.
                 """.formatted(guides).strip();
     }
 
@@ -132,10 +128,8 @@ public class ProductDocsPrompt {
 
     /** 随包产品指南清单：打包文件名、开发态真源、以及入提示词的那句主题。 */
     private enum Guide {
-        PLUGINS(PLUGINS_GUIDE_FILE, SOURCE_GUIDE_PATH,
-                "Plugin Authoring Guide (host contract, manifest fields, UI slots, and artifact gates)"),
-        MCP(MCP_GUIDE_FILE, MCP_SOURCE_GUIDE_PATH,
-                "MCP Server Configuration and Usage (config file path, record fields, transports, UI entry, and how changes take effect)");
+        PLUGINS(PLUGINS_GUIDE_FILE, SOURCE_GUIDE_PATH, "plugin authoring"),
+        MCP(MCP_GUIDE_FILE, MCP_SOURCE_GUIDE_PATH, "MCP config");
 
         private final String packagedFile;
         private final String sourcePath;
