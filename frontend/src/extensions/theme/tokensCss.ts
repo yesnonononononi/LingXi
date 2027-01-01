@@ -2,7 +2,7 @@
  * 把令牌真源渲染成 CSS 文本。
  *
  * <p>两个消费方必须逐字节一致：`scripts/gen-theme-tokens.mjs` 写盘用的 `src/theme/tokens.css`，
- * 和运行期给插件的 `ctx.theme.getTokensCss()`（设计画布要把项目令牌注入自己的产物）。
+ * 和运行期给插件的 `ctx.theme.getTokensCss()`（插件要把项目令牌注入自己的产物）。
  * 所以算法只留这一份，谁都不许再手写一遍格式。</p>
  */
 import type {ThemeTokenSourceEntry} from './tokens.source';

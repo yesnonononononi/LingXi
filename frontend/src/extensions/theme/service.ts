@@ -157,7 +157,7 @@ export class ThemeService {
   /**
    * 令牌表的 CSS 原文（与 `theme/tokens.css` 同源同字节）。
    *
-   * <p>给插件用：设计画布这类产物要把项目设计令牌整体注入自己的 HTML，光有 `overrides`
+   * <p>给插件用：要把项目设计令牌整体注入自己 HTML 的插件，光有 `overrides`
    * 折叠值不够（它只含被覆盖的项），也不能让插件去 import 宿主的 `?raw`。</p>
    */
   getTokensCss(): string {
