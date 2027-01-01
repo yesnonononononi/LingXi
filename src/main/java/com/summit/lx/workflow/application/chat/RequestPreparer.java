@@ -7,6 +7,8 @@ import com.summit.core.conf.SkillConfig;
 import com.summit.core.conversation.message.ContextSectionKind;
 import com.summit.core.conversation.message.Message;
 import com.summit.core.conversation.message.UserMessageEntity;
+import com.summit.core.conversation.message.content.Content;
+import com.summit.core.conversation.message.content.ImageContent;
 import com.summit.core.workspace.WorkspaceSpec;
 import com.summit.runtime.conversation.ContextDynamicAssembler;
 import com.summit.ddd.application.vo.Result;
@@ -1084,14 +1086,30 @@ public class RequestPreparer {
         allAttachments.addAll(imageAttachments);
         allAttachments.addAll(docs.attachments());
 
-        UserMessageEntity modelEntity = !modelImages.isEmpty()
-                ? UserMessageEntity.from(modelInput, modelImages)
-                : UserMessageEntity.from(modelInput);
-        UserMessageEntity displayEntity = !displayImages.isEmpty()
-                ? UserMessageEntity.from(displayInput, displayImages)
-                : UserMessageEntity.from(displayInput);
+        UserMessageEntity modelEntity = userMessageEntity(modelInput, modelImages);
+        UserMessageEntity displayEntity = userMessageEntity(displayInput, displayImages);
         return new BuiltUserMessage(modelEntity, displayEntity, List.copyOf(allAttachments),
                 formatted.persistedSchemas());
+    }
+
+    /**
+     * 文本 + 图片 → 用户消息实体；文本为空时不放空 {@code TextContent}。
+     *
+     * <p>纯图轮次若塞一个空文本块，两个协议各走一条路：Anthropic 静默丢掉空白 text block，
+     * OpenAI 照发 {@code {"type":"text","text":""}}，这层差异只能靠 provider 容忍度兜底；
+     * 图片窗口裁剪（框架 {@code ImageWindowTrimmer}）把图裁光后，留下的还会是一条空文本消息。
+     * 没有正文就只发图片块 —— 模型侧与展示侧的消息形态由这一处统一决定。</p>
+     */
+    private static UserMessageEntity userMessageEntity(String text, List<Image> images) {
+        if (images.isEmpty()) {
+            return UserMessageEntity.from(text);
+        }
+        if (text.isBlank()) {
+            List<Content> contents = new ArrayList<>(images.size());
+            images.forEach(image -> contents.add(ImageContent.from(image)));
+            return UserMessageEntity.builder().content(contents).build();
+        }
+        return UserMessageEntity.from(text, images);
     }
 
     /** 本轮输入 Schema（非 null）。 */

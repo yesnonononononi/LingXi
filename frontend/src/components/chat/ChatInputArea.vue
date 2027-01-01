@@ -2443,11 +2443,9 @@ const resolveAndSend = async (
     submitQueued(props.queueMessage, combinedText, plan, plainImages, uploadedAttachments, inputSchemas);
     return;
   }
-  const effectiveText = combinedText
-    || (plainImages.length > 0 && uploadedAttachments.length === 0 && inputSchemas.length === 0 ? t('chat.input.analyzeImagesPrompt') : '');
   emit(
     'sendMessage',
-    effectiveText,
+    combinedText,
     plan,
     props.selectedTeamId ?? null,
     props.selectedAgentId ?? null,
@@ -2621,12 +2619,9 @@ const handleSend = () => {
       return;
     }
 
-    const effectiveText = combinedText
-      || (plainImages.length > 0 && inputSchemas.length === 0 ? t('chat.input.analyzeImagesPrompt') : '');
-
     emit(
       'sendMessage',
-      effectiveText,
+      combinedText,
       draft.plan,
       props.selectedTeamId ?? null,
       props.selectedAgentId ?? null,

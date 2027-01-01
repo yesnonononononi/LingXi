@@ -4,6 +4,7 @@ import com.summit.core.agent.Image;
 import com.summit.core.conf.TextModelConfig;
 import com.summit.core.conversation.message.UserMessageEntity;
 import com.summit.core.conversation.message.content.ImageContent;
+import com.summit.core.conversation.message.content.TextContent;
 import com.summit.ddd.application.vo.Result;
 import com.summit.lx.acp.application.AcpPeerRegistryService;
 import com.summit.lx.acp.domain.AcpPeer;
@@ -287,6 +288,28 @@ class RequestPreparerInputSchemaTest {
                 command("打开页面", List.of(new SkillSchema(Agent.BUILTIN_KEY_BROWSER_CONTROL)))));
         assertTrue(rejected.getMessage().contains("browser-control"),
                 "拒绝文案应明确点名 browser-control，实际: " + rejected.getMessage());
+    }
+
+    @Test
+    @DisplayName("纯图片轮次不放空文本块：无正文就只发图片块，有正文时正文仍在最前")
+    void imageOnlyTurnCarriesNoBlankTextContent() {
+        String first = drafts.put(SESSION_ID, "shot-a.png", new byte[]{1});
+        String second = drafts.put(SESSION_ID, "shot-b.png", new byte[]{2});
+
+        RuntimeContext imageOnly = preparer().prepare(command("", List.of(), first, second));
+
+        assertTrue(imageOnly.pendingUserMessage().getContent().stream()
+                        .noneMatch(TextContent.class::isInstance),
+                "空 TextContent 进不了模型请求：Anthropic 会丢掉它，OpenAI 会照发空文本块");
+        assertEquals(2, imagesOf(imageOnly.pendingUserMessage()).size());
+        assertEquals("", imageOnly.pendingUserMessage().text());
+
+        RuntimeContext withText = preparer().prepare(command("这两张图哪里不同", List.of(), first, second));
+
+        TextContent text = assertInstanceOf(TextContent.class,
+                withText.pendingUserMessage().getContent().getFirst());
+        assertEquals("这两张图哪里不同", text.getText());
+        assertEquals(2, imagesOf(withText.pendingUserMessage()).size());
     }
 
     private SessionService mockSessionService() {
