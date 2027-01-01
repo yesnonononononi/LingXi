@@ -208,8 +208,11 @@ class TokenUsageSettlementTest {
     @Test
     @DisplayName("重置统计：读数归零，再次结算不会把清空前的轮次写回来")
     void resetClearsLedgerAndStaysCleared() {
-        String today = LocalDate.now(ZONE).toString();
-        insertTurnOnLocalDay(1001L, 400L, today);
+        // 清空前的这一轮必须真的在「此刻之前」：章具原本把它放在今天的本地正午，
+        // 而清空水位是 Instant.now()。测试一旦跑在正午之前（UTC runner 的早班就是），
+        // 那一轮就落在水位之后，对账把它写回来，用例假红。
+        Instant beforeReset = Instant.now().minusSeconds(60);
+        insertTurn(1001L, 400L, beforeReset.minusSeconds(60).toString(), beforeReset.toString());
         service.settleOnce();
         assertEquals(400L, service.currentSummary(QUERY).getData().totalTokens());
 
