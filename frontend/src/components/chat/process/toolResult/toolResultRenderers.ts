@@ -19,6 +19,7 @@ import DocumentResult from './DocumentResult.vue';
 import EditDiffResult from './EditDiffResult.vue';
 import FileDeleteResult from './FileDeleteResult.vue';
 import ImageResult from './ImageResult.vue';
+import McpToolsResult from './McpToolsResult.vue';
 import TextResult from './TextResult.vue';
 import WikiResult from './WikiResult.vue';
 
@@ -31,6 +32,7 @@ export type ToolResultKind =
   | 'image'
   | 'wiki'
   | 'checklist'
+  | 'mcp-tools'
   | 'text';
 
 /** 渲染器入参（各形态共用；用不到的字段由组件自己忽略）。 */
@@ -74,6 +76,8 @@ const TOOL_RESULT_KIND: Partial<Record<AgentToolName, ToolResultKind>> = {
   [AgentToolName.UpdateChecklistStep]: 'checklist',
   [AgentToolName.ModifyChecklist]: 'checklist',
   [AgentToolName.DeleteChecklist]: 'checklist',
+  // MCP 工具清单：固定结构化回执，尺寸窗口 + 可选服务名清单
+  [AgentToolName.ListMcpTools]: 'mcp-tools',
 };
 
 /**
@@ -123,6 +127,7 @@ export const TOOL_RESULT_COMPONENTS: Record<ToolResultKind, Component> = {
   image: ImageResult,
   wiki: WikiResult,
   checklist: ChecklistResult,
+  'mcp-tools': McpToolsResult,
   text: FALLBACK_TEXT_RENDERER,
 };
 
