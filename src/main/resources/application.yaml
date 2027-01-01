@@ -135,8 +135,8 @@ lingxi:
       # 真实库的活数据比探针库多得多（多表多索引都要重写），10 秒只够回收一部分，改为 60 秒一次压干净。
       max-compact-time-ms: 60000
   # Skill 根目录的缺省值：真源在设置页（user_configs.skill_dir），改完立即生效（不需要重启）。
-  # 框架递归查找其下的 SKILL.md，把 name/description/入口路径渲染进系统提示词，
-  # 模型再用 read_skill 读取正文与引用资源。启动时目录不存在会被自动创建。
+  # 框架递归查找其下的 SKILL.md，把名称与一句话描述渲染进每轮的技能目录动态段（不含入口路径，
+  # 整段花冻结上下文窗口的 1%），模型再用 read_skill 按名字读取正文与引用资源。启动时目录不存在会被自动创建。
   # 第三方技能目录（agents-dir，npx skills / ego 挂载都在 ~/.agents/skills）存在时排在用户目录之后；
   # 设置页「技能」页签的「自动加载全局技能清单」开关（settings.json 的 storage.loadGlobalSkills）可关掉它；
   # 随包内置技能目录（安装目录 resources/skills，开发态仓库 skills/）自动排在最后，
