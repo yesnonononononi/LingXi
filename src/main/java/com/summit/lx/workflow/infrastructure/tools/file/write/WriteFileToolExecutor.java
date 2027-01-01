@@ -40,19 +40,19 @@ import java.util.Optional;
         id = ToolCatalog.WRITE_FILE,
         name = ToolCatalog.WRITE_FILE,
         executor = WriteFileToolExecutor.class,
-        description = "Write a UTF-8 text file without any match anchor. CREATE writes a new file and fails when the path already exists; OVERRIDE replaces the whole content of an existing file; PREPEND puts `content` before the existing content; APPEND puts it after. PREPEND and APPEND insert `content` verbatim and add no line break, so include the leading or trailing newline yourself when the text must start on its own line. Missing parent directories are created. Use edit_file for partial edits inside a file. Returns a write summary.",
+        description = "Write a UTF-8 text file without a match anchor; missing parent directories are created. PREPEND and APPEND add `content` verbatim with no line break, so include the newline yourself. Use edit_file for partial edits.",
         parameters = @ObjectValue(
                 properties = {
                         @ToolProperty(key = "type", value = @Value(
                                 type = ValueType.STRING,
-                                description = "CREATE writes a new file at the given path and fails if it already exists; OVERRIDE replaces the whole content of an existing file; PREPEND inserts content at the very beginning; APPEND inserts content at the very end.",
+                                description = "CREATE fails if the path exists; OVERRIDE replaces the whole content; PREPEND and APPEND insert at the start or end",
                                 stringValue = @StringValue(enums = {"CREATE", "OVERRIDE", "PREPEND", "APPEND"}))),
                         @ToolProperty(key = "path", value = @Value(
                                 type = ValueType.STRING,
-                                description = "File path: a relative path resolves against the workspace root. A path outside the workspace is rejected unless the session runs with full access")),
+                                description = "File path; relative resolves against the workspace root; outside it needs full access")),
                         @ToolProperty(key = "content", value = @Value(
                                 type = ValueType.STRING,
-                                description = "The full text to write, or the fragment to prepend/append. An explicit empty string is allowed for CREATE (empty file) and OVERRIDE (truncate); PREPEND and APPEND require non-empty content."))
+                                description = "Full text to write, or the fragment to prepend/append; an empty string is allowed for CREATE and OVERRIDE, not for PREPEND/APPEND."))
                 },
                 required = {"type", "path", "content"}),
         concurrentPolicy = ConcurrentPolicy.SERIAL,

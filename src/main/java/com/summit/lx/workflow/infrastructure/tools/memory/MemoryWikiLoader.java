@@ -38,19 +38,19 @@ import java.util.Objects;
 @Tool(
         id = ToolCatalog.LOAD_MEMORY,
         name = ToolCatalog.LOAD_MEMORY,
-        description = "Read a project memory wiki body. Omit wikiName to list the catalog as JSON: total (all wiki count), "
-                + "returned (entries returned under the configured cap), and wikis (wiki names); if total > returned the catalog is truncated—"
-                + "use search_wiki to search all wikis by keyword. For large wikis, pass 1-based startLine / endLine to read in chunks.",
+        description = "Read a project memory wiki. Omit wikiName to list the catalog JSON: total (all wikis), "
+                + "returned (entries under the cap), wikis (names); total > returned means truncated, use search_wiki to search by keyword. "
+                + "Pass 1-based startLine/endLine to read a large body in chunks.",
         executor = MemoryWikiLoader.class,
         parameters = @ObjectValue(properties = {
                 @ToolProperty(key = "wikiName", value = @Value(type = ValueType.STRING,
-                        description = "Wiki name relative to the wiki root with .md extension, e.g. memory-system.md or subdir/module.md; "
+                        description = "Wiki name relative to the wiki root, .md extension, e.g. memory-system.md; "
                                 + "do not include the .lingxi/memory/wiki prefix; omit to list the catalog.")),
                 @ToolProperty(key = "startLine", value = @Value(type = ValueType.INTEGER,
-                        description = "1-based inclusive start line (default 1); effective only when wikiName is specified.",
+                        description = "1-based inclusive start line (default 1); only with wikiName.",
                         integerValue = @IntegerValue(minimum = 1))),
                 @ToolProperty(key = "endLine", value = @Value(type = ValueType.INTEGER,
-                        description = "1-based inclusive end line (defaults to last line, must be >= startLine); effective only when wikiName is specified.",
+                        description = "1-based inclusive end line (default last line); only with wikiName.",
                         integerValue = @IntegerValue(minimum = 1)))
         }),
         concurrentPolicy = ConcurrentPolicy.CONCURRENT,

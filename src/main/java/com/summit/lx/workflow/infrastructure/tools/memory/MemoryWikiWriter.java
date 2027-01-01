@@ -31,19 +31,18 @@ import java.io.IOException;
 @Tool(
         id = ToolCatalog.WRITE_WIKI,
         name = ToolCatalog.WRITE_WIKI,
-        description = "Create, overwrite, or append to a project memory wiki (automatically refreshes the project wiki index). "
-                + "Use OVERRIDE for full rewrite, APPEND for incremental addition, CREATE for new file only; for small targeted edits to existing content, use edit_wiki instead of rewriting the whole file. "
-                + "Returns a write summary, line diff counts, and warnings (per-file token limit, catalog entry limit, possible duplicate names, etc.).",
+        description = "Create, overwrite, or append a project memory wiki (refreshes the wiki index); "
+                + "for small edits to existing content use edit_wiki. Returns a write summary, diff counts, and warnings (token limit, catalog entries, duplicate names).",
         executor = MemoryWikiWriter.class,
         parameters = @ObjectValue(
                 properties = {
                         @ToolProperty(key = "wikiName", value = @Value(type = ValueType.STRING,
-                                description = "Wiki name relative to the wiki root with .md extension, e.g. memory-system.md or subdir/module.md; "
+                                description = "Wiki name relative to the wiki root, .md extension, e.g. memory-system.md; "
                                         + "do not include the .lingxi/memory/wiki prefix.")),
                         @ToolProperty(key = "content", value = @Value(type = ValueType.STRING,
-                                description = "Markdown body or appended snippet to write; APPEND mode does not automatically prepend a newline.")),
+                                description = "Markdown body to write; APPEND mode does not prepend a newline.")),
                         @ToolProperty(key = "mode", value = @Value(type = ValueType.STRING,
-                                description = "Write mode: CREATE (new file only, errors if exists), OVERRIDE (create or overwrite full file, default), APPEND (append to end).",
+                                description = "CREATE (new file only, errors if it exists), OVERRIDE (create or overwrite the whole file, default), APPEND (append to the end).",
                                 stringValue = @StringValue(enums = {"CREATE", "OVERRIDE", "APPEND"})))
                 },
                 required = {"wikiName", "content"}),

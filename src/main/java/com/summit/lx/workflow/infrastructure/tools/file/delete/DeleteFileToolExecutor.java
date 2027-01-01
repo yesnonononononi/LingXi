@@ -50,13 +50,13 @@ import java.util.Map;
     id = ToolCatalog.DELETE_FILE,
     name = ToolCatalog.DELETE_FILE,
     executor = DeleteFileToolExecutor.class,
-    description = "Delete one file from the workspace. Directories are rejected: empty directories would be removed "
-            + "as a side effect of the file delete. Fails when the path does not exist, so a typo never reports success.",
+    description = "Delete one file from the workspace. Directories are rejected, and a missing path fails rather "
+            + "than reporting success.",
     parameters = @ObjectValue(
         properties = {
             @ToolProperty(key = "path", value = @Value(
                 type = ValueType.STRING,
-                description = "File path: a relative path resolves against the workspace root. A path outside the workspace is rejected unless the session runs with full access"))
+                description = "File path; a relative path resolves against the workspace root. A path outside the workspace requires full access"))
         },
         required = {"path"}),
     concurrentPolicy = ConcurrentPolicy.SERIAL,

@@ -45,17 +45,10 @@ import java.util.Map;
     name = ToolCatalog.CREATE_SCHEDULED_TASK,
     executor = CreateScheduledTaskTool.class,
     description = """
-        Create a recurring unattended task that runs a prompt on a schedule.
-        Call this ONLY when the user explicitly asks for something to run on a schedule, repeat periodically,
-        or run at a fixed time of day. Never create one on your own initiative.
-        scheduleType FIXED_INTERVAL uses interval (next run = previous finish + interval);
-        scheduleType CRON uses a 5-field expression (minute hour day month weekday).
-        Seconds are not supported: the minimum granularity is one minute.
-        The task runs unattended: it inherits this session's agent and workspace, cannot ask questions and
-        cannot request approval. A per-command-approval session is downgraded to workspace read/write without
-        approval, so tell the user when that happens.
-        The task does NOT see this conversation: inputText must be a self-contained instruction.
-        Call list_scheduled_tasks first to avoid duplicates, and state the schedule in plain words afterwards.
+        Create a recurring unattended task; call only when the user explicitly asks for a scheduled, repeating or fixed-time run.
+        FIXED_INTERVAL uses interval (next run after the previous finish); CRON uses a 5-field expression, minute granularity, no seconds.
+        Unattended: inherits this session's agent and workspace, cannot ask questions or request approval; per-command approval is downgraded to workspace read/write, so tell the user.
+        It cannot see this conversation, so inputText must be self-contained; call list_scheduled_tasks first to avoid duplicates.
         """,
     parametersJsonSchema = """
         {
@@ -63,30 +56,30 @@ import java.util.Map;
           "properties": {
             "title": {
               "type": "string",
-              "description": "Task name, optional; if omitted, the UI uses the beginning of inputText."
+              "description": "Optional."
             },
             "inputText": {
               "type": "string",
-              "description": "Full instruction sent to the Agent on each trigger. The task cannot see this conversation and must be self-contained."
+              "description": "Self-contained."
             },
             "scheduleType": {
               "type": "string",
               "enum": ["FIXED_INTERVAL", "CRON"],
-              "description": "Schedule type. Use interval for FIXED_INTERVAL and cronExpression for CRON. If omitted and cronExpression is provided, defaults to CRON."
+              "description": "Defaults to CRON with cronExpression."
             },
             "interval": {
               "type": "object",
-              "description": "Used for FIXED_INTERVAL only: fixed interval duration with separate value and unit.",
+              "description": "FIXED_INTERVAL only.",
               "properties": {
                 "value": {
                   "type": "integer",
                   "minimum": 1,
-                  "description": "Interval value, e.g. 30 for every 30 minutes."
+                  "description": "e.g. 30."
                 },
                 "unit": {
                   "type": "string",
                   "enum": ["MINUTE", "HOUR", "DAY"],
-                  "description": "Interval unit. Seconds are not supported."
+                  "description": "No seconds."
                 }
               },
               "required": ["value", "unit"],
@@ -94,31 +87,31 @@ import java.util.Map;
             },
             "cronExpression": {
               "type": "string",
-              "description": "Used for CRON only: 5-field expression (minute hour day month weekday), e.g. 0 9 * * * for daily at 09:00 or 30 * * * * for minute 30 of every hour. Seconds are not supported."
+              "description": "minute hour day month weekday."
             },
             "timezone": {
               "type": "string",
-              "description": "IANA timezone for cron (e.g. Asia/Shanghai). Defaults to the runtime timezone if omitted."
+              "description": "IANA name."
             },
             "targetSuccessCount": {
               "type": "integer",
               "minimum": 0,
-              "description": "Auto-complete the task after this many cumulative successful runs; 0 or omitted means unlimited."
+              "description": "0 = unlimited."
             },
             "maxConsecutiveRetries": {
               "type": "integer",
               "minimum": 0,
-              "description": "Maximum consecutive retries after a failed run; defaults to 0 (no retries, wait for next cycle)."
+              "description": "Default 0 (no retry)."
             },
             "retryIntervalPercent": {
               "type": "integer",
               "minimum": 1,
               "maximum": 100,
-              "description": "Retry window percentage (1-100) for FIXED_INTERVAL tasks, defaults to 10. Ignored for CRON tasks (fixed 60s window)."
+              "description": "Default 10; CRON ignores it."
             },
             "runImmediately": {
               "type": "boolean",
-              "description": "Run once immediately after saving. Set to true only when the user explicitly asks to run it right away."
+              "description": "Only if asked."
             }
           },
           "required": ["inputText", "scheduleType"],

@@ -41,31 +41,28 @@ import java.util.regex.PatternSyntaxException;
     name = ToolCatalog.SEARCH_FILES,
     executor = SearchFilesToolExecutor.class,
     description = """
-            Search file contents inside the workspace by regular expression and return `path:line: content` hits.
-            Always pass the narrowest `path` that holds the target (a module, package or source directory, not the workspace root):
-            an unscoped search walks every file in the workspace, and the noise it collects fills the result budget before it
-            reaches the lines you actually wanted.
-            Add `glob` when you know the file type. VCS, dependency and build directories are skipped; `glob` matches the file
-            name only (e.g. `*.java`).
-            When the result reports that the limit was reached, narrow `path` or `glob` instead of raising maxResults.
+            Search file contents by regex; returns `path:line: content` hits.
+            Pass the narrowest `path`: unscoped searches walk every file and noise fills the budget.
+            VCS, dependency and build dirs are skipped; `glob` matches the name only.
+            On a reached limit, narrow `path` or `glob`.
             """,
     parameters = @ObjectValue(
         properties = {
             @ToolProperty(key = "pattern", value = @Value(
                 type = ValueType.STRING,
-                description = "Java regular expression matched against each line")),
+                description = "Java regex matched per line")),
             @ToolProperty(key = "path", value = @Value(
                 type = ValueType.STRING,
-                description = "Directory to search, relative to the workspace root. Name the directory that contains the target instead of relying on the default: omitting `path` searches the whole workspace, where most files are unrelated to the task. A path outside the workspace is rejected unless the session runs with full access")),
+                description = "Directory; relative to the workspace root; outside it needs full access")),
             @ToolProperty(key = "glob", value = @Value(
                 type = ValueType.STRING,
-                description = "Optional file name glob such as `*.java`; matched against the name, not the path")),
+                description = "Optional file name glob, e.g. `*.java`; matches the name only")),
             @ToolProperty(key = "ignoreCase", value = @Value(
                 type = ValueType.BOOLEAN,
                 description = "Match case-insensitively; defaults to false")),
             @ToolProperty(key = "maxResults", value = @Value(
                 type = ValueType.INTEGER,
-                description = "Maximum hits to return, 1-500; defaults to 100",
+                description = "Max hits, 1-500; defaults to 100",
                 integerValue = @IntegerValue(minimum = 1)))
         },
         required = {"pattern"}),

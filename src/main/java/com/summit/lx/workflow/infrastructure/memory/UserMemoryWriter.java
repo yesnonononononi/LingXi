@@ -40,17 +40,17 @@ import java.util.Locale;
 @Tool(
         id = ToolCatalog.WRITE_USER_MEMORY,
         name = ToolCatalog.WRITE_USER_MEMORY,
-        description = "Write or compact cross-project user long-term memory (~/.lingxi/memory/user/memory.md). "
-                + "It carries the user's long-term profile (role, domain, primary stack, environment and toolchain, long-term goals) "
-                + "and habits (coding/workflow conventions, comment and documentation language, tooling preferences, verification expectations, communication style, explicit corrections). "
-                + "Works regardless of whether a project is bound; automatically attempts a single compaction when exceeding the token limit.",
+        description = "Write or compact cross-project user long-term memory (~/.lingxi/memory/user/memory.md): the user's profile "
+                + "(role, domain, stack, environment, goals) and habits (coding and workflow conventions, comment language, tooling preferences, "
+                + "verification expectations, communication style, corrections). Works without a bound project; above the token high-watermark limit "
+                + "it attempts one compaction and warns to merge via OVERRIDE under the low-watermark target.",
         executor = UserMemoryWriter.class,
         parameters = @ObjectValue(
                 properties = {
                         @ToolProperty(key = "content", value = @Value(type = ValueType.STRING,
-                                description = "Markdown entry or body to write; APPEND mode (default) appends new profile/habit entries, OVERRIDE mode replaces the entire file for deduplication/compaction and must keep the profile facts.")),
+                                description = "Markdown entry or body to write; APPEND (default) appends profile/habit entries, OVERRIDE replaces the whole file for compaction and must keep the profile facts.")),
                         @ToolProperty(key = "mode", value = @Value(type = ValueType.STRING,
-                                description = "Write mode: APPEND to append (default), OVERRIDE to overwrite the entire file.",
+                                description = "APPEND (default) to append entries, OVERRIDE to overwrite the whole file.",
                                 stringValue = @StringValue(enums = {"APPEND", "OVERRIDE"})))
                 },
                 required = {"content"}),

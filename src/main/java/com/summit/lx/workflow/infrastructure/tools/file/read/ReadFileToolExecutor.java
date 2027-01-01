@@ -32,22 +32,22 @@ import java.util.Objects;
     id = ToolCatalog.READ_FILE,
     name = ToolCatalog.READ_FILE,
     executor = ReadFileToolExecutor.class,
-    description = "Read a UTF-8 text file. Each returned line is prefixed with its 1-based line number as `N: content`, "
-            + "and those numbers are what startLine/endLine accept, so the output can be re-read by range. "
-            + "Binary files are rejected fast (use read_image for pictures); when the result ends with "
-            + "`...[OUTPUT_TRUNCATED]...`, continue from the last visible line number with a startLine argument.",
+    description = "Read a UTF-8 text file. Each line is prefixed with its 1-based number as `N: content`, "
+            + "and those numbers are what startLine/endLine accept, so output can be re-read by range. "
+            + "Binary files are rejected (use read_image); if output ends with "
+            + "`...[OUTPUT_TRUNCATED]...`, continue from the last visible line with startLine.",
     parameters = @ObjectValue(
         properties = {
             @ToolProperty(key = "path", value = @Value(
                 type = ValueType.STRING,
-                description = "File path: a relative path resolves against the workspace root. A path outside the workspace is rejected unless the session runs with full access")),
+                description = "File path; relative resolves against the workspace root; outside it needs full access")),
             @ToolProperty(key = "startLine", value = @Value(
                 type = ValueType.INTEGER,
-                description = "1-based first line to return, inclusive. Defaults to 1. Omit both bounds to read the entire file.",
+                description = "1-based inclusive first line; defaults to 1; omit both bounds to read the whole file.",
                 integerValue = @IntegerValue(minimum = 1))),
             @ToolProperty(key = "endLine", value = @Value(
                 type = ValueType.INTEGER,
-                description = "1-based last line to return, inclusive. Must not precede startLine. Defaults to the last line.",
+                description = "1-based inclusive last line; must not precede startLine; defaults to the last line.",
                 integerValue = @IntegerValue(minimum = 1)))
         },
         required = {"path"}),

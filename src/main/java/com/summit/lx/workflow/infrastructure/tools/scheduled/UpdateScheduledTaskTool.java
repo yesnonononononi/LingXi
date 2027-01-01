@@ -36,10 +36,9 @@ import org.springframework.stereotype.Component;
     name = ToolCatalog.UPDATE_SCHEDULED_TASK,
     executor = UpdateScheduledTaskTool.class,
     description = """
-        Update an existing scheduled task, overwriting only the provided fields and keeping omitted fields unchanged.
-        Provide complete schedule parameters when changing the schedule: cronExpression (optionally with timezone) for CRON, or interval for FIXED_INTERVAL.
-        Agent identity, permission mode, and model cannot be changed; tasks currently running a cycle cannot be updated.
-        Call list_scheduled_tasks first to obtain taskId.
+        Update an existing task; omitted fields keep their current values.
+        To change the schedule, pass a complete schedule: cronExpression (and optional timezone) for CRON, interval for FIXED_INTERVAL.
+        Agent identity, permission mode and model cannot be changed; a task running a cycle cannot be updated. Call list_scheduled_tasks first for the taskId.
         """,
     parametersJsonSchema = """
         {
@@ -47,34 +46,34 @@ import org.springframework.stereotype.Component;
           "properties": {
             "taskId": {
               "type": "integer",
-              "description": "ID of the task to update, obtained from list_scheduled_tasks."
+              "description": "From list_scheduled_tasks."
             },
             "title": {
               "type": "string",
-              "description": "New task name; omit to keep unchanged."
+              "description": "New name."
             },
             "inputText": {
               "type": "string",
-              "description": "New full instruction; the task cannot see this conversation and must be self-contained. Omit to keep unchanged."
+              "description": "Self-contained."
             },
             "scheduleType": {
               "type": "string",
               "enum": ["FIXED_INTERVAL", "CRON"],
-              "description": "New schedule type; defaults to CRON if cronExpression is provided. Omit to keep the current schedule."
+              "description": "Defaults to CRON with cronExpression."
             },
             "interval": {
               "type": "object",
-              "description": "Fixed interval duration with separate value and unit.",
+              "description": "FIXED_INTERVAL only.",
               "properties": {
                 "value": {
                   "type": "integer",
                   "minimum": 1,
-                  "description": "Interval value, e.g. 30 for every 30 minutes."
+                  "description": "e.g. 30."
                 },
                 "unit": {
                   "type": "string",
                   "enum": ["MINUTE", "HOUR", "DAY"],
-                  "description": "Interval unit; seconds are not supported."
+                  "description": "No seconds."
                 }
               },
               "required": ["value", "unit"],
@@ -82,31 +81,31 @@ import org.springframework.stereotype.Component;
             },
             "cronExpression": {
               "type": "string",
-              "description": "5-field expression (minute hour day month weekday), e.g. 0 9 * * * for daily at 09:00."
+              "description": "minute hour day month weekday."
             },
             "timezone": {
               "type": "string",
-              "description": "IANA timezone for cron; omit to keep the task's current timezone."
+              "description": "IANA name."
             },
             "targetSuccessCount": {
               "type": "integer",
               "minimum": 0,
-              "description": "Auto-complete after this many cumulative successful runs; 0 resets to unlimited. Omit to keep unchanged."
+              "description": "0 = unlimited."
             },
             "maxConsecutiveRetries": {
               "type": "integer",
               "minimum": 0,
-              "description": "Maximum consecutive retries after a failed run; omit to keep unchanged."
+              "description": "Default 0 (no retry)."
             },
             "retryIntervalPercent": {
               "type": "integer",
               "minimum": 1,
               "maximum": 100,
-              "description": "Retry window percentage (1-100); omit to keep unchanged."
+              "description": "1-100, default 10."
             },
             "runImmediately": {
               "type": "boolean",
-              "description": "Run once immediately after updating; set to true only when the user explicitly requests it."
+              "description": "Only if asked."
             }
           },
           "required": ["taskId"],

@@ -64,42 +64,34 @@ import java.util.function.IntFunction;
     id = ToolCatalog.READ_DOCUMENT,
     name = ToolCatalog.READ_DOCUMENT,
     executor = ReadDocumentToolExecutor.class,
-    description = "Read a document (.docx, .pptx, .xlsx, .pdf) or UTF-8 text file. "
-            + "Provide either `path` (a workspace file; paths outside the workspace require full access permission) "
-            + "or `attachmentId` (an uploaded session attachment ID from the user message). "
-            + "For PDF and PPTX files, read by page or slide range using `startPage` (1-based, default 1) and optional `endPage`. "
-            + "For PDF files, `mode=\"text\"` (default) extracts paginated plain text, while `mode=\"images\"` renders pages as images "
-            + "that travel with this tool round (requires a vision-capable model; use for scanned pages, figures, or complex layouts). "
-            + "When output is truncated, continue with `startLine` (1-based) for text/Office/single oversized PDF pages, "
-            + "or advance `startPage` for multi-page PDF/PPTX. For .xlsx files, pass optional `sheet` to read one worksheet directly. "
-            + "Legacy OLE2 formats (.doc, .ppt, .xls) are not supported (ask the user to re-save as .docx/.pptx/.xlsx). "
-            + "For line-numbered reading of plain text files, prefer read_file.",
+    description = "Read .docx/.pptx/.xlsx/.pdf or UTF-8 text: exactly one of `path` or `attachmentId`. "
+            + "PDF/PPTX read by page range; truncated output continues with `startLine` or `startPage`.",
     parameters = @ObjectValue(
         properties = {
             @ToolProperty(key = "path", value = @Value(
                 type = ValueType.STRING,
-                description = "Document path: a relative path resolves against the workspace root. A path outside the workspace is rejected unless the session runs with full access. Mutually exclusive with attachmentId")),
+                description = "Document path; relative to the workspace root; absolute needs full access")),
             @ToolProperty(key = "attachmentId", value = @Value(
                 type = ValueType.STRING,
-                description = "Session attachment ID referenced in the user message (used for uploaded PDFs outside the workspace). Mutually exclusive with path")),
+                description = "Uploaded attachment ID")),
             @ToolProperty(key = "startPage", value = @Value(
                 type = ValueType.INTEGER,
-                description = "PDF and PPTX only: 1-based inclusive start page/slide, defaults to 1",
+                description = "1-based start page; default 1",
                 integerValue = @IntegerValue(minimum = 1))),
             @ToolProperty(key = "endPage", value = @Value(
                 type = ValueType.INTEGER,
-                description = "PDF and PPTX only: 1-based inclusive end page/slide. For PDF, defaults to startPage plus the per-call page limit",
+                description = "1-based inclusive end page",
                 integerValue = @IntegerValue(minimum = 1))),
             @ToolProperty(key = "startLine", value = @Value(
                 type = ValueType.INTEGER,
-                description = "1-based start line for continuing truncated reads of .docx/.pptx/.xlsx/text documents or a single oversized PDF page in text mode",
+                description = "1-based start line to continue",
                 integerValue = @IntegerValue(minimum = 1))),
             @ToolProperty(key = "sheet", value = @Value(
                 type = ValueType.STRING,
-                description = "XLSX only: exact worksheet name to read directly")),
+                description = "XLSX worksheet name")),
             @ToolProperty(key = "mode", value = @Value(
                 type = ValueType.STRING,
-                description = "PDF only: `text` (default) extracts paginated plain text; `images` renders pages as images that travel with this tool round (requires vision model)",
+                description = "PDF: `text` (default) or `images` (vision models)",
                 stringValue = @StringValue(enums = {"text", "images"})))
         }),
     concurrentPolicy = ConcurrentPolicy.CONCURRENT,

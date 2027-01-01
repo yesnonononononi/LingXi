@@ -32,12 +32,7 @@ import org.springframework.stereotype.Component;
     name = ToolCatalog.DELETE_CHECKLIST,
     executor = DeleteChecklistTool.class,
     description = """
-        Soft-delete a checklist and free the session's active checklist slot while preserving full step history.
-        Pass completeOpenSteps=true ONLY when all remaining work is genuinely finished, completing open steps atomically with deletion
-        (for example, when finishing a "delete the whole checklist" step); existing terminal statuses such as FAILED or SKIPPED remain unchanged.
-        When abandoning or replacing a task, omit completeOpenSteps or pass false to preserve unfinished history—never falsely mark work complete.
-        Repeated deletion returns the existing deleted receipt without altering historical steps; this tool does not create or cancel create_plan approval cards.
-        Returns only deletion status and counts, not full step text.
+        Soft-delete a checklist and free the session's active checklist slot while preserving full step history; a deleted checklist can no longer be modified. Pass completeOpenSteps=true only when all remaining work is genuinely finished, completing open steps atomically with deletion; existing FAILED or SKIPPED statuses remain unchanged. When abandoning or replacing a task, omit completeOpenSteps or pass false to keep unfinished history. Repeated deletion returns the existing receipt. Does not create or cancel create_plan approval cards.
         """,
     parameters = @ObjectValue(
         properties = {

@@ -30,11 +30,7 @@ import java.io.IOException;
 @Tool(
         id = ToolCatalog.EDIT_WIKI,
         name = ToolCatalog.EDIT_WIKI,
-        description = "Edit an existing project memory wiki in place without rewriting the full document (use write_wiki to create or overwrite a whole file). "
-                + "op is optional per edit: providing newText implies REPLACE (replace oldText with newText), providing only oldText implies DELETE (remove oldText); insertions must specify op as INSERT_BEFORE or INSERT_AFTER (insert newText before/after anchor) since direction cannot be inferred. "
-                + "Batch multiple edits to the same wiki in edits: each edit is located against the original content, must not overlap, and must match uniquely across the file; "
-                + "if any edit fails, nothing is written and all failures are reported together. "
-                + "Insertions do not add newlines automatically; include newlines in newText when needed. Returns a write summary, line diff counts, and capacity warnings.",
+        description = "Edit an existing project memory wiki in place; same edit semantics as edit_file.",
         executor = EditWikiToolExecutor.class,
         parametersJsonSchema = """
                 {
@@ -42,31 +38,31 @@ import java.io.IOException;
                   "properties": {
                     "wikiName": {
                       "type": "string",
-                      "description": "Existing wiki name relative to the wiki root with .md extension, e.g. memory-system.md; do not include the .lingxi/memory/wiki prefix."
+                      "description": "Relative to the wiki root, e.g. memory-system.md; no .lingxi/memory/wiki prefix."
                     },
                     "edits": {
                       "type": "array",
                       "minItems": 1,
-                      "description": "Targeted edits for this wiki, all located against the original content; pass a single item for one edit.",
+                      "description": "Edits against original content.",
                       "items": {
                         "type": "object",
                         "properties": {
                           "op": {
                             "type": "string",
                             "enum": ["REPLACE", "DELETE", "INSERT_BEFORE", "INSERT_AFTER"],
-                            "description": "Optional: providing newText implies REPLACE, providing only oldText implies DELETE; insertions must explicitly specify INSERT_BEFORE or INSERT_AFTER."
+                            "description": "Optional; inferred from newText/oldText, required for insertions."
                           },
                           "oldText": {
                             "type": "string",
-                            "description": "For REPLACE / DELETE only: exact original text snippet to replace or delete; must match uniquely across the file."
+                            "description": "REPLACE/DELETE: exact original text."
                           },
                           "anchor": {
                             "type": "string",
-                            "description": "For INSERT_BEFORE / INSERT_AFTER only: unique anchor snippet; anchor is a text snippet rather than a full line—include newlines in newText if a separate line is needed."
+                            "description": "INSERT_*: unique anchor."
                           },
                           "newText": {
                             "type": "string",
-                            "description": "For REPLACE / INSERT_* only: replacement or inserted text; ignored for DELETE."
+                            "description": "REPLACE/INSERT_*: new text."
                           }
                         }
                       }

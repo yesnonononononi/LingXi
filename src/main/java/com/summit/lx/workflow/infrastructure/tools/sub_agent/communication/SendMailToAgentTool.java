@@ -48,32 +48,20 @@ import java.util.Map;
     name = ToolCatalog.SEND_MAIL_TO_AGENT,
     executor = SendMailToAgentTool.class,
     description = """
-        Send an asynchronous mail to one sub-session: a teammate's sub-session or the commander's session.
-        Use it to coordinate shared files or workspaces directly with teammates: agree on edit scope, order, and hand-offs without notifying the commander.
-        The commander can mail running teammates supplementary requirements, constraints, or findings.
-        Escalate only unresolved conflicts, task-scope changes, or blockers that require the commander's decision.
-        Do not use this tool to send final delivery results or completion notices: the system automatically forwards your final response to the commander when you finish, and the commander assesses workspace artifacts and validation records even without email.
-        Delivery is asynchronous: the recipient reads this mail at the start of ITS next model round,
-        not immediately. There is no reply channel on this call, so sending does not return an answer.
-        After a successful send, continue with your own work, or if you have nothing left to do,
-        end your turn; never resend the same content because no reply arrived yet.
-        Mail does not start or resume a teammate that has not registered a reply wait. If a shared edit requires agreement, work on independent items until agreement arrives; do not assume silence grants permission to overwrite changes.
-        Only mail addressed to the commander may wake the root execution; teammate mail does not notify or wake the commander.
-        Wait for a reply (wait=true): only a teammate's mail addressed to the commander registers a reply wait; passing wait from the commander, or between two teammates, is ignored and the mail is delivered as usual. With a registered wait your execution is suspended for input at the end of this model round instead of completing, and the commander's reply resumes it, with the reply read at the start of your next model round. Do not keep working in this same round on anything that depends on that decision: end your turn instead. The wait is still not a reply channel on this call and never allows resending the same content.
-        Intended for code-collaboration hand-offs, not for real-time back-and-forth chat.
-        The target sub-session must belong to this collaboration session: a commander addresses a teammate's sub-session by the subSessionId from its call_sub_agent receipt, and a teammate addresses the commander by the commander subSessionId given in its role prompt. Several sub-sessions of the same agent are addressed independently, each by its own subSessionId.
+        Send an asynchronous mail to one sub-session: a teammate's or the commander's. Email is supplementary, not a delivery channel: coordinate shared files or pass findings.
+        Do not use this tool to send final delivery results or completion notices: the system forwards your final response even without email. Read at the start of its next model round; no reply channel, so continue your work or end your turn and never resend.
         """,
     parameters = @ObjectValue(
         properties = {
             @ToolProperty(key = "subSessionId", value = @Value(
                 type = ValueType.STRING,
-                description = "Sub-session id of the recipient: a teammate's subSessionId from a call_sub_agent receipt (or from a mail it sent you), or the commander subSessionId from your role prompt.")),
+                description = "A teammate's sub-session id (call_sub_agent receipt or its mail) or the commander's (role prompt).")),
             @ToolProperty(key = "mailContent", value = @Value(
                 type = ValueType.STRING,
-                description = "The mail body. Write it as a complete, self-contained message; the recipient cannot ask clarifying questions synchronously.")),
+                description = "Mail body; self-contained.")),
             @ToolProperty(key = "wait", value = @Value(
                 type = ValueType.BOOLEAN,
-                description = "Set true to wait for the commander's reply: only a teammate's mail addressed to the commander registers the wait. Defaults to false."))
+                description = "Wait for the commander's reply; teammate to commander only; default false."))
         },
         required = {"subSessionId", "mailContent"},
         additionalProperties = OptionalBoolean.FALSE),

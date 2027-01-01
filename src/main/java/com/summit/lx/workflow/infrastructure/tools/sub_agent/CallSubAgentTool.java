@@ -48,32 +48,29 @@ import java.util.List;
     name = ToolCatalog.CALL_SUB_AGENT,
     executor = CallSubAgentTool.class,
     description = """
-        Delegate one well-scoped task to a configured teammate or general-purpose sub-agent by agentId (both local and external ACP agents are routed transparently by agentId).
-        Delegated agents are accepted immediately and run asynchronously in their own sub-session so you can keep working or end the turn and receive a system completion notification.
-        Verify workspace artifacts and validation records yourself; email (send_mail_to_agent) is supplementary and is not the basis for acceptance.
-        Require a changed-file list, actual validation commands and results, and unresolved items. If delivery is empty or unclear, inspect files and run checks yourself; if there is no usable output or the delegate fails, complete the work or re-delegate with this explicit format.
-        By default a call reuses the target's latest sub-session in this conversation (keeping its history/remote context). Pass newSession=true to start a fresh parallel sub-session for the same target: it carries no prior history and its session name is numbered like "Agent (1)", "Agent (2)". Use newSession=true when the target already has a running sub-session and you need another one.
+        Delegate a well-scoped task to a teammate or sub-agent by agentId. Asynchronous: keep working or end your turn for a completion notification.
+        Require changed files, validation commands and results, and unresolved items. Verify workspace artifacts and validation records yourself; email (send_mail_to_agent) is supplementary. If delivery is unclear, complete the work or re-delegate yourself.
         """,
     parameters = @ObjectValue(
         properties = {
             @ToolProperty(key = "agentId", value = @Value(
                 type = ValueType.STRING,
-                description = "Target agent id from the teammate list or delegation targets.")),
+                description = "Target agent id.")),
             @ToolProperty(key = "task", value = @Value(
                 type = ValueType.STRING,
-                description = "A concrete, self-contained task for the teammate or sub-agent.")),
+                description = "Self-contained task.")),
             @ToolProperty(key = "prompt", value = @Value(
                 type = ValueType.STRING,
-                description = "Relevant context, constraints and expected output format.")),
+                description = "Context and expected format.")),
             @ToolProperty(key = "workDir", value = @Value(
                 type = ValueType.STRING,
-                description = "Current workspace directory.")),
+                description = "Workspace directory.")),
             @ToolProperty(key = "agentName", value = @Value(
                 type = ValueType.STRING,
-                description = "The name of the target agent.")),
+                description = "Agent name.")),
             @ToolProperty(key = "newSession", value = @Value(
                 type = ValueType.BOOLEAN,
-                description = "Start a fresh sub-session instead of reusing the target's latest one (default false). A fresh sub-session carries no prior history and is numbered in its session name."))
+                description = "Fresh parallel sub-session; default false reuses the target's latest."))
         },
         required = {"agentId", "task"},
         additionalProperties = OptionalBoolean.FALSE),

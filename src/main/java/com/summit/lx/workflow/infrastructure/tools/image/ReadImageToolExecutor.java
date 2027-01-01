@@ -48,17 +48,15 @@ import java.util.Map;
     name = ToolCatalog.READ_IMAGE,
     executor = ReadImageToolExecutor.class,
     description = """
-        Load one image from the workspace into your context so you can actually see it.
-        The image travels with this tool round: the pixels follow the text result as a separate
-        user-side message right after it, so you can describe what you see on your next turn.
-        Images consume model input tokens.
-        Only PNG/JPEG/GIF/BMP are accepted.
+        Load one image from the workspace into your context. The pixels travel with this tool round as a separate
+        user-side message right after the text result, so you can describe what you see on your next turn.
+        Only PNG, JPEG, GIF and BMP are accepted; images consume model input tokens.
         """,
     parameters = @ObjectValue(
         properties = {
             @ToolProperty(key = "path", value = @Value(
                 type = ValueType.STRING,
-                description = "Image path: a relative path resolves against the workspace root. A path outside the workspace is rejected unless the session runs with full access"))
+                description = "Image path; a relative path resolves against the workspace root. A path outside the workspace requires full access"))
         },
         required = {"path"}),
     concurrentPolicy = ConcurrentPolicy.CONCURRENT,

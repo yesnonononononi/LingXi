@@ -37,10 +37,7 @@ import java.util.regex.Pattern;
     name = ToolCatalog.CREATE_PLAN,
     executor = CreatePlanTool.class,
     description = """
-        Submit a structured implementation plan for user approval. Calling this tool displays a plan card and suspends execution until the user approves it (with any decision answers and optional tips) or rejects it (with revision feedback).
-        When to call: mandatory to finalize a `/plan` round; in normal mode, use for high-impact, multi-file, or architectural changes. Do not call for single-step edits, pure Q&A, or before reading the relevant code.
-        Tool boundaries: `create_plan` is blocking pre-execution approval, while `create_checklist` is non-blocking step tracking during execution. Use `require_choice` for early research questions that block plan design; use this tool's `decisions` when the plan is ready and only implementation branches remain for the user to choose.
-        Plan body: write concise, concrete Markdown covering the goal, change scope, core design, boundaries and risks, and verification as needed — omit filler.
+        Submit an implementation plan for user approval; the call blocks until the user accepts or rejects it. Use for multi-file or high-impact work, not single-step edits. create_checklist tracks steps instead.
         """,
     parametersJsonSchema = """
         {
@@ -48,34 +45,34 @@ import java.util.regex.Pattern;
           "properties": {
             "title": {
               "type": "string",
-              "description": "Concise title of the plan."
+              "description": "Plan title."
             },
             "summary": {
               "type": "string",
-              "description": "Optional one-line summary shown on the collapsed plan card."
+              "description": "Optional one-line summary."
             },
             "text": {
               "type": "string",
-              "description": "Full Markdown body of the plan."
+              "description": "Plan Markdown body."
             },
             "decisions": {
               "type": "array",
               "maxItems": 10,
-              "description": "Optional implementation branches the user must decide before execution (up to 10 items).",
+              "description": "Optional branches to decide.",
               "items": {
                 "type": "object",
                 "properties": {
                   "id": {
                     "type": "string",
-                    "description": "Optional alphanumeric identifier. Missing, duplicate, or invalid ids are normalized to d1, d2, ..."
+                    "description": "Optional; invalid ids become d1, d2, ..."
                   },
                   "question": {
                     "type": "string",
-                    "description": "Decision question presented to the user."
+                    "description": "User question."
                   },
                   "options": {
                     "type": "array",
-                    "description": "Optional preset answer options shown as selectable choices.",
+                    "description": "Optional answers.",
                     "items": {
                       "type": "string"
                     }

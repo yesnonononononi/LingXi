@@ -44,33 +44,27 @@ import java.util.Map;
 @Component
 @RequiredArgsConstructor
 @Tool(id = ToolCatalog.GENERATE_IMAGE, name = ToolCatalog.GENERATE_IMAGE, executor = GenerateImageToolExecutor.class,
-        description = "Generate an image using the configured image generation model and save it to a new file inside the workspace without overwriting existing files. "
-                + "Use reference_image_path for a single reference image, or reference_image_paths for multiple ordered reference images; omit both for text-to-image generation. Pass file paths for reference images (paths outside the workspace require Full Access mode). "
-                + "Image editing requires model and server support for the image edit API; otherwise an error is returned. "
-                + "Optionally pass mask_image_path for a PNG mask matching the first reference image's dimensions, where fully transparent regions mark the areas to edit. "
-                + "background and output_format are explicit requests to the server; mismatches in format or transparency fail the call. "
-                + "prompt must be complete and self-contained, and path must be relative to the workspace. size, quality, and count are optional: size defaults to the model config (or 1024x1024 if unset), "
-                + "quality defaults to the model config (or server default if unset), and count is always 1. "
-                + "Only parameter format is validated locally; unsupported sizes or qualities return the server's error. Calls are subject to a per-run quota, and failed calls count toward it. "
-                + "The generated image travels with this tool result so you can describe it directly; use read_image if you need to inspect its pixels again later.",
+        description = "Generate an image into a new workspace file; it never overwrites. "
+                + "reference_image_path or reference_image_paths (mutually exclusive) edit it; paths outside the workspace need Full Access; mask_image_path marks transparent regions to edit. "
+                + "The image is attached to this result.",
         parameters = @ObjectValue(properties = {
-                @ToolProperty(key = "prompt", value = @Value(type = ValueType.STRING, description = "Complete, self-contained image generation prompt.")),
-                @ToolProperty(key = "path", value = @Value(type = ValueType.STRING, description = "New image path relative to the workspace with a .png, .jpg, or .jpeg extension; never overwrites an existing file.")),
+                @ToolProperty(key = "prompt", value = @Value(type = ValueType.STRING, description = "Self-contained prompt.")),
+                @ToolProperty(key = "path", value = @Value(type = ValueType.STRING, description = "New relative .png/.jpg/.jpeg path.")),
                 @ToolProperty(key = "reference_image_path", value = @Value(type = ValueType.STRING,
-                        description = "Optional. Path to a single PNG/JPEG reference image for editing (relative or absolute within the workspace; paths outside the workspace require Full Access mode; URLs and Base64 are not accepted). Max 16MB and 40 megapixels; original bytes are preserved.")),
+                        description = "Optional single reference image.")),
                 @ToolProperty(key = "reference_image_paths", value = @Value(type = ValueType.ARRAY,
                         arrayValue = @ArrayValue(itemType = ScalarType.STRING, minItems = 1, maxItems = ReferenceImageLoader.MAX_REFERENCES),
-                        description = "Optional. Ordered list of PNG/JPEG file paths (paths outside the workspace require Full Access mode; each max 16MB and 40 megapixels, total max 64MB). Mutually exclusive with reference_image_path.")),
+                        description = "Optional ordered references.")),
                 @ToolProperty(key = "mask_image_path", value = @Value(type = ValueType.STRING,
-                        description = "Optional. Path to a PNG mask (paths outside the workspace require Full Access mode); requires at least one reference image, must match the first reference image's dimensions, must include an alpha channel, and fully transparent pixels mark regions to edit.")),
+                        description = "Optional PNG mask; transparent pixels mark the edits.")),
                 @ToolProperty(key = "background", value = @Value(type = ValueType.STRING,
-                        description = "Optional. transparent requests a transparent background, opaque requests an opaque background, auto lets the server decide. transparent must be saved as PNG and automatically requests png if output_format is omitted.")),
+                        description = "Optional: transparent, opaque or auto.")),
                 @ToolProperty(key = "output_format", value = @Value(type = ValueType.STRING,
-                        description = "Optional. Explicitly request png or jpeg; must match the extension of path. Fails if the server returns a different format rather than silently transcoding.")),
+                        description = "Optional: png or jpeg, matching the path.")),
                 @ToolProperty(key = "size", value = @Value(type = ValueType.STRING, description = ImageGenerationSpecValidator.SIZE_DESCRIPTION)),
                 @ToolProperty(key = "quality", value = @Value(type = ValueType.STRING, description = ImageGenerationSpecValidator.QUALITY_DESCRIPTION)),
                 @ToolProperty(key = "count", value = @Value(type = ValueType.INTEGER, integerValue = @IntegerValue(enums = 1),
-                        description = "Optional, defaults to 1. Only one image is generated per call and saved to path."))
+                        description = "Optional; always 1."))
         }, required = {"prompt", "path"}, additionalProperties = OptionalBoolean.FALSE), concurrentPolicy = ConcurrentPolicy.SERIAL, hasSideEffects = true, timeout = 360_000L, maxOutput = 700)
 public class GenerateImageToolExecutor implements PathFileToolExecutor {
     private final ObjectMapper mapper;

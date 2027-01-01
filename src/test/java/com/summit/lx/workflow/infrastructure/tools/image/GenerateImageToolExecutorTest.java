@@ -238,26 +238,34 @@ class GenerateImageToolExecutorTest {
         assertFalse(schema.path("additionalProperties").asBoolean());
         JsonNode properties = schema.path("properties");
         assertEquals("string", properties.path("reference_image_path").path("type").asText());
-        assertTrue(properties.path("reference_image_path").path("description").asText().contains("absolute"));
+        assertTrue(properties.path("reference_image_path").path("description").asText().contains("reference image"),
+                "参考图路径参数必须自带说明");
         JsonNode referencePaths = properties.path("reference_image_paths");
         assertEquals("array", referencePaths.path("type").asText());
         assertEquals("string", referencePaths.path("items").path("type").asText());
         assertEquals(1, referencePaths.path("minItems").asInt());
         assertEquals(16, referencePaths.path("maxItems").asInt());
         assertEquals("string", properties.path("mask_image_path").path("type").asText());
-        assertTrue(properties.path("mask_image_path").path("description").asText().contains("fully transparent"));
+        assertTrue(properties.path("mask_image_path").path("description").asText().contains("transparent"),
+                "掩码参数必须说明透明像素标记要编辑的区域");
         assertEquals("string", properties.path("background").path("type").asText());
         assertEquals("string", properties.path("output_format").path("type").asText());
         assertEquals("string", properties.path("size").path("type").asText());
-        assertTrue(properties.path("size").path("description").asText().contains("Defaults to the model-configured size"));
-        assertTrue(properties.path("size").path("description").asText().contains("1024x1024"));
-        assertTrue(properties.path("quality").path("description").asText().contains("Defaults to the model-configured quality"));
+        assertTrue(properties.path("size").path("description").asText().contains("defaults to the model size"),
+                "尺寸参数必须说明默认取模型配置");
+        assertTrue(properties.path("size").path("description").asText().contains("1024x1024"),
+                "模型未配尺寸时的兜底值必须写在参数说明里");
+        assertTrue(properties.path("quality").path("description").asText().contains("defaults to the model quality"),
+                "质量参数必须说明默认取模型配置");
         assertTrue(properties.path("count").path("default").isMissingNode(),
                 "默认值只承诺在 description 里，框架不再发射也不兑现 default 关键字");
-        assertTrue(properties.path("count").path("description").asText().contains("defaults to 1"));
+        assertTrue(properties.path("count").path("description").asText().contains("always 1"),
+                "count 只能为 1，且默认值只承诺在描述里");
         assertEquals(mapper.valueToTree(List.of(1)), properties.path("count").path("enum"));
-        assertTrue(definition.description().contains("1024x1024"));
-        assertTrue(definition.description().contains("are optional"));
+        assertTrue(definition.description().contains("never overwrites"),
+                "工具描述必须说明不会覆盖已有文件");
+        assertTrue(definition.description().contains("attached"),
+                "工具描述必须说明生成的图随本结果返回");
     }
 
     /** 新图落盘即登记：清单里能看到这张图，回滚凭字节摘要认出它还是不是它。 */

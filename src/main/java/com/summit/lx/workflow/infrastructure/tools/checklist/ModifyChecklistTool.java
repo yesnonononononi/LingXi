@@ -34,13 +34,7 @@ import java.util.List;
     name = ToolCatalog.MODIFY_CHECKLIST,
     executor = ModifyChecklistTool.class,
     description = """
-        Modify the title, step contents, structure, or order of any non-deleted execution checklist; closed checklists require an explicit checklistId.
-        Removing steps requires explicit removeStepIds; omitted steps are preserved, and existing stepIds and statuses do not change when rewording.
-        Newly added steps start as PENDING; all steps cannot be removed, and orderedStepIds must cover the exact post-patch set of steps.
-        Re-activates if open steps remain after an actual change (requires no other active checklist in the session; an empty patch does not re-activate).
-        Aggregate status is derived from steps: COMPLETED if all succeeded, FAILED if any failed, CLOSED if no failures but any skipped.
-        This tool does not create approval cards; use create_plan when user approval is needed.
-        Returns only checklist ID and status counts; call get_current_checklist for updated stepIds, order, or full content.
+        Modify a checklist title or steps: reword steps, add new PENDING steps, remove steps, or reorder them; omitted steps are preserved. stepIds come from get_current_checklist; create_plan creates approval cards.
         """,
     parametersJsonSchema = """
         {
@@ -48,21 +42,21 @@ import java.util.List;
           "properties": {
             "checklistId": {
               "type": "integer",
-              "description": "Authoritative checklist ID; required for closed checklists, optional to target the active checklist."
+              "description": "Checklist ID; required when closed."
             },
             "newTitle": {
               "type": "string",
               "maxLength": 200,
-              "description": "New checklist title. Omit to keep the current title."
+              "description": "New title; omit to keep current."
             },
             "stepContents": {
               "type": "array",
-              "description": "Reword existing steps. Status is preserved, so finished steps stay finished.",
+              "description": "Reword steps; statuses preserved.",
               "items": {
                 "type": "object",
                 "properties": {
-                  "stepId": { "type": "integer", "description": "Stable step id from the snapshot." },
-                  "content": { "type": "string", "maxLength": 500, "description": "New step content." }
+                  "stepId": { "type": "integer", "description": "Step ID from a snapshot." },
+                  "content": { "type": "string", "maxLength": 500, "description": "New text." }
                 },
                 "required": ["stepId", "content"],
                 "additionalProperties": false
@@ -71,17 +65,17 @@ import java.util.List;
             "addSteps": {
               "type": "array",
               "maxItems": 50,
-              "description": "New step contents appended in order; they always start as PENDING.",
+              "description": "Appended in order; start as PENDING.",
               "items": { "type": "string", "minLength": 1, "maxLength": 500 }
             },
             "removeStepIds": {
               "type": "array",
-              "description": "Step ids to delete. All steps cannot be removed at once.",
+              "description": "Step IDs to delete; cannot remove all steps.",
               "items": { "type": "integer" }
             },
             "orderedStepIds": {
               "type": "array",
-              "description": "Complete step order after the patch. Omit to keep the current order.",
+              "description": "Full post-patch order; omit to keep current.",
               "items": { "type": "integer" }
             }
           },

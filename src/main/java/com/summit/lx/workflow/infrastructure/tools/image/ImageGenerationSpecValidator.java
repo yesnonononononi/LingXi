@@ -14,10 +14,8 @@ import java.util.regex.Pattern;
 @Component
 public class ImageGenerationSpecValidator {
     public static final String DEFAULT_SIZE = "1024x1024";
-    public static final String SIZE_DESCRIPTION = "Optional. Defaults to the model-configured size, or 1024x1024 if unset. "
-            + "Use positive integer widthxheight format such as 1536x1024, or auto. Unsupported values return the server's error.";
-    public static final String QUALITY_DESCRIPTION = "Optional. Defaults to the model-configured quality, or server default if unset. "
-            + "Pass a non-empty quality string; unsupported values return the server's error.";
+    public static final String SIZE_DESCRIPTION = "Optional; defaults to the model size or 1024x1024, e.g. 1536x1024 or auto.";
+    public static final String QUALITY_DESCRIPTION = "Optional; defaults to the model quality.";
     private static final Pattern DIMENSIONS = Pattern.compile("(?:auto|[1-9][0-9]*x[1-9][0-9]*)");
     /** 生图接口的请求词汇，与落盘扩展名无关。 */
     private static final String BACKGROUND_TRANSPARENT = "transparent";

@@ -50,43 +50,26 @@ import java.util.Map;
     name = ToolCatalog.EXECUTE_COMMAND,
     executor = CommandToolDefinitionExecutor.class,
     description = """
-        Execute a terminal command in the assigned workspace environment.
-        Before writing command, explicitly set shell on every call, including calls in the same batch. Each call starts a fresh process: it does not inherit shell selection or directory changes from previous calls. Repeat shell and any needed directory change in each call.
-        On Windows, prefer shell=pwsh for PowerShell scripts; use shell=powershell for Windows PowerShell. PowerShell statement separators (;), $variables, Set-Location and PowerShell pipelines require one of these shells. Use shell=cmd for CMD syntax such as cd /d, %VARIABLE% and CMD command chains. Do not mix CMD and PowerShell syntax: ; is not a CMD statement separator.
-        Set shell to cmd, pwsh or powershell on Windows, or bash, sh or pwsh on Linux. If shell is omitted, the workspace default applies (cmd on Windows, bash on Linux), NOT the shell from the previous call or your interactive terminal; explicitly select shell for new calls. The runtime does not infer the interpreter from command text. JavaScript inside a quoted node -e argument does not select the outer shell; choose shell for the surrounding cd, separators and quoting.
-        If parsing or path syntax fails, first check shell on the failing call before changing paths or embedded JavaScript.
-        PowerShell example:
-        ```json
-        {"shell":"pwsh","command":"Set-Location -LiteralPath 'D:/repo'; node -e \\"console.log(process.cwd())\\"","description":"Inspect the repository working directory"}
-        ```
-        CMD example:
-        ```json
-        {"shell":"cmd","command":"cd /d \\"D:/repo\\" && node -e \\"console.log(process.cwd())\\"","description":"Inspect the repository working directory"}
-        ```
-        The command is handed as-is to the chosen shell inside the same sandbox under the same approvals, timeout, cancellation and permission limits. An unsupported, missing or denied shell fails explicitly; it is never replaced by another shell. Output is decoded as UTF-8 and may be truncated according to the configured maximum.
-        Set background=true to return a persisted taskId immediately. Nothing is pushed to you when such a task ends; inspect, wait for or stop it with manage_command, and tell the user it is still running when you do not need the result.
-        Always fill description with one short sentence saying why this command is needed: it is displayed to the user next to the command, so make it specific and human-readable instead of repeating the command text.
+        Run a terminal command. Set shell on every call: each call is a fresh process inheriting no shell or directory change, even within one batch. Use pwsh or powershell for PowerShell syntax, cmd for CMD (; is not a CMD statement separator), bash/sh/zsh on Linux. Omitted shell uses the workspace default; the runtime never infers the interpreter from text, and JavaScript inside node -e does not choose the outer shell. If parsing fails, check shell first. background=true returns a taskId whose result is never pushed: read it with manage_command.
         """,
     parameters = @ObjectValue(
         properties = {
             @ToolProperty(key = "command", value = @Value(
                 type = ValueType.STRING,
-                description = "Raw command text for the explicitly selected shell. The runtime does not detect script languages. Match the outer script syntax to shell: PowerShell uses Set-Location and ; while CMD uses cd /d and &&. Quote embedded node -e JavaScript for that shell; semicolons inside its quoted argument are not outer shell separators. Directory changes last only for this call.")),
+                description = "Raw text for the selected shell; semicolons inside quoted node -e JavaScript are not outer separators.")),
             @ToolProperty(key = "shell", value = @Value(
                 type = ValueType.STRING,
-                description = "Explicitly set shell on every call; it is not remembered between calls, including calls in the same batch. Choose pwsh or powershell for PowerShell syntax, cmd for CMD, or bash/sh for POSIX scripts on Linux. Omission uses the workspace default (cmd on Windows, bash on Linux), not the previously selected shell. Unsupported, missing or denied shells fail without fallback.",
+                description = "Set on every call, never inherited; unsupported or denied shells fail without fallback.",
                 stringValue = @StringValue(enums = {"cmd", "pwsh", "powershell", "bash", "sh", "zsh"}))),
             @ToolProperty(key = "description", value = @Value(
                 type = ValueType.STRING,
-                description = "One short sentence saying why this command is needed and what it is expected to show. It is shown to the user in the UI next to the command, so make it specific and understandable without reading the command itself.")),
+                description = "One short sentence on why this command is needed; shown to the user.")),
             @ToolProperty(key = "background", value = @Value(
                 type = ValueType.BOOLEAN,
-                description = "Return a taskId immediately while the command runs in the background; omitted means false. The result is never delivered to you automatically: when your answer depends on it, wait with manage_command read; otherwise say it keeps running. The configured background timeout and the same output limit apply.")),
+                description = "Return a taskId and run detached; omitted means false. The result is never pushed: use manage_command.")),
             @ToolProperty(key = "timeout", value = @Value(
                 type = ValueType.INTEGER,
-                description = "Foreground execution deadline in seconds; omitted means the calibrated maximum. Only 1 to "
-                    + ExecuteCommandRequest.FOREGROUND_TIMEOUT_SECONDS
-                    + " are legal; a larger value is capped to that maximum rather than rejected, and the timeout receipt names the seconds actually used. Not applicable to background=true, whose deadline comes from configuration.",
+                description = "Deadline in seconds; omitted uses the maximum, larger values are capped.",
                 integerValue = @IntegerValue(minimum = 1)))
         },
         required = {"command", "description"}),

@@ -40,38 +40,38 @@ import java.nio.file.Path;
         id = ToolCatalog.EDIT_FILE,
         name = ToolCatalog.EDIT_FILE,
         executor = EditFileToolExecutor.class,
-        description = "Edit an existing UTF-8 text file at one or more places in a single call: put every change to the same file into `edits`. Each edit names its change with an optional `op`: oldText with newText is REPLACE, oldText alone is DELETE, and anchor with newText requires an explicit INSERT_BEFORE or INSERT_AFTER because no field states the direction. Each edit locates its oldText or anchor in the ORIGINAL file (before any edit in this call is applied), so edits must not depend on each other and their regions must not overlap. Every oldText/anchor must match exactly once. The call is atomic: if any edit fails to match or conflicts, nothing is written and all failures are reported together. LF and CRLF are equivalent for matching; all other characters must match exactly. `anchor` and `oldText` match a text fragment, not a whole line: INSERT_* place `newText` immediately before/after the matched fragment and add no line break, so include the newline in `newText` yourself when inserting a whole line. New text follows the local line ending, while untouched content is preserved. The file must already exist and is never created here: use write_file for a new file, a full-content replacement, or a prepend/append without an anchor. Returns an edit summary.",
+        description = "Edit an existing UTF-8 file atomically: each oldText or anchor must match exactly once in the ORIGINAL content, edits must not overlap, and a failed or conflicting edit writes nothing. Matching is fragment-level, not whole-line; CRLF equals LF; INSERT_* add no line break. Use write_file for new files.",
         parametersJsonSchema = """
                 {
                   "type": "object",
                   "properties": {
                     "path": {
                       "type": "string",
-                      "description": "File path: a relative path resolves against the workspace root. A path outside the workspace is rejected unless the session runs with full access"
+                      "description": "File path; relative to the workspace root; absolute needs full access"
                     },
                     "edits": {
                       "type": "array",
                       "minItems": 1,
-                      "description": "Changes to apply to this file, all located in the original content. Use one item for a single change.",
+                      "description": "All changes to this file, each located in the original content.",
                       "items": {
                         "type": "object",
                         "properties": {
                           "op": {
                             "type": "string",
                             "enum": ["REPLACE", "DELETE", "INSERT_BEFORE", "INSERT_AFTER"],
-                            "description": "Optional. Omit it when oldText states the intent: oldText with newText is REPLACE, oldText alone is DELETE. Required for insertion: anchor with newText has no inferable direction."
+                            "description": "Omit when oldText implies it (oldText+newText is REPLACE, oldText alone is DELETE); required for insertion."
                           },
                           "oldText": {
                             "type": "string",
-                            "description": "Exact original text, required for REPLACE and DELETE. Must match exactly once."
+                            "description": "Exact original text; required for REPLACE and DELETE."
                           },
                           "anchor": {
                             "type": "string",
-                            "description": "The text fragment an INSERT_* edit anchors on. Must match exactly once. Required for INSERT_* unless the target file is empty."
+                            "description": "Fragment an INSERT_* anchors on; required unless the file is empty."
                           },
                           "newText": {
                             "type": "string",
-                            "description": "Required for REPLACE and INSERT_*. An explicit empty string is allowed for REPLACE. Ignored for DELETE."
+                            "description": "Required for REPLACE and INSERT_*; empty allowed for REPLACE, ignored for DELETE."
                           }
                         }
                       }

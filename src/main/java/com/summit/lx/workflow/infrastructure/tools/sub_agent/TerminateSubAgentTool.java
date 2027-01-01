@@ -37,16 +37,14 @@ import org.springframework.stereotype.Component;
     name = ToolCatalog.TERMINATE_SUB_AGENT,
     executor = TerminateSubAgentTool.class,
     description = """
-        Stop one teammate's running sub-agent execution in this collaboration session. Commander only: sub-agents cannot stop each other.
-        The target is one sub-session, addressed by the subSessionId from its call_sub_agent receipt (or from a mail it sent you); the same agent may run several sub-sessions, and only the addressed one is stopped.
-        It goes through the same cancellation path as the user's Stop button, scoped to that one sub-session: the sub-agent is interrupted, its execution closes as cancelled, and you are woken up when it settles.
-        Use it when a delegated task is clearly off track, redundant or no longer needed. It does not delete the sub-session, its recorded outcome or any file it already produced.
+        Stop one sub-agent execution in this collaboration session through the same cancellation path as the user's Stop button, scoped to the single sub-session you address. Commander only: sub-agents cannot stop each other.
+        The sub-session, its outcome and its files are kept, and you are woken when it settles. Use it when a delegated task is clearly off track, redundant or no longer needed.
         """,
     parameters = @ObjectValue(
         properties = {
             @ToolProperty(key = "subSessionId", value = @Value(
                 type = ValueType.STRING,
-                description = "Sub-session id of the target, from its call_sub_agent receipt or from a mail it sent you."))
+                description = "Target sub-session id from its call_sub_agent receipt or from a mail it sent you."))
         },
         required = {"subSessionId"},
         additionalProperties = OptionalBoolean.FALSE),

@@ -1,512 +1,437 @@
-[
-  {
-    "id": "execute_command",
-    "name": "execute_command",
-    "description": "Execute a terminal command in the assigned workspace environment.\nBefore writing command, explicitly set shell on every call, including calls in the same batch. Each call starts a fresh process: it does not inherit shell selection or directory changes from previous calls. Repeat shell and any needed directory change in each call.\nOn Windows, prefer shell=pwsh for PowerShell scripts; use shell=powershell for Windows PowerShell. PowerShell statement separators (;), $variables, Set-Location and PowerShell pipelines require one of these shells. Use shell=cmd for CMD syntax such as cd /d, %VARIABLE% and CMD command chains. Do not mix CMD and PowerShell syntax: ; is not a CMD statement separator.\nSet shell to cmd, pwsh or powershell on Windows, or bash, sh or pwsh on Linux. If shell is omitted, the workspace default applies (cmd on Windows, bash on Linux), NOT the shell from the previous call or your interactive terminal; explicitly select shell for new calls. The runtime does not infer the interpreter from command text. JavaScript inside a quoted node -e argument does not select the outer shell; choose shell for the surrounding cd, separators and quoting.\nIf parsing or path syntax fails, first check shell on the failing call before changing paths or embedded JavaScript.\nPowerShell example:\n```json\n{\"shell\":\"pwsh\",\"command\":\"Set-Location -LiteralPath 'D:/repo'; node -e \\\"console.log(process.cwd())\\\"\",\"description\":\"Inspect the repository working directory\"}\n```\nCMD example:\n```json\n{\"shell\":\"cmd\",\"command\":\"cd /d \\\"D:/repo\\\" && node -e \\\"console.log(process.cwd())\\\"\",\"description\":\"Inspect the repository working directory\"}\n```\nThe command is handed as-is to the chosen shell inside the same sandbox under the same approvals, timeout, cancellation and permission limits. An unsupported, missing or denied shell fails explicitly; it is never replaced by another shell. Output is decoded as UTF-8 and may be truncated according to the configured maximum.\nSet background=true to return a persisted taskId immediately. Nothing is pushed to you when such a task ends; inspect, wait for or stop it with manage_command, and tell the user it is still running when you do not need the result.\nAlways fill description with one short sentence saying why this command is needed: it is displayed to the user next to the command, so make it specific and human-readable instead of repeating the command text.\n",
-    "schema": {
-      "type": "object",
-      "properties": {
-        "command": {
-          "type": "string",
-          "description": "Raw command text for the explicitly selected shell. The runtime does not detect script languages. Match the outer script syntax to shell: PowerShell uses Set-Location and ; while CMD uses cd /d and &&. Quote embedded node -e JavaScript for that shell; semicolons inside its quoted argument are not outer shell separators. Directory changes last only for this call."
-        },
-        "shell": {
-          "type": "string",
-          "description": "Explicitly set shell on every call; it is not remembered between calls, including calls in the same batch. Choose pwsh or powershell for PowerShell syntax, cmd for CMD, or bash/sh for POSIX scripts on Linux. Omission uses the workspace default (cmd on Windows, bash on Linux), not the previously selected shell. Unsupported, missing or denied shells fail without fallback.",
-          "enum": [
-            "cmd",
-            "pwsh",
-            "powershell",
-            "bash",
-            "sh",
-            "zsh"
-          ]
-        },
-        "description": {
-          "type": "string",
-          "description": "One short sentence saying why this command is needed and what it is expected to show. It is shown to the user in the UI next to the command, so make it specific and understandable without reading the command itself."
-        },
-        "background": {
-          "type": "boolean",
-          "description": "Return a taskId immediately while the command runs in the background; omitted means false. The result is never delivered to you automatically: when your answer depends on it, wait with manage_command read; otherwise say it keeps running. The configured background timeout and the same output limit apply."
-        },
-        "timeout": {
-          "type": "integer",
-          "description": "Foreground execution deadline in seconds; omitted means the calibrated maximum. Only 1 to 240 are legal; a larger value is capped to that maximum rather than rejected, and the timeout receipt names the seconds actually used. Not applicable to background=true, whose deadline comes from configuration.",
-          "minimum": 1
-        }
+[ {
+  "id" : "execute_command",
+  "name" : "execute_command",
+  "description" : "Run a terminal command. Set shell on every call: each call is a fresh process inheriting no shell or directory change, even within one batch. Use pwsh or powershell for PowerShell syntax, cmd for CMD (; is not a CMD statement separator), bash/sh/zsh on Linux. Omitted shell uses the workspace default; the runtime never infers the interpreter from text, and JavaScript inside node -e does not choose the outer shell. If parsing fails, check shell first. background=true returns a taskId whose result is never pushed: read it with manage_command.\n",
+  "schema" : {
+    "type" : "object",
+    "properties" : {
+      "command" : {
+        "type" : "string",
+        "description" : "Raw text for the selected shell; semicolons inside quoted node -e JavaScript are not outer separators."
       },
-      "required": [
-        "command",
-        "description"
-      ]
-    },
-    "timeout": 245000,
-    "maxOutput": 10000,
-    "concurrentPolicy": "SERIAL",
-    "hasSideEffects": true
-  },
-  {
-    "id": "manage_command",
-    "name": "manage_command",
-    "description": "Manage background commands in the current session. This is the only way to obtain a background task's result: nothing is pushed to you when a task ends. List returns task summaries. Snapshot returns current output immediately. Read waits for completion up to the tool timeout and returns the final status, output and exit code; interrupting the wait does not stop the task. Stop waits for confirmed termination.",
-    "schema": {
-      "type": "object",
-      "properties": {
-        "action": {
-          "type": "string",
-          "enum": [
-            "list",
-            "read",
-            "stop",
-            "snapshot"
-          ]
-        },
-        "taskId": {
-          "type": "string",
-          "description": "Exact taskId returned by execute_command; required for read, snapshot and stop."
-        }
+      "shell" : {
+        "type" : "string",
+        "description" : "Set on every call, never inherited; unsupported or denied shells fail without fallback.",
+        "enum" : [ "cmd", "pwsh", "powershell", "bash", "sh", "zsh" ]
       },
-      "required": [
-        "action"
-      ]
+      "description" : {
+        "type" : "string",
+        "description" : "One short sentence on why this command is needed; shown to the user."
+      },
+      "background" : {
+        "type" : "boolean",
+        "description" : "Return a taskId and run detached; omitted means false. The result is never pushed: use manage_command."
+      },
+      "timeout" : {
+        "type" : "integer",
+        "description" : "Deadline in seconds; omitted uses the maximum, larger values are capped.",
+        "minimum" : 1
+      }
     },
-    "timeout": 300000,
-    "maxOutput": 55000,
-    "concurrentPolicy": "SERIAL",
-    "hasSideEffects": true
+    "required" : [ "command", "description" ]
   },
-  {
-    "id": "edit_file",
-    "name": "edit_file",
-    "description": "Edit an existing UTF-8 text file at one or more places in a single call: put every change to the same file into `edits`. Each edit names its change with an optional `op`: oldText with newText is REPLACE, oldText alone is DELETE, and anchor with newText requires an explicit INSERT_BEFORE or INSERT_AFTER because no field states the direction. Each edit locates its oldText or anchor in the ORIGINAL file (before any edit in this call is applied), so edits must not depend on each other and their regions must not overlap. Every oldText/anchor must match exactly once. The call is atomic: if any edit fails to match or conflicts, nothing is written and all failures are reported together. LF and CRLF are equivalent for matching; all other characters must match exactly. `anchor` and `oldText` match a text fragment, not a whole line: INSERT_* place `newText` immediately before/after the matched fragment and add no line break, so include the newline in `newText` yourself when inserting a whole line. New text follows the local line ending, while untouched content is preserved. The file must already exist and is never created here: use write_file for a new file, a full-content replacement, or a prepend/append without an anchor. Returns an edit summary.",
-    "schema": {
-      "type": "object",
-      "properties": {
-        "path": {
-          "type": "string",
-          "description": "File path: a relative path resolves against the workspace root. A path outside the workspace is rejected unless the session runs with full access"
-        },
-        "edits": {
-          "type": "array",
-          "minItems": 1,
-          "description": "Changes to apply to this file, all located in the original content. Use one item for a single change.",
-          "items": {
-            "type": "object",
-            "properties": {
-              "op": {
-                "type": "string",
-                "enum": [
-                  "REPLACE",
-                  "DELETE",
-                  "INSERT_BEFORE",
-                  "INSERT_AFTER"
-                ],
-                "description": "Optional. Omit it when oldText states the intent: oldText with newText is REPLACE, oldText alone is DELETE. Required for insertion: anchor with newText has no inferable direction."
-              },
-              "oldText": {
-                "type": "string",
-                "description": "Exact original text, required for REPLACE and DELETE. Must match exactly once."
-              },
-              "anchor": {
-                "type": "string",
-                "description": "The text fragment an INSERT_* edit anchors on. Must match exactly once. Required for INSERT_* unless the target file is empty."
-              },
-              "newText": {
-                "type": "string",
-                "description": "Required for REPLACE and INSERT_*. An explicit empty string is allowed for REPLACE. Ignored for DELETE."
-              }
+  "timeout" : 245000,
+  "maxOutput" : 10000,
+  "concurrentPolicy" : "SERIAL",
+  "hasSideEffects" : true
+}, {
+  "id" : "manage_command",
+  "name" : "manage_command",
+  "description" : "Manage background commands in the current session. This is the only way to obtain a background task's result: nothing is pushed to you when a task ends. List returns task summaries. Snapshot returns current output immediately. Read waits for completion up to the tool timeout and returns the final status, output and exit code; interrupting the wait does not stop the task. Stop waits for confirmed termination.",
+  "schema" : {
+    "type" : "object",
+    "properties" : {
+      "action" : {
+        "type" : "string",
+        "enum" : [ "list", "read", "stop", "snapshot" ]
+      },
+      "taskId" : {
+        "type" : "string",
+        "description" : "Exact taskId returned by execute_command; required for read, snapshot and stop."
+      }
+    },
+    "required" : [ "action" ]
+  },
+  "timeout" : 300000,
+  "maxOutput" : 55000,
+  "concurrentPolicy" : "SERIAL",
+  "hasSideEffects" : true
+}, {
+  "id" : "edit_file",
+  "name" : "edit_file",
+  "description" : "Edit an existing UTF-8 file atomically: each oldText or anchor must match exactly once in the ORIGINAL content, edits must not overlap, and a failed or conflicting edit writes nothing. Matching is fragment-level, not whole-line; CRLF equals LF; INSERT_* add no line break. Use write_file for new files.",
+  "schema" : {
+    "type" : "object",
+    "properties" : {
+      "path" : {
+        "type" : "string",
+        "description" : "File path; relative to the workspace root; absolute needs full access"
+      },
+      "edits" : {
+        "type" : "array",
+        "minItems" : 1,
+        "description" : "All changes to this file, each located in the original content.",
+        "items" : {
+          "type" : "object",
+          "properties" : {
+            "op" : {
+              "type" : "string",
+              "enum" : [ "REPLACE", "DELETE", "INSERT_BEFORE", "INSERT_AFTER" ],
+              "description" : "Omit when oldText implies it (oldText+newText is REPLACE, oldText alone is DELETE); required for insertion."
+            },
+            "oldText" : {
+              "type" : "string",
+              "description" : "Exact original text; required for REPLACE and DELETE."
+            },
+            "anchor" : {
+              "type" : "string",
+              "description" : "Fragment an INSERT_* anchors on; required unless the file is empty."
+            },
+            "newText" : {
+              "type" : "string",
+              "description" : "Required for REPLACE and INSERT_*; empty allowed for REPLACE, ignored for DELETE."
             }
           }
         }
-      },
-      "required": [
-        "path",
-        "edits"
-      ]
+      }
     },
-    "timeout": 30000,
-    "maxOutput": 200,
-    "concurrentPolicy": "SERIAL",
-    "hasSideEffects": true
+    "required" : [ "path", "edits" ]
   },
-  {
-    "id": "write_file",
-    "name": "write_file",
-    "description": "Write a UTF-8 text file without any match anchor. CREATE writes a new file and fails when the path already exists; OVERRIDE replaces the whole content of an existing file; PREPEND puts `content` before the existing content; APPEND puts it after. PREPEND and APPEND insert `content` verbatim and add no line break, so include the leading or trailing newline yourself when the text must start on its own line. Missing parent directories are created. Use edit_file for partial edits inside a file. Returns a write summary.",
-    "schema": {
-      "type": "object",
-      "properties": {
-        "type": {
-          "type": "string",
-          "description": "CREATE writes a new file at the given path and fails if it already exists; OVERRIDE replaces the whole content of an existing file; PREPEND inserts content at the very beginning; APPEND inserts content at the very end.",
-          "enum": [
-            "CREATE",
-            "OVERRIDE",
-            "PREPEND",
-            "APPEND"
-          ]
-        },
-        "path": {
-          "type": "string",
-          "description": "File path: a relative path resolves against the workspace root. A path outside the workspace is rejected unless the session runs with full access"
-        },
-        "content": {
-          "type": "string",
-          "description": "The full text to write, or the fragment to prepend/append. An explicit empty string is allowed for CREATE (empty file) and OVERRIDE (truncate); PREPEND and APPEND require non-empty content."
-        }
+  "timeout" : 30000,
+  "maxOutput" : 200,
+  "concurrentPolicy" : "SERIAL",
+  "hasSideEffects" : true
+}, {
+  "id" : "write_file",
+  "name" : "write_file",
+  "description" : "Write a UTF-8 text file without a match anchor; missing parent directories are created. PREPEND and APPEND add `content` verbatim with no line break, so include the newline yourself. Use edit_file for partial edits.",
+  "schema" : {
+    "type" : "object",
+    "properties" : {
+      "type" : {
+        "type" : "string",
+        "description" : "CREATE fails if the path exists; OVERRIDE replaces the whole content; PREPEND and APPEND insert at the start or end",
+        "enum" : [ "CREATE", "OVERRIDE", "PREPEND", "APPEND" ]
       },
-      "required": [
-        "type",
-        "path",
-        "content"
-      ]
-    },
-    "timeout": 30000,
-    "maxOutput": 200,
-    "concurrentPolicy": "SERIAL",
-    "hasSideEffects": true
-  },
-  {
-    "id": "read_file",
-    "name": "read_file",
-    "description": "Read a UTF-8 text file. Each returned line is prefixed with its 1-based line number as `N: content`, and those numbers are what startLine/endLine accept, so the output can be re-read by range. Binary files are rejected fast (use read_image for pictures); when the result ends with `...[OUTPUT_TRUNCATED]...`, continue from the last visible line number with a startLine argument.",
-    "schema": {
-      "type": "object",
-      "properties": {
-        "path": {
-          "type": "string",
-          "description": "File path: a relative path resolves against the workspace root. A path outside the workspace is rejected unless the session runs with full access"
-        },
-        "startLine": {
-          "type": "integer",
-          "description": "1-based first line to return, inclusive. Defaults to 1. Omit both bounds to read the entire file.",
-          "minimum": 1
-        },
-        "endLine": {
-          "type": "integer",
-          "description": "1-based last line to return, inclusive. Must not precede startLine. Defaults to the last line.",
-          "minimum": 1
-        }
+      "path" : {
+        "type" : "string",
+        "description" : "File path; relative resolves against the workspace root; outside it needs full access"
       },
-      "required": [
-        "path"
-      ]
+      "content" : {
+        "type" : "string",
+        "description" : "Full text to write, or the fragment to prepend/append; an empty string is allowed for CREATE and OVERRIDE, not for PREPEND/APPEND."
+      }
     },
-    "timeout": 30000,
-    "maxOutput": 10000,
-    "concurrentPolicy": "CONCURRENT",
-    "hasSideEffects": false
+    "required" : [ "type", "path", "content" ]
   },
-  {
-    "id": "read_document",
-    "name": "read_document",
-    "description": "Read a document (.docx, .pptx, .xlsx, .pdf) or UTF-8 text file. Provide either `path` (a workspace file; paths outside the workspace require full access permission) or `attachmentId` (an uploaded session attachment ID from the user message). For PDF and PPTX files, read by page or slide range using `startPage` (1-based, default 1) and optional `endPage`. For PDF files, `mode=\"text\"` (default) extracts paginated plain text, while `mode=\"images\"` renders pages as images that travel with this tool round (requires a vision-capable model; use for scanned pages, figures, or complex layouts). When output is truncated, continue with `startLine` (1-based) for text/Office/single oversized PDF pages, or advance `startPage` for multi-page PDF/PPTX. For .xlsx files, pass optional `sheet` to read one worksheet directly. Legacy OLE2 formats (.doc, .ppt, .xls) are not supported (ask the user to re-save as .docx/.pptx/.xlsx). For line-numbered reading of plain text files, prefer read_file.",
-    "schema": {
-      "type": "object",
-      "properties": {
-        "path": {
-          "type": "string",
-          "description": "Document path: a relative path resolves against the workspace root. A path outside the workspace is rejected unless the session runs with full access. Mutually exclusive with attachmentId"
-        },
-        "attachmentId": {
-          "type": "string",
-          "description": "Session attachment ID referenced in the user message (used for uploaded PDFs outside the workspace). Mutually exclusive with path"
-        },
-        "startPage": {
-          "type": "integer",
-          "description": "PDF and PPTX only: 1-based inclusive start page/slide, defaults to 1",
-          "minimum": 1
-        },
-        "endPage": {
-          "type": "integer",
-          "description": "PDF and PPTX only: 1-based inclusive end page/slide. For PDF, defaults to startPage plus the per-call page limit",
-          "minimum": 1
-        },
-        "startLine": {
-          "type": "integer",
-          "description": "1-based start line for continuing truncated reads of .docx/.pptx/.xlsx/text documents or a single oversized PDF page in text mode",
-          "minimum": 1
-        },
-        "sheet": {
-          "type": "string",
-          "description": "XLSX only: exact worksheet name to read directly"
-        },
-        "mode": {
-          "type": "string",
-          "description": "PDF only: `text` (default) extracts paginated plain text; `images` renders pages as images that travel with this tool round (requires vision model)",
-          "enum": [
-            "text",
-            "images"
-          ]
+  "timeout" : 30000,
+  "maxOutput" : 200,
+  "concurrentPolicy" : "SERIAL",
+  "hasSideEffects" : true
+}, {
+  "id" : "read_file",
+  "name" : "read_file",
+  "description" : "Read a UTF-8 text file. Each line is prefixed with its 1-based number as `N: content`, and those numbers are what startLine/endLine accept, so output can be re-read by range. Binary files are rejected (use read_image); if output ends with `...[OUTPUT_TRUNCATED]...`, continue from the last visible line with startLine.",
+  "schema" : {
+    "type" : "object",
+    "properties" : {
+      "path" : {
+        "type" : "string",
+        "description" : "File path; relative resolves against the workspace root; outside it needs full access"
+      },
+      "startLine" : {
+        "type" : "integer",
+        "description" : "1-based inclusive first line; defaults to 1; omit both bounds to read the whole file.",
+        "minimum" : 1
+      },
+      "endLine" : {
+        "type" : "integer",
+        "description" : "1-based inclusive last line; must not precede startLine; defaults to the last line.",
+        "minimum" : 1
+      }
+    },
+    "required" : [ "path" ]
+  },
+  "timeout" : 30000,
+  "maxOutput" : 10000,
+  "concurrentPolicy" : "CONCURRENT",
+  "hasSideEffects" : false
+}, {
+  "id" : "read_document",
+  "name" : "read_document",
+  "description" : "Read .docx/.pptx/.xlsx/.pdf or UTF-8 text: exactly one of `path` or `attachmentId`. PDF/PPTX read by page range; truncated output continues with `startLine` or `startPage`.",
+  "schema" : {
+    "type" : "object",
+    "properties" : {
+      "path" : {
+        "type" : "string",
+        "description" : "Document path; relative to the workspace root; absolute needs full access"
+      },
+      "attachmentId" : {
+        "type" : "string",
+        "description" : "Uploaded attachment ID"
+      },
+      "startPage" : {
+        "type" : "integer",
+        "description" : "1-based start page; default 1",
+        "minimum" : 1
+      },
+      "endPage" : {
+        "type" : "integer",
+        "description" : "1-based inclusive end page",
+        "minimum" : 1
+      },
+      "startLine" : {
+        "type" : "integer",
+        "description" : "1-based start line to continue",
+        "minimum" : 1
+      },
+      "sheet" : {
+        "type" : "string",
+        "description" : "XLSX worksheet name"
+      },
+      "mode" : {
+        "type" : "string",
+        "description" : "PDF: `text` (default) or `images` (vision models)",
+        "enum" : [ "text", "images" ]
+      }
+    }
+  },
+  "timeout" : 30000,
+  "maxOutput" : 8000,
+  "concurrentPolicy" : "CONCURRENT",
+  "hasSideEffects" : false
+}, {
+  "id" : "read_image",
+  "name" : "read_image",
+  "description" : "Load one image from the workspace into your context. The pixels travel with this tool round as a separate\nuser-side message right after the text result, so you can describe what you see on your next turn.\nOnly PNG, JPEG, GIF and BMP are accepted; images consume model input tokens.\n",
+  "schema" : {
+    "type" : "object",
+    "properties" : {
+      "path" : {
+        "type" : "string",
+        "description" : "Image path; a relative path resolves against the workspace root. A path outside the workspace requires full access"
+      }
+    },
+    "required" : [ "path" ]
+  },
+  "timeout" : 20000,
+  "maxOutput" : 400,
+  "concurrentPolicy" : "CONCURRENT",
+  "hasSideEffects" : false
+}, {
+  "id" : "require_choice",
+  "name" : "require_choice",
+  "description" : "Ask the user a clarifying, decision, or missing-input question mid-task and suspend execution until they answer, then continue in the same run. Prefer this tool over ending your turn with plain-text questions whenever user input, form field values, or a choice is needed to proceed (for manual browser page actions like login/CAPTCHA/2FA/password/payment, call browser_wait_user instead). Omit options when collecting free-text input; when several independent questions or fields are needed, call this tool multiple times in the SAME response so the user can answer them together before execution resumes.",
+  "schema" : {
+    "type" : "object",
+    "properties" : {
+      "question" : {
+        "type" : "string"
+      },
+      "options" : {
+        "type" : "array",
+        "items" : {
+          "type" : "string"
         }
       }
     },
-    "timeout": 30000,
-    "maxOutput": 8000,
-    "concurrentPolicy": "CONCURRENT",
-    "hasSideEffects": false
+    "required" : [ "question" ]
   },
-  {
-    "id": "read_image",
-    "name": "read_image",
-    "description": "Load one image from the workspace into your context so you can actually see it.\nThe image travels with this tool round: the pixels follow the text result as a separate\nuser-side message right after it, so you can describe what you see on your next turn.\nImages consume model input tokens.\nOnly PNG/JPEG/GIF/BMP are accepted.\n",
-    "schema": {
-      "type": "object",
-      "properties": {
-        "path": {
-          "type": "string",
-          "description": "Image path: a relative path resolves against the workspace root. A path outside the workspace is rejected unless the session runs with full access"
-        }
+  "timeout" : 30000,
+  "maxOutput" : 1000,
+  "concurrentPolicy" : "SERIAL",
+  "hasSideEffects" : false
+}, {
+  "id" : "call_sub_agent",
+  "name" : "call_sub_agent",
+  "description" : "Delegate a well-scoped task to a teammate or sub-agent by agentId. Asynchronous: keep working or end your turn for a completion notification.\nRequire changed files, validation commands and results, and unresolved items. Verify workspace artifacts and validation records yourself; email (send_mail_to_agent) is supplementary. If delivery is unclear, complete the work or re-delegate yourself.\n",
+  "schema" : {
+    "type" : "object",
+    "properties" : {
+      "agentId" : {
+        "type" : "string",
+        "description" : "Target agent id."
       },
-      "required": [
-        "path"
-      ]
-    },
-    "timeout": 20000,
-    "maxOutput": 400,
-    "concurrentPolicy": "CONCURRENT",
-    "hasSideEffects": false
-  },
-  {
-    "id": "require_choice",
-    "name": "require_choice",
-    "description": "Ask the user a clarifying, decision, or missing-input question mid-task and suspend execution until they answer, then continue in the same run. Prefer this tool over ending your turn with plain-text questions whenever user input, form field values, or a choice is needed to proceed (for manual browser page actions like login/CAPTCHA/2FA/password/payment, call browser_wait_user instead). Omit options when collecting free-text input; when several independent questions or fields are needed, call this tool multiple times in the SAME response so the user can answer them together before execution resumes.",
-    "schema": {
-      "type": "object",
-      "properties": {
-        "question": {
-          "type": "string"
-        },
-        "options": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        }
+      "task" : {
+        "type" : "string",
+        "description" : "Self-contained task."
       },
-      "required": [
-        "question"
-      ]
-    },
-    "timeout": 30000,
-    "maxOutput": 1000,
-    "concurrentPolicy": "SERIAL",
-    "hasSideEffects": false
-  },
-  {
-    "id": "call_sub_agent",
-    "name": "call_sub_agent",
-    "description": "Delegate one well-scoped task to a configured teammate or general-purpose sub-agent by agentId (both local and external ACP agents are routed transparently by agentId).\nDelegated agents are accepted immediately and run asynchronously in their own sub-session so you can keep working or end the turn and receive a system completion notification.\nVerify workspace artifacts and validation records yourself; email (send_mail_to_agent) is supplementary and is not the basis for acceptance.\nRequire a changed-file list, actual validation commands and results, and unresolved items. If delivery is empty or unclear, inspect files and run checks yourself; if there is no usable output or the delegate fails, complete the work or re-delegate with this explicit format.\nBy default a call reuses the target's latest sub-session in this conversation (keeping its history/remote context). Pass newSession=true to start a fresh parallel sub-session for the same target: it carries no prior history and its session name is numbered like \"Agent (1)\", \"Agent (2)\". Use newSession=true when the target already has a running sub-session and you need another one.\n",
-    "schema": {
-      "type": "object",
-      "properties": {
-        "agentId": {
-          "type": "string",
-          "description": "Target agent id from the teammate list or delegation targets."
-        },
-        "task": {
-          "type": "string",
-          "description": "A concrete, self-contained task for the teammate or sub-agent."
-        },
-        "prompt": {
-          "type": "string",
-          "description": "Relevant context, constraints and expected output format."
-        },
-        "workDir": {
-          "type": "string",
-          "description": "Current workspace directory."
-        },
-        "agentName": {
-          "type": "string",
-          "description": "The name of the target agent."
-        },
-        "newSession": {
-          "type": "boolean",
-          "description": "Start a fresh sub-session instead of reusing the target's latest one (default false). A fresh sub-session carries no prior history and is numbered in its session name."
-        }
+      "prompt" : {
+        "type" : "string",
+        "description" : "Context and expected format."
       },
-      "required": [
-        "agentId",
-        "task"
-      ],
-      "additionalProperties": false
-    },
-    "timeout": 30000,
-    "maxOutput": 20000,
-    "concurrentPolicy": "CONCURRENT",
-    "hasSideEffects": true
-  },
-  {
-    "id": "peek_teammate_state",
-    "name": "peek_teammate_state",
-    "description": "Read one sub-session's current run state in this collaboration session. Commander only: members cannot see each other.\nReturns RUNNING / SUSPENDED / IDLE plus the last outcome, or reports that the sub-session does not exist.\nThis is read-only observation: it never wakes, resumes or delegates. Use call_sub_agent to give a teammate work.\n`Last outcome`: the target state of the last turn, which does not mean it cannot continue working now\n",
-    "schema": {
-      "type": "object",
-      "properties": {
-        "subSessionId": {
-          "type": "string",
-          "description": "Sub-session id from its call_sub_agent receipt or from a mail it sent you."
-        }
+      "workDir" : {
+        "type" : "string",
+        "description" : "Workspace directory."
       },
-      "required": [
-        "subSessionId"
-      ],
-      "additionalProperties": false
-    },
-    "timeout": 10000,
-    "maxOutput": 2000,
-    "concurrentPolicy": "CONCURRENT",
-    "hasSideEffects": false
-  },
-  {
-    "id": "send_mail_to_agent",
-    "name": "send_mail_to_agent",
-    "description": "Send an asynchronous mail to one sub-session: a teammate's sub-session or the commander's session.\nUse it to coordinate shared files or workspaces directly with teammates: agree on edit scope, order, and hand-offs without notifying the commander.\nThe commander can mail running teammates supplementary requirements, constraints, or findings.\nEscalate only unresolved conflicts, task-scope changes, or blockers that require the commander's decision.\nDo not use this tool to send final delivery results or completion notices: the system automatically forwards your final response to the commander when you finish, and the commander assesses workspace artifacts and validation records even without email.\nDelivery is asynchronous: the recipient reads this mail at the start of ITS next model round,\nnot immediately. There is no reply channel on this call, so sending does not return an answer.\nAfter a successful send, continue with your own work, or if you have nothing left to do,\nend your turn; never resend the same content because no reply arrived yet.\nMail does not start or resume a teammate that has not registered a reply wait. If a shared edit requires agreement, work on independent items until agreement arrives; do not assume silence grants permission to overwrite changes.\nOnly mail addressed to the commander may wake the root execution; teammate mail does not notify or wake the commander.\nWait for a reply (wait=true): only a teammate's mail addressed to the commander registers a reply wait; passing wait from the commander, or between two teammates, is ignored and the mail is delivered as usual. With a registered wait your execution is suspended for input at the end of this model round instead of completing, and the commander's reply resumes it, with the reply read at the start of your next model round. Do not keep working in this same round on anything that depends on that decision: end your turn instead. The wait is still not a reply channel on this call and never allows resending the same content.\nIntended for code-collaboration hand-offs, not for real-time back-and-forth chat.\nThe target sub-session must belong to this collaboration session: a commander addresses a teammate's sub-session by the subSessionId from its call_sub_agent receipt, and a teammate addresses the commander by the commander subSessionId given in its role prompt. Several sub-sessions of the same agent are addressed independently, each by its own subSessionId.\n",
-    "schema": {
-      "type": "object",
-      "properties": {
-        "subSessionId": {
-          "type": "string",
-          "description": "Sub-session id of the recipient: a teammate's subSessionId from a call_sub_agent receipt (or from a mail it sent you), or the commander subSessionId from your role prompt."
-        },
-        "mailContent": {
-          "type": "string",
-          "description": "The mail body. Write it as a complete, self-contained message; the recipient cannot ask clarifying questions synchronously."
-        },
-        "wait": {
-          "type": "boolean",
-          "description": "Set true to wait for the commander's reply: only a teammate's mail addressed to the commander registers the wait. Defaults to false."
-        }
+      "agentName" : {
+        "type" : "string",
+        "description" : "Agent name."
       },
-      "required": [
-        "subSessionId",
-        "mailContent"
-      ],
-      "additionalProperties": false
+      "newSession" : {
+        "type" : "boolean",
+        "description" : "Fresh parallel sub-session; default false reuses the target's latest."
+      }
     },
-    "timeout": 60000,
-    "maxOutput": 20000,
-    "concurrentPolicy": "CONCURRENT",
-    "hasSideEffects": true
+    "required" : [ "agentId", "task" ],
+    "additionalProperties" : false
   },
-  {
-    "id": "create_plan",
-    "name": "create_plan",
-    "description": "Submit a structured implementation plan for user approval. Calling this tool displays a plan card and suspends execution until the user approves it (with any decision answers and optional tips) or rejects it (with revision feedback).\nWhen to call: mandatory to finalize a `/plan` round; in normal mode, use for high-impact, multi-file, or architectural changes. Do not call for single-step edits, pure Q&A, or before reading the relevant code.\nTool boundaries: `create_plan` is blocking pre-execution approval, while `create_checklist` is non-blocking step tracking during execution. Use `require_choice` for early research questions that block plan design; use this tool's `decisions` when the plan is ready and only implementation branches remain for the user to choose.\nPlan body: write concise, concrete Markdown covering the goal, change scope, core design, boundaries and risks, and verification as needed — omit filler.\n",
-    "schema": {
-      "type": "object",
-      "properties": {
-        "title": {
-          "type": "string",
-          "description": "Concise title of the plan."
-        },
-        "summary": {
-          "type": "string",
-          "description": "Optional one-line summary shown on the collapsed plan card."
-        },
-        "text": {
-          "type": "string",
-          "description": "Full Markdown body of the plan."
-        },
-        "decisions": {
-          "type": "array",
-          "maxItems": 10,
-          "description": "Optional implementation branches the user must decide before execution (up to 10 items).",
-          "items": {
-            "type": "object",
-            "properties": {
-              "id": {
-                "type": "string",
-                "description": "Optional alphanumeric identifier. Missing, duplicate, or invalid ids are normalized to d1, d2, ..."
-              },
-              "question": {
-                "type": "string",
-                "description": "Decision question presented to the user."
-              },
-              "options": {
-                "type": "array",
-                "description": "Optional preset answer options shown as selectable choices.",
-                "items": {
-                  "type": "string"
-                }
-              }
+  "timeout" : 30000,
+  "maxOutput" : 20000,
+  "concurrentPolicy" : "CONCURRENT",
+  "hasSideEffects" : true
+}, {
+  "id" : "peek_teammate_state",
+  "name" : "peek_teammate_state",
+  "description" : "Read one sub-session's current run state in this collaboration session. Commander only: members cannot see each other.\nReturns RUNNING / SUSPENDED / IDLE plus the last outcome, or reports that the sub-session does not exist.\nThis is read-only observation: it never wakes, resumes or delegates. Use call_sub_agent to give a teammate work.\n`Last outcome`: the target state of the last turn, which does not mean it cannot continue working now\n",
+  "schema" : {
+    "type" : "object",
+    "properties" : {
+      "subSessionId" : {
+        "type" : "string",
+        "description" : "Sub-session id from its call_sub_agent receipt or from a mail it sent you."
+      }
+    },
+    "required" : [ "subSessionId" ],
+    "additionalProperties" : false
+  },
+  "timeout" : 10000,
+  "maxOutput" : 2000,
+  "concurrentPolicy" : "CONCURRENT",
+  "hasSideEffects" : false
+}, {
+  "id" : "send_mail_to_agent",
+  "name" : "send_mail_to_agent",
+  "description" : "Send an asynchronous mail to one sub-session: a teammate's or the commander's. Email is supplementary, not a delivery channel: coordinate shared files or pass findings.\nDo not use this tool to send final delivery results or completion notices: the system forwards your final response even without email. Read at the start of its next model round; no reply channel, so continue your work or end your turn and never resend.\n",
+  "schema" : {
+    "type" : "object",
+    "properties" : {
+      "subSessionId" : {
+        "type" : "string",
+        "description" : "A teammate's sub-session id (call_sub_agent receipt or its mail) or the commander's (role prompt)."
+      },
+      "mailContent" : {
+        "type" : "string",
+        "description" : "Mail body; self-contained."
+      },
+      "wait" : {
+        "type" : "boolean",
+        "description" : "Wait for the commander's reply; teammate to commander only; default false."
+      }
+    },
+    "required" : [ "subSessionId", "mailContent" ],
+    "additionalProperties" : false
+  },
+  "timeout" : 60000,
+  "maxOutput" : 20000,
+  "concurrentPolicy" : "CONCURRENT",
+  "hasSideEffects" : true
+}, {
+  "id" : "create_plan",
+  "name" : "create_plan",
+  "description" : "Submit an implementation plan for user approval; the call blocks until the user accepts or rejects it. Use for multi-file or high-impact work, not single-step edits. create_checklist tracks steps instead.\n",
+  "schema" : {
+    "type" : "object",
+    "properties" : {
+      "title" : {
+        "type" : "string",
+        "description" : "Plan title."
+      },
+      "summary" : {
+        "type" : "string",
+        "description" : "Optional one-line summary."
+      },
+      "text" : {
+        "type" : "string",
+        "description" : "Plan Markdown body."
+      },
+      "decisions" : {
+        "type" : "array",
+        "maxItems" : 10,
+        "description" : "Optional branches to decide.",
+        "items" : {
+          "type" : "object",
+          "properties" : {
+            "id" : {
+              "type" : "string",
+              "description" : "Optional; invalid ids become d1, d2, ..."
             },
-            "required": [
-              "question"
-            ],
-            "additionalProperties": false
-          }
+            "question" : {
+              "type" : "string",
+              "description" : "User question."
+            },
+            "options" : {
+              "type" : "array",
+              "description" : "Optional answers.",
+              "items" : {
+                "type" : "string"
+              }
+            }
+          },
+          "required" : [ "question" ],
+          "additionalProperties" : false
         }
-      },
-      "required": [
-        "title",
-        "text"
-      ],
-      "additionalProperties": false
+      }
     },
-    "timeout": 6000,
-    "maxOutput": 5000,
-    "concurrentPolicy": "SERIAL",
-    "hasSideEffects": false
+    "required" : [ "title", "text" ],
+    "additionalProperties" : false
   },
-  {
-    "id": "search_files",
-    "name": "search_files",
-    "description": "Search file contents inside the workspace by regular expression and return `path:line: content` hits.\nAlways pass the narrowest `path` that holds the target (a module, package or source directory, not the workspace root):\nan unscoped search walks every file in the workspace, and the noise it collects fills the result budget before it\nreaches the lines you actually wanted.\nAdd `glob` when you know the file type. VCS, dependency and build directories are skipped; `glob` matches the file\nname only (e.g. `*.java`).\nWhen the result reports that the limit was reached, narrow `path` or `glob` instead of raising maxResults.\n",
-    "schema": {
-      "type": "object",
-      "properties": {
-        "pattern": {
-          "type": "string",
-          "description": "Java regular expression matched against each line"
-        },
-        "path": {
-          "type": "string",
-          "description": "Directory to search, relative to the workspace root. Name the directory that contains the target instead of relying on the default: omitting `path` searches the whole workspace, where most files are unrelated to the task. A path outside the workspace is rejected unless the session runs with full access"
-        },
-        "glob": {
-          "type": "string",
-          "description": "Optional file name glob such as `*.java`; matched against the name, not the path"
-        },
-        "ignoreCase": {
-          "type": "boolean",
-          "description": "Match case-insensitively; defaults to false"
-        },
-        "maxResults": {
-          "type": "integer",
-          "description": "Maximum hits to return, 1-500; defaults to 100",
-          "minimum": 1
-        }
+  "timeout" : 6000,
+  "maxOutput" : 5000,
+  "concurrentPolicy" : "SERIAL",
+  "hasSideEffects" : false
+}, {
+  "id" : "search_files",
+  "name" : "search_files",
+  "description" : "Search file contents by regex; returns `path:line: content` hits.\nPass the narrowest `path`: unscoped searches walk every file and noise fills the budget.\nVCS, dependency and build dirs are skipped; `glob` matches the name only.\nOn a reached limit, narrow `path` or `glob`.\n",
+  "schema" : {
+    "type" : "object",
+    "properties" : {
+      "pattern" : {
+        "type" : "string",
+        "description" : "Java regex matched per line"
       },
-      "required": [
-        "pattern"
-      ]
+      "path" : {
+        "type" : "string",
+        "description" : "Directory; relative to the workspace root; outside it needs full access"
+      },
+      "glob" : {
+        "type" : "string",
+        "description" : "Optional file name glob, e.g. `*.java`; matches the name only"
+      },
+      "ignoreCase" : {
+        "type" : "boolean",
+        "description" : "Match case-insensitively; defaults to false"
+      },
+      "maxResults" : {
+        "type" : "integer",
+        "description" : "Max hits, 1-500; defaults to 100",
+        "minimum" : 1
+      }
     },
-    "timeout": 60000,
-    "maxOutput": 6000,
-    "concurrentPolicy": "CONCURRENT",
-    "hasSideEffects": false
+    "required" : [ "pattern" ]
   },
-  {
-    "id": "delete_file",
-    "name": "delete_file",
-    "description": "Delete one file from the workspace. Directories are rejected: empty directories would be removed as a side effect of the file delete. Fails when the path does not exist, so a typo never reports success.",
-    "schema": {
-      "type": "object",
-      "properties": {
-        "path": {
-          "type": "string",
-          "description": "File path: a relative path resolves against the workspace root. A path outside the workspace is rejected unless the session runs with full access"
-        }
-      },
-      "required": [
-        "path"
-      ]
+  "timeout" : 60000,
+  "maxOutput" : 6000,
+  "concurrentPolicy" : "CONCURRENT",
+  "hasSideEffects" : false
+}, {
+  "id" : "delete_file",
+  "name" : "delete_file",
+  "description" : "Delete one file from the workspace. Directories are rejected, and a missing path fails rather than reporting success.",
+  "schema" : {
+    "type" : "object",
+    "properties" : {
+      "path" : {
+        "type" : "string",
+        "description" : "File path; a relative path resolves against the workspace root. A path outside the workspace requires full access"
+      }
     },
-    "timeout": 30000,
-    "maxOutput": 200,
-    "concurrentPolicy": "SERIAL",
-    "hasSideEffects": true
-  }
-]
+    "required" : [ "path" ]
+  },
+  "timeout" : 30000,
+  "maxOutput" : 200,
+  "concurrentPolicy" : "SERIAL",
+  "hasSideEffects" : true
+} ]
