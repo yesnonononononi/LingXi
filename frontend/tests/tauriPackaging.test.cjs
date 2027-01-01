@@ -93,6 +93,22 @@ test('Tauri 打包配置（tauri.conf.json / Cargo.toml / NSIS hooks）与版本
   assert.match(hooks, /resources\\scripts\\lx\.cmd/, 'POSTINSTALL 必须从打包资源拷出 lx.cmd');
   assert.doesNotMatch(hooks, /resources\\node\\node\.exe/, '启动器不得再引用随包 node');
   assert.doesNotMatch(hooks, /\b0\s+\+\d+\b/, 'NSIS hooks 不得使用脆弱的相对偏移跳转');
+
+  // 升级安装必须把随包插件/技能清空重建：安装器只覆盖同名文件，上一版下架的内置插件会留在
+  // resources\plugins 里继续被当内置项列出（内置项没有卸载入口，用户清不掉）。
+  const guardIndex = hooks.indexOf('!insertmacro CheckIfAppIsRunning');
+  const pluginsWipeIndex = hooks.indexOf('RMDir /r "$INSTDIR\\resources\\plugins"');
+  const skillsWipeIndex = hooks.indexOf('RMDir /r "$INSTDIR\\resources\\skills"');
+  assert.ok(pluginsWipeIndex > 0, '升级安装必须清掉上一版留下的内置插件包');
+  assert.ok(skillsWipeIndex > 0, '升级安装必须清掉上一版留下的随包技能目录');
+  assert.ok(
+    pluginsWipeIndex < hooks.indexOf('NSIS_HOOK_POSTINSTALL'),
+    '清理必须在安装包落文件之前的 PREINSTALL，不得在 POSTINSTALL 里删本次刚写下的 zip'
+  );
+  assert.ok(
+    guardIndex >= 0 && guardIndex < pluginsWipeIndex && guardIndex < skillsWipeIndex,
+    '删 resources 前必须先确认运行中的客户端已关闭，否则用户取消会把残破的安装目录留在盘上'
+  );
 });
 
 test('gen-latest-yml.mjs 能为 Tauri NSIS 安装包生成与 updater.rs 兼容的 latest.yml', async (t) => {

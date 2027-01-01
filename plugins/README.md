@@ -534,7 +534,7 @@ const dispose = ctx.mcp.publish({
 | --- | --- | --- |
 | CSS `@keyframes` / `transition` | ✅ | 门禁不管动画；`@keyframes` 这类无选择器块也不被 `scoped` 校验拦 |
 | Web Animations API / `requestAnimationFrame` | ✅ | 与普通网页完全一致 |
-| canvas 2D | ✅ | 设计画布就是这么画选中框的 |
+| canvas 2D | ✅ | 选中框、批注这类跟随内容的覆盖层 |
 | **WebGL** | ✅ | 壁纸工坊运行时 `createElement('script')` 载引擎 + 场景挂 DOM |
 | `<video>` / `<audio>` | ✅ | 视频壁纸走这条 |
 | **wasm** | ✅ | `lx-plugin://` 资源白名单含 `.wasm`（还有字体/图片），包形态可发布重渲染内核 |
@@ -560,6 +560,8 @@ const dispose = ctx.mcp.publish({
   `tauri.conf.json` 的 `bundle.resources` 只搬这些 zip 到 `resources/plugins/`；应用启动时由 `plugins_manager.rs` 解压到
   `<userData>/plugins-builtin/<id>/`（按 `.zip.sha256` 标记判重解；资源包里已经没有的解包目录启动时一并删掉），与用户安装的插件同构 ——
   安装目录只读，而插件运行期需要独立的可读目录。
+- 升级安装先整目录删掉 `resources/plugins` 与 `resources/skills` 再落本次安装包的内容（`hooks.nsh` 的 `NSIS_HOOK_PREINSTALL`）：
+  这两个目录是「扫目录」读出来的集合，而安装器只覆盖同名文件、不删上一版多出来的文件 —— 不清的话下架的插件/技能会在老机器上一直跟着。
 - 内置插件：默认启用（可停用）、不能卸载/刷新快照、占用同名 id（用户装同名插件直接被拒，
   否则一份用户可改的代码就能继承受信身份）。
 - **仓库里的目录 ≠ 内置插件**：不声明 `builtin` 的目录只是本地实验素材，不进发布包；开发态它们仍会被列出，

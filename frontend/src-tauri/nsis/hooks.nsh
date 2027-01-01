@@ -20,6 +20,15 @@ _lx_run_default_uninstall:
   ExecWait '"$LOCALAPPDATA\Programs\LX\Uninstall LX.exe" /S _?=$LOCALAPPDATA\Programs\LX'
 
 _lx_done_legacy_uninstall:
+
+  ; 随包资源里有两个「扫目录」读出来的集合：`resources\plugins`（内置插件 zip，启动时解包成内置插件列表）
+  ; 与 `resources\skills`（随包技能目录）。安装器只覆盖同名文件、从不删上一版多出来的文件，于是这一版
+  ; 下架的内置插件会留在老机器上继续被列成内置项 —— 内置项的界面没有卸载入口，用户自己清不掉。
+  ; 先按模板同款口径确认运行中的客户端已关闭（静默安装强杀、界面模式问用户；用户取消就在这里中止，
+  ; 不会带着被删空的 resources 继续装），再整目录删掉，由本次安装重新落一份。
+  !insertmacro CheckIfAppIsRunning "$INSTDIR\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
+  RMDir /r "$INSTDIR\resources\plugins"
+  RMDir /r "$INSTDIR\resources\skills"
 !macroend
 
 ; 随包 lx CLI 启动器：把 resources\scripts\lx.cmd 拷到安装根目录，脚本里按「按需下载的运行时 → 宿主 node」
