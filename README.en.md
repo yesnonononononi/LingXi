@@ -20,7 +20,7 @@
 
 <p align="center">
   <a href="https://github.com/yesnonononononi/LingXi/releases/latest">
-    <img src="https://img.shields.io/badge/Release-v0.0.42-0078D4?style=flat-square" alt="Release v0.0.42" />
+    <img src="https://img.shields.io/badge/Release-v0.0.43-0078D4?style=flat-square" alt="Release v0.0.43" />
   </a>
   <img src="https://img.shields.io/badge/Platform-Windows%20x64-1D1D1F?style=flat-square" alt="Platform: Windows x64" />
   <img src="https://img.shields.io/badge/Data-Local--first-2F6F4F?style=flat-square" alt="Local-first" />
@@ -57,7 +57,7 @@
 
 ## Quick Start
 
-1. Download `LX.Setup.0.0.42.exe` from [GitHub Releases](https://github.com/yesnonononononi/LingXi/releases/latest) and install it (per-user install, no administrator rights needed).
+1. Download `LX.Setup.0.0.43.exe` from [GitHub Releases](https://github.com/yesnonononononi/LingXi/releases/latest) and install it (per-user install, no administrator rights needed).
 2. Launch `LX`, select a model provider, and enter your API key.
 3. Bind the session to a project workspace, pick a permission tier (**Approval mode** is recommended to start), and describe your task in the input bar.
 4. Watch thinking, tool calls, and file edits stream in real time; risky operations pause for your decision and resume from the exact checkpoint once approved, with every turn auditable afterwards.
